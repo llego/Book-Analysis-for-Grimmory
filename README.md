@@ -23,7 +23,7 @@ and the same grouped-lemma presentation. Completed analysis results
 and the full per-book word/lemma counts are saved in the companion's separate
 MariaDB database; the original EPUB and full text are not retained. Cross-book
 and author comparisons remain future work. See [DESIGN.md](DESIGN.md) for scope
-and architecture.
+and architecture, and [DATA_MODEL.md](DATA_MODEL.md) for the database ER diagram.
 
 ## Development
 

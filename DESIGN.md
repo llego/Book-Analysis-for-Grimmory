@@ -220,6 +220,9 @@ and memory use.
 
 ### Data model
 
+See [DATA_MODEL.md](DATA_MODEL.md) for a Mermaid ER diagram of the implemented
+companion database tables and their foreign-key relationships.
+
 - **`analysis_job` (future queued flow)**: UUID, Grimmory book ID, selected file ID when available,
   status (`queued`, `running`, `succeeded`, `failed`), requested/started/
   finished timestamps, error summary, input SHA-256, and analyzer version.
