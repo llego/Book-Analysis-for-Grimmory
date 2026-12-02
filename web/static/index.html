@@ -93,7 +93,7 @@
   <header>
     <p class="eyebrow">A Grimmory companion</p>
     <h1>Book analyzer</h1>
-    <p>Choose a book from your Grimmory library to run a comprehensive text analysis. Only unencrypted EPUBs are supported</p>
+    <p>Choose a book from your Grimmory library to run a comprehensive text analysis.</p>
   </header>
   <main>
     <section aria-labelledby="choose-heading">
@@ -203,6 +203,20 @@
       return `${book.title} — ${book.author}`;
     }
 
+    function renderFormatBadge(book) {
+      const badge = document.getElementById("format-badge");
+      if (!book.supported) {
+        badge.textContent = `${book.primary_file?.extension || "Not EPUB"} · unsupported`;
+      } else if (book.encrypted === true) {
+        badge.textContent = "EPUB · encrypted";
+      } else if (book.encrypted === false) {
+        badge.textContent = "EPUB · unencrypted";
+      } else {
+        badge.textContent = "EPUB";
+      }
+      badge.classList.toggle("unsupported", !book.supported || book.encrypted === true);
+    }
+
     function setBookPickerOpen(isOpen) {
       const open = isOpen && !bookPickerTrigger.disabled;
       bookPickerMenu.hidden = !open;
@@ -232,9 +246,7 @@
       const subtitle = document.getElementById("book-subtitle");
       subtitle.textContent = book.subtitle || "";
       subtitle.hidden = !book.subtitle;
-      const badge = document.getElementById("format-badge");
-      badge.textContent = book.supported ? "EPUB · supported" : `${book.primary_file?.extension || "Not EPUB"} · unsupported`;
-      badge.classList.toggle("unsupported", !book.supported);
+      renderFormatBadge(book);
 
       const progress = book.reading_progress;
       const progressSection = document.getElementById("reading-progress");
@@ -269,7 +281,7 @@
       description.textContent = descriptionDocument.body.textContent.trim();
       description.hidden = !book.description;
 
-      analyzeButton.disabled = !book.supported;
+      analyzeButton.disabled = !book.supported || book.encrypted === true;
       analyzeButton.textContent = "Analyze";
       showStatus(book.supported ? "" : "This book is listed in Grimmory but is not an EPUB.");
     }
@@ -564,6 +576,8 @@
       showStatus("Downloading the EPUB and analyzing its text…");
       try {
         const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, { method: "POST" });
+        book.encrypted = false;
+        renderFormatBadge(book);
         const statistics = result.analysis.statistics;
         const frequencies = result.analysis.frequencies || [];
         const lemmaFrequencies = result.analysis.lemma_frequencies || [];
@@ -577,11 +591,15 @@
         document.getElementById("result-note").textContent = `Analysis complete for “${result.book.title}”. Results are not yet persisted.`;
         showStatus("Analysis complete.");
       } catch (error) {
+        if (error.message === "Encrypted EPUBs are not supported.") {
+          book.encrypted = true;
+          renderFormatBadge(book);
+        }
         showStatus(`Analysis failed: ${error.message}`, true);
       } finally {
         bookPickerTrigger.disabled = !selectedBookId;
         bookSearch.disabled = books.length === 0;
-        analyzeButton.disabled = !book?.supported;
+        analyzeButton.disabled = !book?.supported || book?.encrypted === true;
       }
     });
 
