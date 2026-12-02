@@ -76,6 +76,11 @@
     .stat-label { color: var(--muted); font-size: .78rem; }
     .stat-value { margin-top: .32rem; overflow-wrap: anywhere; font-size: 1.3rem; font-weight: 650; }
     .chart-caption { margin: -.45rem 0 1rem; color: var(--muted); font-size: .82rem; }
+    .word-cloud { position: relative; height: clamp(18rem, 34vw, 24rem); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(ellipse at center, #d7a66518, transparent 70%), #141518; }
+    .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
+    .word-cloud-term:hover { color: var(--accent); }
+    @media (max-width: 34rem) { .word-cloud { height: 22rem; } }
+    @media (prefers-reduced-motion: reduce) { .word-cloud-term { transition: none; } }
     .chart-scroll { max-height: 28rem; overflow-y: auto; padding-right: .25rem; }
     .bar-chart { display: grid; gap: .55rem; }
     .bar-row { display: grid; grid-template-columns: minmax(6.5rem, 12rem) minmax(3rem, 1fr) minmax(4rem, 5rem); align-items: center; gap: .7rem; min-width: 0; }
@@ -157,10 +162,10 @@
       <p id="result-note" class="footnote"></p>
     </section>
 
-    <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
-      <h2 id="chapter-heading">Chapter lengths</h2>
-      <p class="chart-caption">Words in each chapter</p>
-      <div id="chapter-chart" class="chart-scroll bar-chart" role="list" aria-label="Words per chapter"></div>
+    <section id="word-cloud-section" aria-labelledby="word-cloud-heading" hidden>
+      <h2 id="word-cloud-heading">Word cloud</h2>
+      <p id="word-cloud-caption" class="chart-caption">Larger terms appear more often</p>
+      <div id="word-cloud" class="word-cloud" role="list" aria-label="Frequent terms sized by occurrence"></div>
     </section>
 
     <section id="sentence-section" aria-labelledby="sentence-heading" hidden>
@@ -174,6 +179,12 @@
       <p id="top-terms-caption" class="chart-caption">Top 10 content words · occurrences per 1,000 total words</p>
       <div id="top-terms-chart" class="bar-chart" role="list" aria-label="Top terms per 1,000 words"></div>
       <div id="frequencies" class="table-wrap frequency-list-box"></div>
+    </section>
+
+    <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
+      <h2 id="chapter-heading">Chapter lengths</h2>
+      <p class="chart-caption">Words in each chapter</p>
+      <div id="chapter-chart" class="chart-scroll bar-chart" role="list" aria-label="Words per chapter"></div>
     </section>
 
     <p class="footnote">Analysis results and lexical counts are saved in the companion database. Original EPUB files and full text are not retained, and Grimmory is never modified. <a href="/docs">API documentation</a></p>
@@ -191,6 +202,7 @@
     const status = document.getElementById("status");
     const bookSection = document.getElementById("book-section");
     const resultsSection = document.getElementById("results-section");
+    const wordCloudSection = document.getElementById("word-cloud-section");
     const chapterSection = document.getElementById("chapter-section");
     const sentenceSection = document.getElementById("sentence-section");
     const frequencySection = document.getElementById("frequency-section");
@@ -339,6 +351,7 @@
       bookSection.hidden = !book;
       if (!sameBook) {
         resultsSection.hidden = true;
+        wordCloudSection.hidden = true;
         chapterSection.hidden = true;
         sentenceSection.hidden = true;
         frequencySection.hidden = true;
@@ -508,6 +521,130 @@
       sentenceSection.hidden = rows.length === 0 || rows.every((row) => row.value === 0);
     }
 
+    function renderWordCloud(frequencies, lemmaFrequencies = []) {
+      const target = document.getElementById("word-cloud");
+      target.replaceChildren();
+      const useLemmas = lemmaFrequencies.length > 0;
+      const rows = (useLemmas ? lemmaFrequencies : frequencies)
+        .filter((item) => item.count > 0 && (item.lemma || item.word))
+        .slice(0, 36);
+      wordCloudSection.hidden = rows.length === 0;
+      if (!rows.length) return;
+
+      document.getElementById("word-cloud-caption").textContent = useLemmas
+        ? "Most frequent lemmas gather at the center · size reflects occurrence"
+        : "Most frequent words gather at the center · size reflects occurrence";
+      const counts = rows.map((item) => item.count);
+      const minLog = Math.log(Math.min(...counts));
+      const maxLog = Math.log(Math.max(...counts));
+      const colors = ["#e6bb82", "#e8ddd0", "#a9c1b6", "#c5b7d8", "#d79b91", "#c9d1df"];
+      target.style.height = `${Math.min(420, Math.max(290, 250 + rows.length * 4))}px`;
+
+      rows.forEach((item, index) => {
+        const label = useLemmas ? item.lemma : item.word;
+        const weight = maxLog === minLog ? 0.5 : (Math.log(item.count) - minLog) / (maxLog - minLog);
+        const term = document.createElement("span");
+        term.className = "word-cloud-term";
+        term.dataset.weight = String(weight);
+        term.style.setProperty("--term-color", colors[index % colors.length]);
+        term.textContent = label;
+        term.title = `${label}: ${item.count.toLocaleString()} occurrences`;
+        term.setAttribute("role", "listitem");
+        term.setAttribute("aria-label", `${label}, ${item.count.toLocaleString()} occurrences`);
+        target.append(term);
+      });
+      layoutWordCloud(target);
+    }
+
+    function layoutWordCloud(target) {
+      const terms = [...target.children];
+      const width = target.clientWidth;
+      const height = target.clientHeight;
+      if (!width || !height || !terms.length) return;
+
+      const padding = 18;
+      const gap = 5;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      const rotations = [0, -4, 5, 90, -3, 4, -90, 2, -5, 90, 3, -2];
+      const mobile = window.matchMedia("(max-width: 34rem)").matches;
+      const minFontSize = mobile ? 0.82 : 0.9;
+      const maxFontSize = mobile ? 2.15 : 3.0;
+
+      for (const scale of [1, 0.88, 0.76]) {
+        const placed = [];
+        let allPlaced = true;
+        let placedCount = 0;
+        for (const term of terms) term.style.visibility = "visible";
+
+        for (const [index, term] of terms.entries()) {
+          const weight = Number(term.dataset.weight) || 0;
+          const baseSize = minFontSize + weight * (maxFontSize - minFontSize);
+          term.style.fontSize = `${Math.max(0.72, baseSize * scale)}rem`;
+          const rotation = rotations[index % rotations.length];
+          term.style.setProperty("--term-rotation", `${rotation}deg`);
+
+          const radians = rotation * Math.PI / 180;
+          const naturalWidth = term.offsetWidth;
+          const naturalHeight = term.offsetHeight;
+          const boxWidth = Math.abs(naturalWidth * Math.cos(radians))
+            + Math.abs(naturalHeight * Math.sin(radians));
+          const boxHeight = Math.abs(naturalWidth * Math.sin(radians))
+            + Math.abs(naturalHeight * Math.cos(radians));
+          let foundPosition = false;
+
+          for (let attempt = 0; attempt < 1800; attempt += 1) {
+            const radius = index === 0 && attempt === 0 ? 0 : 4 * Math.sqrt(attempt);
+            const angle = attempt * goldenAngle + index * 0.83;
+            const centerX = width / 2 + radius * Math.cos(angle);
+            const centerY = height / 2 + radius * Math.sin(angle);
+            const box = {
+              left: centerX - boxWidth / 2,
+              right: centerX + boxWidth / 2,
+              top: centerY - boxHeight / 2,
+              bottom: centerY + boxHeight / 2,
+            };
+            if (
+              box.left < padding || box.right > width - padding
+              || box.top < padding || box.bottom > height - padding
+            ) continue;
+
+            const overlaps = placed.some((other) => (
+              box.left < other.right + gap && box.right + gap > other.left
+              && box.top < other.bottom + gap && box.bottom + gap > other.top
+            ));
+            if (overlaps) continue;
+
+            term.style.left = `${centerX}px`;
+            term.style.top = `${centerY}px`;
+            placed.push(box);
+            placedCount += 1;
+            foundPosition = true;
+            break;
+          }
+
+          if (!foundPosition) {
+            allPlaced = false;
+            break;
+          }
+        }
+
+        if (allPlaced) return;
+        if (scale === 0.76) {
+          // Keep the highest-frequency entries if a very narrow viewport
+          // cannot fit the entire cloud without overlap.
+          for (const term of terms.slice(placedCount)) term.style.visibility = "hidden";
+        }
+      }
+    }
+
+    let wordCloudResizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(wordCloudResizeTimer);
+      wordCloudResizeTimer = setTimeout(() => {
+        if (!wordCloudSection.hidden) layoutWordCloud(document.getElementById("word-cloud"));
+      }, 120);
+    });
+
     function renderTopTermsChart(frequencies, totalWords, lemmaFrequencies = []) {
       const useLemmas = lemmaFrequencies.length > 0;
       const source = useLemmas ? lemmaFrequencies : frequencies;
@@ -586,6 +723,7 @@
       renderStats(statistics);
       renderChapterChart(statistics.chapter_stats || []);
       renderSentenceChart(statistics.sentence_length_distribution || []);
+      renderWordCloud(frequencies, lemmaFrequencies);
       renderTopTermsChart(frequencies, statistics.total_words || 0, lemmaFrequencies);
       renderFrequencies(frequencies, lemmaFrequencies);
       resultsSection.hidden = false;
@@ -746,6 +884,7 @@
       languageFilter.disabled = true;
       setBookPickerOpen(false);
       resultsSection.hidden = true;
+      wordCloudSection.hidden = true;
       chapterSection.hidden = true;
       sentenceSection.hidden = true;
       frequencySection.hidden = true;
