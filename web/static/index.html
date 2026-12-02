@@ -200,11 +200,7 @@
     }
 
     function bookOptionLabel(book) {
-      const progress = book.reading_progress;
-      const progressLabel = progress?.percentage !== null && progress?.percentage !== undefined
-        ? ` · ${Math.round(progress.percentage)}% read`
-        : book.read_status ? ` · ${book.read_status}` : "";
-      return `${book.title} — ${book.author}${progressLabel}`;
+      return `${book.title} — ${book.author}`;
     }
 
     function setBookPickerOpen(isOpen) {
