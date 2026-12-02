@@ -115,7 +115,7 @@ async def analyze_grimmory_book(
                 parsed_book,
                 filter_stopwords=True,
                 min_length=2,
-                limit=20,
+                limit=100,
             ),
         )
     except Exception as exc:

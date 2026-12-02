@@ -256,19 +256,28 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
             return make_epub()
 
     fake = FakeGrimmory()
+    frequency_options = {}
+
+    def fake_frequencies(_book, **kwargs):
+        frequency_options.update(kwargs)
+        return {
+            "frequencies": [
+                {"rank": 1, "word": "fixture", "lemma": "fixture", "count": 2}
+            ]
+        }
+
     monkeypatch.setattr(server, "calculate_basic_statistics", lambda book: {
         "title": book["title"], "author": book["author"], "total_words": 22,
         "unique_words": 18, "total_chapters": 1,
     })
-    monkeypatch.setattr(server, "calculate_word_frequencies", lambda *args, **kwargs: {
-        "frequencies": [{"rank": 1, "word": "fixture", "lemma": "fixture", "count": 2}],
-    })
+    monkeypatch.setattr(server, "calculate_word_frequencies", fake_frequencies)
     monkeypatch.setattr(server.engine.parser, "cache_dir", tmp_path)
     result = asyncio.run(server.analyze_grimmory_book(17, client=fake))
 
     assert result["book"]["title"] == "The Test Book"
     assert result["analysis"]["statistics"]["author"] == "Ada Example, Bea Example"
     assert result["analysis"]["frequencies"][0]["word"] == "fixture"
+    assert frequency_options["limit"] == 100
     assert result["persisted"] is False
     assert len(result["source_sha256"]) == 64
 
