@@ -13,9 +13,15 @@ words and normalizes equivalent Unicode spellings. Grimmory's language code
 grammatical words—such as “the,” “och,” or “ja”—that appear frequently but
 usually say little about a book's subject. They are excluded from the frequent
 word list by default, but still count toward total word counts. Results are
-transient; database persistence, the cross-book lemma index, Swedish/Finnish
-lemmatization, and author MATTR comparisons remain future work. See
-[DESIGN.md](DESIGN.md) for scope and architecture.
+transient; database persistence, the cross-book lemma index, and author MATTR
+comparisons remain future work. For Swedish and Finnish, Simplemma 2.0.0 maps
+recognized inflections to lemmas using dictionaries bundled with the package;
+it needs no model download at runtime. The frequency table retains observed
+word forms in a smaller variants column while ranking by lemma and combining
+their counts; the top-terms chart also groups forms by lemma. Unknown forms fall
+back to their normalized surface spelling. English keeps its existing
+WordNet-based lemmatization and surface-word table. See [DESIGN.md](DESIGN.md)
+for scope and architecture.
 
 ## Development
 

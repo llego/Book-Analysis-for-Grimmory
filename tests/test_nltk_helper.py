@@ -90,6 +90,27 @@ class TestLemmatize:
         result = lemmatize("greatest", "ADJ")
         assert isinstance(result, str)
 
+    @pytest.mark.parametrize(
+        ("language", "word", "expected"),
+        [
+            ("sv", "böcker", "bok"),
+            ("sv", "boken", "bok"),
+            ("fi", "talossa", "talo"),
+            ("fi", "talosta", "talo"),
+            ("fi", "taloon", "talo"),
+        ],
+    )
+    def test_swedish_and_finnish_inflections(self, language, word, expected):
+        assert lemmatize(word, language=language) == expected
+
+    def test_unknown_swedish_or_finnish_word_keeps_surface_form(self):
+        word = "qzxvunknownword"
+        assert lemmatize(word, language="fi") == word
+        assert lemmatize(word, language="sv") == word
+
+    def test_english_lemma_behavior_is_unchanged(self):
+        assert lemmatize("powers", "NOUN", "en") == lemmatize("powers", "NOUN")
+
 
 class TestPOSTagger:
     def test_returns_tuples(self):

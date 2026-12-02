@@ -25,8 +25,10 @@ transient, and the parser uses a short-lived temporary file; no Grimmory metadat
 or library file is changed. The separate database, job worker, cross-book index,
 and MATTR remain future work. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
-or `sv` language code; language-aware POS tagging and lemmatization remain
-future work.
+or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
+for lemmas; surface-form frequencies are preserved and an additional grouped
+lemma frequency list is returned. English continues to use NLTK/WordNet.
+Language-aware POS tagging remains future work.
 
 The adapter, parser validation, and route flow have fixture/mock tests. The
 installed Grimmory instance was also checked live with the configured account:
@@ -124,17 +126,20 @@ parser's tested input validation.
 Unicode-aware tokenization and language-specific stopword filtering for English,
 Swedish, and Finnish are implemented for the current statistics and frequency
 analysis. Missing or unsupported language metadata falls back to English.
-These lexical preprocessing features do not provide morphological analysis.
+Swedish and Finnish lemmatization uses pinned Simplemma 2.0.0, whose dictionaries
+are included with the package and require no runtime model downloads. The
+frequency result preserves each surface form with its lemma and also provides
+grouped lemma counts with the observed forms. Unknown words retain their
+normalized surface spelling. English continues to use the existing WordNet
+lemmatizer.
 
 Build the cross-book index around lemmas while retaining each observed surface
-form. The current English-focused NLTK/rule-based fallback is not sufficient
-for Swedish or Finnish. Add a language-processing interface with versioned,
-language-specific POS tagging and lemmatization; Swedish and Finnish are required
-languages for the initial implementation. Use a tested morphological model
-rather than hand-written suffix rules, particularly for Finnish. Keep models
-pinned and provisioned for both development and runtime, and record the
-language/model/version used by each run. Unknown lemmas should fall back to the
-normalized surface form rather than being dropped or aggressively conflated.
+form. Simplemma performs dictionary-based, context-free lemmatization, so it
+cannot resolve every ambiguous form and may leave rare forms unchanged. Keep it
+behind the language-aware lemmatization interface and record language,
+lemmatizer, and version with each result. Revisit a contextual morphological
+pipeline if fixture or real-book evaluations show that the current coverage is
+not sufficient. Unknown lemmas must not be dropped or aggressively conflated.
 
 Use the language declared in Grimmory metadata when available. If it is absent
 or wrong, allow an analysis-only language override stored by this companion;
@@ -342,8 +347,9 @@ the runtime image.
    the installed version is still pending.
 3. Add the separate analysis schema, migrations, persisted jobs/results, and
    normalized word, form, and book-word tables.
-4. Add language-aware lemmatization for Swedish and Finnish, with pinned model
-   artifacts and fixture tests for inflected forms.
+4. [x] Add Finnish/Swedish lemmatization with a pinned offline dictionary and
+   fixture tests for inflected forms; preserve surface forms and expose grouped
+   lemma frequencies.
 5. Add the persistent single-worker analysis flow, word lookup/link endpoints,
    and MATTR author-comparison endpoints.
 6. [x] Replace the prototype selector with a Grimmory library UI and display

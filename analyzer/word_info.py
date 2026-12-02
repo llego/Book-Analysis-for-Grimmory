@@ -2,7 +2,12 @@ import math
 import re
 from typing import Dict, Any, List
 from collections import Counter
-from analyzer.nltk_helper import tokenize_words, tag_pos_tokens, lemmatize, STOPWORDS
+from analyzer.nltk_helper import (
+    lemmatize,
+    stopwords_for_language,
+    tag_pos_tokens,
+    tokenize_words,
+)
 from analyzer.basic_stats import count_syllables
 
 def get_word_information(book_data: Dict[str, Any], query_word: str) -> Dict[str, Any]:
@@ -11,6 +16,7 @@ def get_word_information(book_data: Dict[str, Any], query_word: str) -> Dict[str
     clean_text = book_data["clean_text"]
     chapters = book_data.get("chapters", [])
     verses = book_data.get("verses", [])
+    stopwords = stopwords_for_language(book_data.get("language"))
 
     all_words = tokenize_words(clean_text)
     total_tokens = len(all_words)
@@ -45,7 +51,7 @@ def get_word_information(book_data: Dict[str, Any], query_word: str) -> Dict[str
             for j in range(start_w, end_w):
                 if j != i:
                     c_word = all_words[j]
-                    if c_word not in STOPWORDS and len(c_word) > 2:
+                    if c_word not in stopwords and len(c_word) > 2:
                         collocates[c_word] += 1
 
     # POS tagging for instances
@@ -88,13 +94,17 @@ def get_word_information(book_data: Dict[str, Any], query_word: str) -> Dict[str
     return {
         "word": word,
         "found": True,
-        "lemma": lemmatize(word, pos_counts.most_common(1)[0][0] if pos_counts else "NOUN"),
+        "lemma": lemmatize(
+            word,
+            pos_counts.most_common(1)[0][0] if pos_counts else "NOUN",
+            book_data.get("language"),
+        ),
         "syllables": count_syllables(word),
         "total_occurrences": word_count,
         "rank": rank,
         "tf_percentage": tf_pct,
         "relative_frequency_per_10k": relative_freq_10k,
-        "is_stopword": word in STOPWORDS,
+        "is_stopword": word in stopwords,
         "pos_breakdown": [{"pos": k, "count": v} for k, v in pos_counts.most_common()],
         "top_collocates": [{"word": k, "co_occurrences": v} for k, v in collocates.most_common(12)],
         "chapter_dispersion": chapter_dispersion,

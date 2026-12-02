@@ -128,6 +128,8 @@ async def analyze_grimmory_book(
         "analysis": {
             "statistics": stats,
             "frequencies": frequency.get("frequencies", []),
+            "lemma_frequencies": frequency.get("lemma_frequencies", []),
+            "lemmatizer": frequency.get("lemmatizer"),
         },
         "source_sha256": hashlib.sha256(content).hexdigest(),
         "persisted": False,

@@ -274,7 +274,11 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
         return {
             "frequencies": [
                 {"rank": 1, "word": "fixture", "lemma": "fixture", "count": 2}
-            ]
+            ],
+            "lemma_frequencies": [
+                {"rank": 1, "word": "fixture", "lemma": "fixture", "count": 2}
+            ],
+            "lemmatizer": {"language": "sv", "name": "simplemma", "version": "2.0.0"},
         }
 
     monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
@@ -285,6 +289,8 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
     assert result["book"]["title"] == "The Test Book"
     assert result["analysis"]["statistics"]["author"] == "Ada Example, Bea Example"
     assert result["analysis"]["frequencies"][0]["word"] == "fixture"
+    assert result["analysis"]["lemma_frequencies"][0]["lemma"] == "fixture"
+    assert result["analysis"]["lemmatizer"]["name"] == "simplemma"
     assert analysis_languages == {"statistics": "sv", "frequency": "sv"}
     assert frequency_options["limit"] == 100
     assert result["persisted"] is False

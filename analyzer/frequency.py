@@ -1,7 +1,14 @@
 import math
 from typing import Dict, Any, List, Optional
 from collections import Counter
-from analyzer.nltk_helper import tokenize_words, tag_pos_tokens, lemmatize, stopwords_for_language
+from analyzer.nltk_helper import (
+    lemmatize,
+    lemmatizer_metadata,
+    normalize_language_code,
+    stopwords_for_language,
+    tag_pos_tokens,
+    tokenize_words,
+)
 
 def calculate_word_frequencies(
     book_data: Dict[str, Any],
@@ -14,7 +21,10 @@ def calculate_word_frequencies(
     """Compute word frequency, TF-IDF, POS tags, and rank statistics."""
     clean_text = book_data["clean_text"]
     chapters = book_data.get("chapters", [])
-    stopwords = stopwords_for_language(book_data.get("language"))
+    language = book_data.get("language")
+    language_code = normalize_language_code(language)
+    stopwords = stopwords_for_language(language)
+    lemmatizer = lemmatizer_metadata(language)
     
     # Global tokens
     words = tokenize_words(clean_text)
@@ -26,6 +36,8 @@ def calculate_word_frequencies(
             "total_chapters": max(1, len(chapters)),
             "pos_distribution": [],
             "frequencies": [],
+            "lemma_frequencies": [],
+            "lemmatizer": lemmatizer,
         }
 
     # POS tagging sample or full
@@ -40,8 +52,10 @@ def calculate_word_frequencies(
     # Document frequency calculation (chapters as documents)
     num_docs = max(1, len(chapters))
     doc_freqs = Counter()
+    chapter_words = []
     for chap in chapters:
         chap_unique = set(tokenize_words(chap["text"]))
+        chapter_words.append(chap_unique)
         for w in chap_unique:
             doc_freqs[w] += 1
 
@@ -60,6 +74,7 @@ def calculate_word_frequencies(
         if search_query and search_query.lower() not in word:
             continue
 
+        lemma = lemmatize(word, primary_pos, language)
         df = doc_freqs.get(word, 1)
         idf = round(math.log((num_docs + 1) / (df + 1)) + 1, 4)
         tf = count / total_tokens
@@ -68,7 +83,7 @@ def calculate_word_frequencies(
 
         filtered_items.append({
             "word": word,
-            "lemma": lemmatize(word, primary_pos),
+            "lemma": lemma,
             "count": count,
             "tf": round(tf, 6),
             "tf_percentage": round(tf * 100, 4),
@@ -79,8 +94,54 @@ def calculate_word_frequencies(
             "pos": primary_pos
         })
 
+    lemma_items = []
+    if language_code in {"fi", "sv"}:
+        lemma_groups = {}
+        lemma_by_word = {item["word"]: item["lemma"] for item in filtered_items}
+        lemma_doc_freqs = Counter()
+        for unique_words in chapter_words:
+            chapter_lemmas = {
+                lemma_by_word[word]
+                for word in unique_words
+                if word in lemma_by_word
+            }
+            lemma_doc_freqs.update(chapter_lemmas)
+
+        for item in filtered_items:
+            lemma = item["lemma"]
+            group = lemma_groups.setdefault(
+                lemma,
+                {"count": 0, "forms": Counter(), "pos": Counter()},
+            )
+            group["count"] += item["count"]
+            group["forms"][item["word"]] += item["count"]
+            group["pos"][item["pos"]] += item["count"]
+
+        for lemma, group in lemma_groups.items():
+            count = group["count"]
+            df = lemma_doc_freqs.get(lemma, 1)
+            idf = round(math.log((num_docs + 1) / (df + 1)) + 1, 4)
+            tf = count / total_tokens
+            lemma_items.append({
+                "word": lemma,
+                "lemma": lemma,
+                "count": count,
+                "forms": [
+                    {"word": word, "count": form_count}
+                    for word, form_count in group["forms"].most_common()
+                ],
+                "tf": round(tf, 6),
+                "tf_percentage": round(tf * 100, 4),
+                "relative_frequency": round(tf * 10000, 2),
+                "document_frequency": df,
+                "inverse_document_frequency": idf,
+                "tfidf": round(tf * idf * 1000, 4),
+                "pos": group["pos"].most_common(1)[0][0],
+            })
+
     # Sort descending by count
     filtered_items.sort(key=lambda x: x["count"], reverse=True)
+    lemma_items.sort(key=lambda x: x["count"], reverse=True)
 
     # Assign ranks and cumulative percentages
     running_total = 0
@@ -91,6 +152,14 @@ def calculate_word_frequencies(
         item["cumulative_pct"] = round((running_total / total_tokens) * 100, 2)
         ranked_results.append(item)
 
+    ranked_lemmas = []
+    running_lemma_total = 0
+    for rank, item in enumerate(lemma_items[:limit], 1):
+        running_lemma_total += item["count"]
+        item["rank"] = rank
+        item["cumulative_pct"] = round((running_lemma_total / total_tokens) * 100, 2)
+        ranked_lemmas.append(item)
+
     # Calculate Top 20 POS distribution
     pos_distribution = Counter([item["pos"] for item in filtered_items])
 
@@ -99,5 +168,7 @@ def calculate_word_frequencies(
         "unique_filtered_words": len(filtered_items),
         "total_chapters": num_docs,
         "pos_distribution": [{"pos": k, "count": v} for k, v in pos_distribution.most_common()],
-        "frequencies": ranked_results
+        "frequencies": ranked_results,
+        "lemma_frequencies": ranked_lemmas,
+        "lemmatizer": lemmatizer,
     }

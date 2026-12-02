@@ -3,6 +3,7 @@ import os
 import string
 import logging
 import unicodedata
+from functools import lru_cache
 from typing import List, Tuple, Set, Optional
 
 logger = logging.getLogger(__name__)
@@ -120,17 +121,22 @@ _FINNISH_STOPWORDS: Set[str] = {
 }
 
 
-def stopwords_for_language(language: Optional[str] = None) -> Set[str]:
-    """Return stopwords for Grimmory's en/fi/sv codes, defaulting to English."""
+def normalize_language_code(language: Optional[str] = None) -> str:
+    """Normalize Grimmory language metadata to its primary language code."""
     if not isinstance(language, str) or not language.strip():
-        return STOPWORDS
+        return "en"
 
     primary = language.strip().casefold().replace("_", "-").split("-", 1)[0]
-    primary = {
+    return {
         "english": "en", "eng": "en",
         "swedish": "sv", "svenska": "sv", "swe": "sv",
         "finnish": "fi", "suomi": "fi", "fin": "fi",
     }.get(primary, primary)
+
+
+def stopwords_for_language(language: Optional[str] = None) -> Set[str]:
+    """Return stopwords for Grimmory's en/fi/sv codes, defaulting to English."""
+    primary = normalize_language_code(language)
     if primary == "sv":
         return _SWEDISH_STOPWORDS
     if primary == "fi":
@@ -163,8 +169,15 @@ def tokenize_sentences(text: str) -> List[str]:
     return [s.strip() for s in raw_sents if len(s.strip()) > 3]
 
 # ── Lemmatizer ────────────────────────────────────────────────────────────────
-def lemmatize(word: str, pos: str = "NOUN") -> str:
-    """Lemmatize a word using WordNet (if available) or fast rule-based fallback."""
+def lemmatize(word: str, pos: str = "NOUN", language: Optional[str] = None) -> str:
+    """Lemmatize English with WordNet and Finnish/Swedish with Simplemma.
+
+    Unknown Finnish and Swedish words are returned in normalized surface form.
+    """
+    language_code = normalize_language_code(language)
+    if language_code in {"fi", "sv"}:
+        return _simplemma_lemma(unicodedata.normalize("NFC", word.lower()), language_code)
+
     if NLTK_AVAILABLE:
         try:
             from nltk.stem import WordNetLemmatizer
@@ -173,6 +186,58 @@ def lemmatize(word: str, pos: str = "NOUN") -> str:
         except Exception:
             pass
     return simple_lemmatize(word)
+
+
+@lru_cache(maxsize=65536)
+def _simplemma_lemma(word: str, language: str) -> str:
+    """Use bundled Simplemma dictionaries without runtime model downloads."""
+    try:
+        import simplemma
+
+        if not simplemma.is_known(word, lang=language, low_memory=True):
+            return word
+        lemma = simplemma.lemmatize(
+            word, lang=language, greedy=False, low_memory=True
+        )
+        return unicodedata.normalize("NFC", lemma.lower()) if lemma else word
+    except Exception as exc:
+        logger.warning(
+            "Simplemma lemmatization failed for language %s; retaining surface form: %s",
+            language,
+            exc,
+        )
+        return word
+
+
+def lemmatizer_metadata(language: Optional[str] = None) -> dict[str, Optional[str]]:
+    """Describe the lemmatizer selected for an analysis result."""
+    language_code = normalize_language_code(language)
+    if language_code in {"fi", "sv"}:
+        try:
+            import simplemma
+        except ImportError:
+            return {
+                "language": language_code,
+                "name": "surface-form-fallback",
+                "version": None,
+            }
+        return {
+            "language": language_code,
+            "name": "simplemma",
+            "version": simplemma.__version__,
+        }
+
+    if NLTK_AVAILABLE:
+        try:
+            import nltk
+            return {
+                "language": "en",
+                "name": "nltk-wordnet",
+                "version": nltk.__version__,
+            }
+        except ImportError:
+            pass
+    return {"language": "en", "name": "english-rules", "version": "1"}
 
 def simple_lemmatize(word: str) -> str:
     """Fast rule-based lemmatizer (English). Used as fallback when NLTK is unavailable."""

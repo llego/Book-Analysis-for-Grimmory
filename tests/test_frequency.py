@@ -81,3 +81,34 @@ class TestCalculateWordFrequencies:
         })
 
         assert {item["word"] for item in result["frequencies"]} == expected_words
+
+    @pytest.mark.parametrize(
+        ("language", "text", "lemma", "expected_count", "expected_forms"),
+        [
+            ("sv", "Böcker boken bok", "bok", 3, {"böcker", "boken", "bok"}),
+            ("fi", "Talossa talosta taloon talo", "talo", 4, {"talossa", "talosta", "taloon", "talo"}),
+        ],
+    )
+    def test_lemma_frequencies_group_inflected_surface_forms(
+        self, language, text, lemma, expected_count, expected_forms
+    ):
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": language,
+            "chapters": [{"text": text}],
+        })
+
+        grouped = next(item for item in result["lemma_frequencies"] if item["lemma"] == lemma)
+        assert grouped["count"] == expected_count
+        assert {form["word"] for form in grouped["forms"]} == expected_forms
+        assert result["lemmatizer"] == {
+            "language": language,
+            "name": "simplemma",
+            "version": "2.0.0",
+        }
+
+    def test_english_keeps_surface_frequency_list_without_lemma_aggregation(self, fixture_book):
+        result = calculate_word_frequencies(fixture_book)
+
+        assert result["lemma_frequencies"] == []
+        assert result["lemmatizer"]["language"] == "en"
