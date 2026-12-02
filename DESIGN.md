@@ -100,7 +100,7 @@ compatibility check.
 
 ### Analysis database: separate database on the existing MariaDB server
 
-Create a separate schema, `grimmory_book_analyzer`, on the MariaDB service
+Create a separate schema, `grimmory_book_analysis`, on the MariaDB service
 already in the Compose stack, with a dedicated application user granted access
 only to that schema. Do **not** connect the companion to or write into
 Grimmory's schema. This avoids another database container while separating
@@ -109,7 +109,7 @@ stronger fault and resource isolation, but is unnecessary for the initial
 single-host deployment; it remains an option if the workload or risk changes.
 
 Use SQLAlchemy for persistence and Alembic for versioned migrations. Migrations
-must affect only `grimmory_book_analyzer`. Configure a dedicated analysis database
+must affect only `grimmory_book_analysis`. Configure a dedicated analysis database
 URL through the environment and wait for MariaDB health before starting the
 app. Back up the analysis schema along with the stack, but ensure it can be
 restored independently of Grimmory's schema.
@@ -171,7 +171,7 @@ FastAPI companion service ─── Grimmory REST API
   │                            (metadata, file download, JWT auth)
   ├── analysis engine
   ├── persistent job worker
-  └── SQLAlchemy ───────────── MariaDB / grimmory_book_analyzer schema
+  └── SQLAlchemy ───────────── MariaDB / grimmory_book_analysis schema
 ```
 
 Keep one deployable application service for the first release. Its modules
@@ -295,8 +295,8 @@ Add an `analysis` service to the existing Compose project in
   read/write.
 - Start after MariaDB is healthy, and use a health check and restart policy.
 - Run a one-shot database bootstrap service before the web service. It receives
-  a separate MariaDB administrator secret, creates/reconciles only the
-  `grimmory_book_analyzer` database and its dedicated account, and applies
+  a separate MariaDB administrator URL from the stack `.env`, creates/reconciles only the
+  `grimmory_book_analysis` database and its dedicated account, and applies
   Alembic migrations. The web service receives only `ANALYSIS_DATABASE_URL`;
   startup never generates or writes `.env` values.
 - Listen on the container interface and make the UI reachable over the Tailnet
@@ -307,8 +307,9 @@ Add an `analysis` service to the existing Compose project in
   labels and Pocket ID protection.
 
 Configuration should include the Grimmory base URL and API user credentials,
-the analysis database URL, a separately mounted bootstrap-admin secret for the
-initializer only, data directory, language-model data directory, and log level.
+the analysis database URL, a separate bootstrap-admin URL for the initializer
+only, data directory, language-model data directory, and log level. Docker
+administrators can inspect the initializer's environment metadata.
 Provide `.env.example` with names and safe placeholders only. Do not commit
 real tokens, passwords, library paths, or database dumps.
 

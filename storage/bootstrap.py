@@ -16,7 +16,7 @@ from storage.config import (
 )
 
 logger = logging.getLogger("storage.bootstrap")
-DATABASE_NAME = "grimmory_book_analyzer"
+DATABASE_NAME = "grimmory_book_analysis"
 DEFAULT_USER_HOST = "%"
 
 
@@ -25,7 +25,7 @@ def _validate_admin_url(admin_database_url: str, app_url: URL) -> URL:
         admin_url = make_url(admin_database_url)
     except ArgumentError as exc:
         raise AnalysisDatabaseConfigurationError(
-            "The MariaDB bootstrap secret is not a valid database URL."
+            "ANALYSIS_DB_ADMIN_URL is not a valid database URL."
         ) from exc
 
     if admin_url.drivername != "mysql+pymysql":
@@ -85,20 +85,6 @@ def provision_analysis_database(
     )
 
 
-def _read_admin_url(secret_file: str) -> str:
-    try:
-        admin_url = Path(secret_file).read_text(encoding="utf-8").strip()
-    except OSError as exc:
-        raise AnalysisDatabaseConfigurationError(
-            "The MariaDB bootstrap secret file is unavailable."
-        ) from exc
-    if not admin_url:
-        raise AnalysisDatabaseConfigurationError(
-            "The MariaDB bootstrap secret file is empty."
-        )
-    return admin_url
-
-
 def bootstrap_and_migrate(
     *,
     app_database_url: str,
@@ -142,13 +128,15 @@ def main() -> None:
     app_database_url = os.environ.get("ANALYSIS_DATABASE_URL", "").strip()
     if not app_database_url:
         raise SystemExit("ANALYSIS_DATABASE_URL is required for database bootstrap.")
-    secret_file = os.environ.get("ANALYSIS_DB_ADMIN_URL_FILE", "/run/secrets/analysis_db_admin_url")
+    admin_database_url = os.environ.get("ANALYSIS_DB_ADMIN_URL", "").strip()
+    if not admin_database_url:
+        raise SystemExit("ANALYSIS_DB_ADMIN_URL is required for database bootstrap.")
     user_host = os.environ.get("ANALYSIS_DB_USER_HOST", DEFAULT_USER_HOST)
 
     try:
         bootstrap_and_migrate(
             app_database_url=app_database_url,
-            admin_database_url=_read_admin_url(secret_file),
+            admin_database_url=admin_database_url,
             user_host=user_host,
         )
     except (AnalysisDatabaseConfigurationError, SQLAlchemyError) as exc:

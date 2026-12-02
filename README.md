@@ -29,16 +29,16 @@ and architecture.
 
 Enter the Nix development shell, install the locked Python dependencies, and
 configure `.env` from `.env.example`. For direct development outside Docker,
-create the separate `grimmory_book_analyzer` database and a dedicated account on
+create the separate `grimmory_book_analysis` database and a dedicated account on
 the existing MariaDB server; grant that account access only to this database
 (do not reuse Grimmory's database account). For example, run the following as a
 MariaDB administrator, replacing the placeholder with a generated secret:
 
 ```sql
-CREATE DATABASE grimmory_book_analyzer
+CREATE DATABASE grimmory_book_analysis
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'analysis_app'@'%' IDENTIFIED BY 'REPLACE_WITH_A_GENERATED_SECRET';
-GRANT ALL PRIVILEGES ON grimmory_book_analyzer.* TO 'analysis_app'@'%';
+GRANT ALL PRIVILEGES ON grimmory_book_analysis.* TO 'analysis_app'@'%';
 ```
 
 Put the dedicated account's URL in the untracked `.env`, then run the migration
@@ -63,26 +63,26 @@ characters in the database username or password.
 
 The Grimmory Compose stack includes a one-shot `analysis-db-init` service. When
 the stack starts, it waits for MariaDB to become healthy, ensures the
-`grimmory_book_analyzer` database and dedicated app account exist, then applies
+`grimmory_book_analysis` database and dedicated app account exist, then applies
 pending Alembic migrations before the web container starts. It is safe to run
 again: it does not drop existing data. The app account/password come from the
 manually configured `ANALYSIS_DATABASE_URL`; startup never writes or generates
 `.env` values.
 
-The initializer needs a separate MariaDB administrator URL in a Docker secret
-file (default path beside the Compose file:
-`secrets/analysis-db-admin-url`). The account must be able to connect from the
-Compose network, create a database and user, and grant access to that database.
-Only the one-shot initializer receives this secret; the web app receives only
-the restricted analysis account. Do not use Grimmory's application account.
-The file contains a URL such as
-`mysql+pymysql://db_admin:URL_ENCODED_ADMIN_PASSWORD@mariadb:3306/mysql`;
-URL-encode special characters and restrict the file to the deployment
-administrator (for example, mode `0600`).
+Set `ANALYSIS_DB_ADMIN_URL` in the stack's `.env` to a separate MariaDB
+administrator URL, for example
+`mysql+pymysql://db_admin:URL_ENCODED_ADMIN_PASSWORD@mariadb:3306/mysql`. This
+account must connect from the Compose network, create a database and user, and
+grant access to that database. Only the one-shot initializer receives this
+setting; the web app receives only the restricted analysis account. Do not use
+Grimmory's application account. URL-encode special characters in the password.
+The URL is passed as an environment variable to the initializer and remains
+visible to Docker administrators in that container's metadata; restrict access
+to the host `.env` and Docker accordingly.
 
-Before starting the stack, set `ANALYSIS_DATABASE_URL` in the stack's `.env` and
-create the admin URL secret file with restrictive permissions. Then start the
-services with `docker compose up -d --build analysis`. The UI port binds to
+Before starting the stack, set both `ANALYSIS_DATABASE_URL` and
+`ANALYSIS_DB_ADMIN_URL` in the stack's `.env`. Then start the services with
+`docker compose up -d --build analysis`. The UI port binds to
 loopback by default; set `ANALYSIS_BIND_ADDRESS` to the host's Tailnet IP if you
 want remote Tailnet access, and keep it restricted by the host firewall.
 
@@ -128,7 +128,7 @@ metadata and analysis output; do not attach them to public issues.
 
 - Grimmory integration is read-only; never modify its metadata or library.
 - Store companion data separately from Grimmory's database schema.
-- Use a dedicated MariaDB account with grants limited to `grimmory_book_analyzer`.
+- Use a dedicated MariaDB account with grants limited to `grimmory_book_analysis`.
 - Keep credentials out of tracked files.
 
 ## License

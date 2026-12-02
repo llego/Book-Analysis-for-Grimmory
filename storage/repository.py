@@ -110,6 +110,10 @@ class AnalysisRepository:
                 total_chapters=total_chapters,
             )
             session.add(run)
+            # SQLAlchemy does not order these inserts by bare ForeignKey
+            # declarations unless relationships are mapped. Persist the parent
+            # before queuing rows that reference it.
+            session.flush()
             session.add(AnalysisResult(
                 analysis_run_id=run_id,
                 name="analysis",
@@ -144,6 +148,9 @@ class AnalysisRepository:
                     ))
 
             session.add_all(book_words)
+            # book_word_form has a composite FK to book_word; make that parent
+            # table durable in the current transaction before inserting forms.
+            session.flush()
             session.add_all(book_word_forms)
 
         return run_id

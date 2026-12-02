@@ -21,9 +21,9 @@ def validate_analysis_database_url(database_url: str) -> None:
         raise AnalysisDatabaseConfigurationError(
             "ANALYSIS_DATABASE_URL must use mysql+pymysql for MariaDB."
         )
-    if parsed_url.database != "grimmory_book_analyzer":
+    if parsed_url.database != "grimmory_book_analysis":
         raise AnalysisDatabaseConfigurationError(
-            "ANALYSIS_DATABASE_URL must target the separate grimmory_book_analyzer database."
+            "ANALYSIS_DATABASE_URL must target the separate grimmory_book_analysis database."
         )
 
 

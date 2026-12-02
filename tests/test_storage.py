@@ -1,6 +1,6 @@
 """Tests for the companion-owned analysis persistence layer."""
 
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
 import pytest
 
@@ -25,9 +25,23 @@ from storage.repository import AnalysisRepository
 
 def make_repository(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'analysis-test.db'}")
+
+    @event.listens_for(engine, "connect")
+    def enable_sqlite_foreign_keys(connection, _record):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
     return AnalysisRepository(sessions), sessions
+
+
+def test_storage_test_database_enforces_foreign_keys(tmp_path):
+    _repository, sessions = make_repository(tmp_path)
+
+    with sessions() as session:
+        assert session.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
 
 
 def sample_analysis():
@@ -175,7 +189,7 @@ def test_database_url_rejects_grimmory_database(monkeypatch):
 
     with pytest.raises(AnalysisDatabaseConfigurationError) as error:
         get_analysis_repository()
-    assert "separate grimmory_book_analyzer" in str(error.value)
+    assert "separate grimmory_book_analysis" in str(error.value)
 
 
 def test_database_url_is_required(monkeypatch):
