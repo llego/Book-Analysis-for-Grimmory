@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101114">
-  <title>Grimmory · Book Analysis</title>
+  <title>Grimmory · Book analyzer</title>
   <style>
     :root {
       color-scheme: dark;
@@ -29,11 +29,18 @@
     section { margin: 1rem 0; padding: clamp(1.1rem, 4vw, 1.7rem); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     h2 { margin: 0 0 1.15rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 500; }
     .picker { display: flex; flex-wrap: wrap; gap: .7rem; }
-    input, select, button { min-height: 2.8rem; padding: .65rem .85rem; border: 1px solid #49484b; border-radius: 7px; font: inherit; }
+    input, button { min-height: 2.8rem; padding: .65rem .85rem; border: 1px solid #49484b; border-radius: 7px; font: inherit; }
     input { width: 100%; margin-bottom: .7rem; color: inherit; background: #111215; }
-    select { flex: 1 1 20rem; min-width: 0; color: inherit; background: #111215; }
     button { color: #171513; background: var(--accent); border: 0; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .48; cursor: not-allowed; }
+    .book-picker { position: relative; flex: 1 1 20rem; min-width: 0; }
+    .book-picker-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; color: inherit; background: #111215; border: 1px solid #49484b; font-weight: 400; text-align: left; }
+    .book-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .book-picker-arrow { flex: 0 0 auto; margin-left: .75rem; color: var(--muted); }
+    .book-picker-menu { position: absolute; z-index: 20; top: calc(100% + .35rem); left: 0; width: min(34rem, calc(100vw - 2.5rem)); max-height: min(24rem, 60vh); overflow-y: auto; padding: .3rem; border: 1px solid #49484b; border-radius: 8px; background: #111215; box-shadow: 0 12px 30px #0009; }
+    .book-option { display: block; width: 100%; min-height: 2.5rem; padding: .6rem .7rem; overflow: hidden; border: 0; border-radius: 4px; color: inherit; background: transparent; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+    .book-option:hover, .book-option:focus-visible, .book-option[aria-pressed="true"] { background: #25262b; }
+    .book-option[aria-pressed="true"] { color: var(--accent); }
     #status { min-height: 1.5rem; margin: .85rem 0 0; color: var(--muted); font-size: .91rem; }
     #status.error { color: var(--danger); }
     .book-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
@@ -71,17 +78,21 @@
 <body>
   <header>
     <p class="eyebrow">A Grimmory companion</p>
-    <h1>Book analysis</h1>
-    <p>Choose a book from Grimmory to inspect its library metadata and run a text analysis. Only unencrypted EPUB files can be analyzed.</p>
+    <h1>Book analyzer</h1>
+    <p>Choose a book from your Grimmory library to run a comprehensive text analysis. Only unencrypted EPUBs are supported</p>
   </header>
   <main>
     <section aria-labelledby="choose-heading">
       <h2 id="choose-heading">Your library</h2>
       <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
       <div class="picker">
-        <select id="book-select" aria-label="Choose a book" disabled>
-          <option value="">Loading Grimmory library…</option>
-        </select>
+        <div id="book-picker" class="book-picker">
+          <button id="book-picker-trigger" class="book-picker-trigger" type="button" aria-expanded="false" aria-controls="book-picker-menu" disabled>
+            <span id="selected-book-label" class="book-picker-label">Loading Grimmory library…</span>
+            <span class="book-picker-arrow" aria-hidden="true">▾</span>
+          </button>
+          <div id="book-picker-menu" class="book-picker-menu" role="group" aria-label="Books" hidden></div>
+        </div>
         <button id="analyze-button" type="button" disabled>Analyze</button>
       </div>
       <p id="status" role="status" aria-live="polite">Connecting to Grimmory…</p>
@@ -122,7 +133,10 @@
     <p class="footnote">Analysis is currently transient: downloaded EPUB bytes and results are not saved. Grimmory metadata and library files are never modified. <a href="/docs">API documentation</a></p>
   </main>
   <script>
-    const bookSelect = document.getElementById("book-select");
+    const bookPicker = document.getElementById("book-picker");
+    const bookPickerTrigger = document.getElementById("book-picker-trigger");
+    const bookPickerMenu = document.getElementById("book-picker-menu");
+    const selectedBookLabel = document.getElementById("selected-book-label");
     const bookSearch = document.getElementById("book-search");
     const analyzeButton = document.getElementById("analyze-button");
     const status = document.getElementById("status");
@@ -130,6 +144,7 @@
     const resultsSection = document.getElementById("results-section");
     const frequencySection = document.getElementById("frequency-section");
     let books = [];
+    let selectedBookId = null;
 
     async function api(url, options) {
       const response = await fetch(url, options);
@@ -154,6 +169,20 @@
       document.getElementById("metadata").append(item);
     }
 
+    function bookOptionLabel(book) {
+      const progress = book.reading_progress;
+      const progressLabel = progress?.percentage !== null && progress?.percentage !== undefined
+        ? ` · ${Math.round(progress.percentage)}% read`
+        : book.read_status ? ` · ${book.read_status}` : "";
+      return `${book.title} — ${book.author}${progressLabel}`;
+    }
+
+    function setBookPickerOpen(isOpen) {
+      const open = isOpen && !bookPickerTrigger.disabled;
+      bookPickerMenu.hidden = !open;
+      bookPickerTrigger.setAttribute("aria-expanded", String(open));
+    }
+
     function renderBook(book) {
       bookSection.hidden = !book;
       resultsSection.hidden = true;
@@ -161,6 +190,13 @@
       if (!book) {
         analyzeButton.disabled = true;
         return;
+      }
+
+      selectedBookId = String(book.id);
+      selectedBookLabel.textContent = bookOptionLabel(book);
+      bookPickerTrigger.disabled = false;
+      for (const option of bookPickerMenu.querySelectorAll(".book-option")) {
+        option.setAttribute("aria-pressed", String(option.dataset.bookId === selectedBookId));
       }
 
       document.getElementById("book-title").textContent = book.title || "Untitled";
@@ -207,7 +243,7 @@
 
       analyzeButton.disabled = !book.supported;
       analyzeButton.textContent = "Analyze";
-      showStatus(book.supported ? "Ready to analyze this unencrypted EPUB." : "This book is listed in Grimmory but is not an EPUB.");
+      showStatus(book.supported ? "" : "This book is listed in Grimmory but is not an EPUB.");
     }
 
     function renderStats(stats) {
@@ -275,37 +311,45 @@
     }
 
     function renderBookOptions() {
-      const selectedId = bookSelect.value;
+      const selectedId = selectedBookId;
       const query = bookSearch.value.trim().toLowerCase();
-      const matchingBooks = books.filter((book) =>
-        `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
-          .toLowerCase()
-          .includes(query)
-      );
+      const matchingBooks = books
+        .filter((book) =>
+          `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
+            .toLowerCase()
+            .includes(query)
+        )
+        .sort((left, right) => left.title.localeCompare(right.title, undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }));
 
-      bookSelect.replaceChildren();
+      bookPickerMenu.replaceChildren();
       if (!matchingBooks.length) {
-        bookSelect.add(new Option("No matching books", ""));
-        bookSelect.disabled = true;
+        selectedBookId = null;
+        selectedBookLabel.textContent = "No matching books";
+        bookPickerTrigger.disabled = true;
+        setBookPickerOpen(false);
         renderBook(null);
         showStatus("No books match your search.");
         return;
       }
 
+      const selectedBook = matchingBooks.find((book) => String(book.id) === selectedId) || matchingBooks[0];
       for (const book of matchingBooks) {
-        const option = document.createElement("option");
-        option.value = book.id;
-        const progress = book.reading_progress;
-        const progressLabel = progress?.percentage !== null && progress?.percentage !== undefined
-          ? ` · ${Math.round(progress.percentage)}% read`
-          : book.read_status ? ` · ${book.read_status}` : "";
-        option.textContent = `${book.title} — ${book.author}${progressLabel}`;
-        bookSelect.append(option);
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "book-option";
+        option.dataset.bookId = String(book.id);
+        option.setAttribute("aria-pressed", String(String(book.id) === String(selectedBook.id)));
+        option.textContent = bookOptionLabel(book);
+        option.addEventListener("click", () => {
+          renderBook(book);
+          setBookPickerOpen(false);
+        });
+        bookPickerMenu.append(option);
       }
 
-      bookSelect.disabled = false;
-      const selectedBook = matchingBooks.find((book) => String(book.id) === selectedId) || matchingBooks[0];
-      bookSelect.value = String(selectedBook.id);
       renderBook(selectedBook);
     }
 
@@ -315,9 +359,8 @@
         books = result.books || [];
         bookSearch.disabled = books.length === 0;
         if (!books.length) {
-          bookSelect.replaceChildren();
-          bookSelect.add(new Option("No books found", ""));
-          bookSelect.disabled = true;
+          selectedBookLabel.textContent = "No books found";
+          bookPickerTrigger.disabled = true;
           renderBook(null);
           showStatus("The Grimmory API returned no books.");
           return;
@@ -325,22 +368,53 @@
         renderBookOptions();
       } catch (error) {
         bookSearch.disabled = true;
-        bookSelect.replaceChildren(new Option("Grimmory library unavailable", ""));
+        selectedBookLabel.textContent = "Grimmory library unavailable";
+        bookPickerTrigger.disabled = true;
         showStatus(`Could not load Grimmory library: ${error.message} Check the server's Grimmory settings.`, true);
       }
     }
 
     bookSearch.addEventListener("input", renderBookOptions);
 
-    bookSelect.addEventListener("change", () => {
-      renderBook(books.find((book) => String(book.id) === bookSelect.value));
+    bookPickerTrigger.addEventListener("click", () => {
+      setBookPickerOpen(bookPickerMenu.hidden);
+    });
+
+    bookPickerTrigger.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setBookPickerOpen(true);
+        bookPickerMenu.querySelector(".book-option")?.focus();
+      } else if (event.key === "Escape") {
+        setBookPickerOpen(false);
+      }
+    });
+
+    bookPickerMenu.addEventListener("keydown", (event) => {
+      const options = [...bookPickerMenu.querySelectorAll(".book-option")];
+      const currentIndex = options.indexOf(document.activeElement);
+      if (event.key === "Escape") {
+        setBookPickerOpen(false);
+        bookPickerTrigger.focus();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const direction = event.key === "ArrowDown" ? 1 : -1;
+        const nextIndex = (currentIndex + direction + options.length) % options.length;
+        options[nextIndex]?.focus();
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!bookPicker.contains(event.target)) setBookPickerOpen(false);
     });
 
     analyzeButton.addEventListener("click", async () => {
-      const book = books.find((item) => String(item.id) === bookSelect.value);
+      const book = books.find((item) => String(item.id) === selectedBookId);
       if (!book?.supported) return;
       analyzeButton.disabled = true;
-      bookSelect.disabled = true;
+      bookPickerTrigger.disabled = true;
+      bookSearch.disabled = true;
+      setBookPickerOpen(false);
       resultsSection.hidden = true;
       frequencySection.hidden = true;
       showStatus("Downloading the EPUB and analyzing its text…");
@@ -355,7 +429,8 @@
       } catch (error) {
         showStatus(`Analysis failed: ${error.message}`, true);
       } finally {
-        bookSelect.disabled = books.length === 0;
+        bookPickerTrigger.disabled = !selectedBookId;
+        bookSearch.disabled = books.length === 0;
         analyzeButton.disabled = !book?.supported;
       }
     });

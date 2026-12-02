@@ -32,9 +32,9 @@ def capture_ui(url: str, output: Path, book_id: str | None, timeout_ms: int) -> 
 
             page.wait_for_function(
                 """() => {
-                  const select = document.querySelector('#book-select');
+                  const picker = document.querySelector('#book-picker-trigger');
                   const status = document.querySelector('#status');
-                  return (select && !select.disabled) ||
+                  return (picker && !picker.disabled) ||
                     status?.classList.contains('error') ||
                     status?.textContent === 'The Grimmory API returned no books.';
                 }""",
@@ -45,14 +45,14 @@ def capture_ui(url: str, output: Path, book_id: str | None, timeout_ms: int) -> 
                 raise SystemExit(f"The UI reported an error: {status.inner_text()}")
 
             if book_id:
-                select = page.locator("#book-select")
-                option_exists = select.locator("option").evaluate_all(
-                    "(options, id) => options.some(option => option.value === id)",
+                page.locator("#book-picker-trigger").click()
+                option_index = page.locator(".book-option").evaluate_all(
+                    "(options, id) => options.findIndex(option => option.dataset.bookId === id)",
                     book_id,
                 )
-                if not option_exists:
+                if option_index < 0:
                     raise SystemExit("The requested book ID is not in the visible Grimmory catalog.")
-                select.select_option(value=book_id)
+                page.locator(".book-option").nth(option_index).click()
                 analyze_button = page.locator("#analyze-button")
                 if not analyze_button.is_enabled():
                     raise SystemExit("The selected book is not a supported EPUB.")
