@@ -29,8 +29,15 @@
     section { margin: 1rem 0; padding: clamp(1.1rem, 4vw, 1.7rem); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     h2 { margin: 0 0 1.15rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 500; }
     .picker { display: flex; flex-wrap: wrap; gap: .7rem; }
-    input, button { min-height: 2.8rem; padding: .65rem .85rem; border: 1px solid #49484b; border-radius: 7px; font: inherit; }
+    input, select, button { min-height: 2.8rem; padding: .65rem .85rem; border: 1px solid #49484b; border-radius: 7px; font: inherit; }
     input { width: 100%; margin-bottom: .7rem; color: inherit; background: #111215; }
+    .library-filters { display: flex; gap: .7rem; margin-bottom: .7rem; }
+    .library-filters input { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+    .library-filters select { flex: 0 1 12rem; min-width: 9rem; color: inherit; background: #111215; }
+    @media (max-width: 34rem) {
+      .library-filters { flex-direction: column; }
+      .library-filters select { width: 100%; }
+    }
     button { color: #171513; background: var(--accent); border: 0; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .48; cursor: not-allowed; }
     .book-picker { position: relative; flex: 1 1 20rem; min-width: 0; }
@@ -98,7 +105,12 @@
   <main>
     <section aria-labelledby="choose-heading">
       <h2 id="choose-heading">Your library</h2>
-      <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
+      <div class="library-filters">
+        <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
+        <select id="language-filter" aria-label="Filter books by language" disabled>
+          <option value="">All languages</option>
+        </select>
+      </div>
       <div class="picker">
         <div id="book-picker" class="book-picker">
           <button id="book-picker-trigger" class="book-picker-trigger" type="button" aria-expanded="false" aria-controls="book-picker-menu" disabled>
@@ -166,6 +178,7 @@
     const bookPickerMenu = document.getElementById("book-picker-menu");
     const selectedBookLabel = document.getElementById("selected-book-label");
     const bookSearch = document.getElementById("book-search");
+    const languageFilter = document.getElementById("language-filter");
     const analyzeButton = document.getElementById("analyze-button");
     const status = document.getElementById("status");
     const bookSection = document.getElementById("book-section");
@@ -175,6 +188,7 @@
     const frequencySection = document.getElementById("frequency-section");
     let books = [];
     let selectedBookId = null;
+    const unspecifiedLanguage = "__unspecified__";
 
     async function api(url, options) {
       const response = await fetch(url, options);
@@ -201,6 +215,48 @@
 
     function bookOptionLabel(book) {
       return `${book.title} — ${book.author}`;
+    }
+
+    function bookLanguageCode(book) {
+      if (typeof book.language !== "string" || !book.language.trim()) return "";
+      const primary = book.language.trim().toLowerCase().replaceAll("_", "-").split("-", 1)[0];
+      return {
+        english: "en", eng: "en",
+        finnish: "fi", fin: "fi", suomi: "fi",
+        swedish: "sv", swe: "sv", svenska: "sv",
+      }[primary] || primary;
+    }
+
+    function languageLabel(code) {
+      const commonNames = { en: "English", fi: "Finnish", sv: "Swedish" };
+      if (commonNames[code]) return commonNames[code];
+      try {
+        return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code.toUpperCase();
+      } catch {
+        return code.toUpperCase();
+      }
+    }
+
+    function epubBooks() {
+      return books.filter((book) => book.supported);
+    }
+
+    function renderLanguageFilter() {
+      const selectedLanguage = languageFilter.value;
+      const availableBooks = epubBooks();
+      const languageCodes = [...new Set(availableBooks.map(bookLanguageCode).filter(Boolean))]
+        .sort((left, right) => languageLabel(left).localeCompare(languageLabel(right)));
+      languageFilter.replaceChildren(new Option("All languages", ""));
+      for (const code of languageCodes) {
+        languageFilter.append(new Option(languageLabel(code), code));
+      }
+      if (availableBooks.some((book) => !bookLanguageCode(book))) {
+        languageFilter.append(new Option("Unspecified language", unspecifiedLanguage));
+      }
+      languageFilter.value = [...languageFilter.options].some((option) => option.value === selectedLanguage)
+        ? selectedLanguage
+        : "";
+      languageFilter.disabled = availableBooks.length === 0;
     }
 
     function renderFormatBadge(book) {
@@ -467,25 +523,39 @@
     function renderBookOptions() {
       const selectedId = selectedBookId;
       const query = bookSearch.value.trim().toLowerCase();
-      const matchingBooks = books
-        .filter((book) =>
-          `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
+      const availableBooks = epubBooks();
+      const matchingBooks = availableBooks
+        .filter((book) => {
+          const matchesQuery = `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
             .toLowerCase()
-            .includes(query)
-        )
+            .includes(query);
+          const code = bookLanguageCode(book);
+          const matchesLanguage = !languageFilter.value
+            || (languageFilter.value === unspecifiedLanguage ? !code : code === languageFilter.value);
+          return matchesQuery && matchesLanguage;
+        })
         .sort((left, right) => left.title.localeCompare(right.title, undefined, {
           sensitivity: "base",
           numeric: true,
         }));
 
       bookPickerMenu.replaceChildren();
+      if (!availableBooks.length) {
+        selectedBookId = null;
+        selectedBookLabel.textContent = "No EPUB books available";
+        bookPickerTrigger.disabled = true;
+        setBookPickerOpen(false);
+        renderBook(null);
+        showStatus("Your Grimmory library has no EPUB books.");
+        return;
+      }
       if (!matchingBooks.length) {
         selectedBookId = null;
         selectedBookLabel.textContent = "No matching books";
         bookPickerTrigger.disabled = true;
         setBookPickerOpen(false);
         renderBook(null);
-        showStatus("No books match your search.");
+        showStatus("No books match the current filters.");
         return;
       }
 
@@ -511,7 +581,8 @@
       try {
         const result = await api("/api/books");
         books = result.books || [];
-        bookSearch.disabled = books.length === 0;
+        bookSearch.disabled = epubBooks().length === 0;
+        renderLanguageFilter();
         if (!books.length) {
           selectedBookLabel.textContent = "No books found";
           bookPickerTrigger.disabled = true;
@@ -522,6 +593,7 @@
         renderBookOptions();
       } catch (error) {
         bookSearch.disabled = true;
+        languageFilter.disabled = true;
         selectedBookLabel.textContent = "Grimmory library unavailable";
         bookPickerTrigger.disabled = true;
         showStatus(`Could not load Grimmory library: ${error.message} Check the server's Grimmory settings.`, true);
@@ -529,6 +601,7 @@
     }
 
     bookSearch.addEventListener("input", renderBookOptions);
+    languageFilter.addEventListener("change", renderBookOptions);
 
     bookPickerTrigger.addEventListener("click", () => {
       setBookPickerOpen(bookPickerMenu.hidden);
@@ -568,6 +641,7 @@
       analyzeButton.disabled = true;
       bookPickerTrigger.disabled = true;
       bookSearch.disabled = true;
+      languageFilter.disabled = true;
       setBookPickerOpen(false);
       resultsSection.hidden = true;
       chapterSection.hidden = true;
@@ -598,7 +672,8 @@
         showStatus(`Analysis failed: ${error.message}`, true);
       } finally {
         bookPickerTrigger.disabled = !selectedBookId;
-        bookSearch.disabled = books.length === 0;
+        bookSearch.disabled = epubBooks().length === 0;
+        languageFilter.disabled = epubBooks().length === 0;
         analyzeButton.disabled = !book?.supported || book?.encrypted === true;
       }
     });
