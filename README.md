@@ -1,29 +1,36 @@
 # Grimmory Book Analysis Companion
 
-A self-hosted companion app for analyzing books from a Grimmory library. The
-target is unencrypted EPUB analysis, with persistent results, Grimmory metadata,
-a cross-book lemma index, and author comparisons using MATTR.
+A self-hosted, read-only companion for exploring unencrypted EPUBs from a
+Grimmory library.
 
-The first Grimmory vertical slice is implemented: browse books, inspect their
-metadata, and analyze unencrypted EPUBs. Here, **tokenization** means splitting
-book text into individual word units (“tokens”) so they can be counted and
-analyzed. The Unicode-aware tokenizer keeps letters such as å, ä, and ö within
-words and normalizes equivalent Unicode spellings. Grimmory's language code
-(`en`, `fi`, or `sv`) selects the stopword list. **Stopwords** are common
-grammatical words—such as “the,” “och,” or “ja”—that appear frequently but
-usually say little about a book's subject. They are excluded from the frequent
-word list by default, but still count toward total word counts. Results are
-saved in the companion database. For Swedish and Finnish, Simplemma 2.0.0 maps
-recognized inflections to lemmas using dictionaries bundled with the package;
-it needs no model download at runtime. The frequency table retains observed
-word forms in a variants column while ranking by lemma and combining their
-counts; the top-terms chart also groups forms by lemma. Unknown forms fall back
-to their normalized surface spelling. English uses WordNet-based lemmatization
-and the same grouped-lemma presentation. Completed analysis results
-and the full per-book word/lemma counts are saved in the companion's separate
-MariaDB database; the original EPUB and full text are not retained. Cross-book
-and author comparisons remain future work. See [DESIGN.md](DESIGN.md) for scope
-and architecture, and [DATA_MODEL.md](DATA_MODEL.md) for the database ER diagram.
+## What it does
+
+- **Browse books:** choose a book and view its cover and Grimmory details,
+  including author, series, language, and reading progress.
+- **Analyze books:** run analysis on unencrypted EPUBs and see progress while
+  results are saved.
+- **Explore results:** view book statistics, sentence and chapter lengths, a
+  word cloud, and a scrollable **Top 100 words** table. Hover over a histogram
+  bar to see that lemma's occurrences per 10,000 words.
+- **Group inflections:** rank words by lemma and show the observed forms that
+  contribute to each count—for example, *go*, *went*, and *gone* under *go*.
+- **Find distinctive words:** switch the word cloud to highlight lemmas used
+  unusually often in the selected book. A star marks them in the Top 100 table.
+  This comparison needs at least three other analyzed books with the same
+  language and lemmatizer; a term must occur at least five times in this book
+  and have at least twice the peer books' average rate, with a small adjustment
+  for rare terms.
+- **Handle languages:** English uses WordNet; Swedish and Finnish use the
+  bundled Simplemma 2.0.0 dictionaries. Grimmory's `en`, `fi`, or `sv` language
+  code selects the stopword list. Common grammatical words are hidden from
+  frequent-word results by default but still count toward the book's total.
+- **Keep analysis data separate:** completed results and full per-book word and
+  form counts are stored in the companion's own MariaDB database. The original
+  EPUB and full text are not retained, and the companion never changes Grimmory.
+
+Full cross-book word search and author comparisons using MATTR are planned, not
+yet available. See [DESIGN.md](DESIGN.md) for scope and architecture, and
+[DATA_MODEL.md](DATA_MODEL.md) for the database ER diagram and worked example.
 
 ## Development
 

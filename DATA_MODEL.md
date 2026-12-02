@@ -98,3 +98,31 @@ erDiagram
   matching word/form link to exist.
 
 Queued analysis jobs are future work and are not represented in this diagram.
+
+## Worked example: *Malma station*
+
+One saved run for Grimmory book `17` has language `sv`, 61,807 total words, and
+uses Simplemma 2.0.0. Its `analysis_result` JSON includes 6,710 unique words,
+3,918 sentences, and 33 chapters. In the examples below, `run_id` and `hon_id`
+stand for the generated primary keys for that run and lemma.
+
+| Table | Example values |
+|---|---|
+| `analysis_run` | `grimmory_book_id=17`, `title="Malma station"`, `language_code=sv`, `total_words=61807`, `lemmatizer=simplemma 2.0.0` |
+| `analysis_result` | `name=analysis`, with the summary statistics and frequency lists in `payload` |
+| `word` | `id=hon_id`, `language_code=sv`, `lemma=hon`, `pos=UNKNOWN` |
+| `book_word` | `analysis_run_id=run_id`, `word_id=hon_id`, `occurrences=2989`, `relative_frequency=0.0483602` |
+
+The form tables explain how the lemma count is composed:
+
+| `word_form.normalized_form` | `book_word_form.occurrences` |
+|---|---:|
+| `hon` | 2,229 |
+| `henne` | 483 |
+| `hennes` | 277 |
+| **Total for `hon`** | **2,989** |
+
+Each form is stored once in `word_form` under `hon_id`; `book_word_form` records
+its count for `run_id`. `book_word` holds the run's full lexical counts, while
+the frequency lists in `analysis_result` are presentation results and can
+exclude stopwords.
