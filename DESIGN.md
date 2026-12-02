@@ -32,6 +32,12 @@ for lemmas; surface-form frequencies are preserved and an additional grouped
 lemma frequency list is returned. English continues to use NLTK/WordNet.
 Language-aware POS tagging remains future work.
 
+The synchronous analysis endpoint exposes short-lived, in-memory progress for
+the UI: it remains indeterminate during download and analysis, then reports
+database batch progress while saving. It reports completion only after the
+transaction commits. This is user feedback, not durable job state; persistent
+job tracking remains future work.
+
 The adapter, parser validation, and route flow have fixture/mock tests. The
 installed Grimmory instance was also checked live with the configured account:
 authentication, library listing, progress fields, book details, and read-only

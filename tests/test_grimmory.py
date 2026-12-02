@@ -3,6 +3,7 @@
 import io
 import asyncio
 import zipfile
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -263,12 +264,18 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
 
     fake = FakeGrimmory()
     persisted = {}
+    request_id = uuid4()
+    progress_during_save = {}
 
     class FakeRepository:
         def check_connection(self):
             pass
 
         def persist_analysis(self, **kwargs):
+            kwargs["progress_callback"](1, 1)
+            progress_during_save.update(
+                server.analysis_progress_store.get(str(request_id))
+            )
             persisted.update(kwargs)
             return "00000000-0000-0000-0000-000000000017"
 
@@ -304,7 +311,13 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
     monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
     monkeypatch.setattr(server, "calculate_word_frequencies", fake_frequencies)
     monkeypatch.setattr(server.engine.parser, "cache_dir", tmp_path)
-    result = asyncio.run(server.analyze_grimmory_book(17, client=fake))
+    result = asyncio.run(
+        server.analyze_grimmory_book(
+            17,
+            client=fake,
+            analysis_request_id=request_id,
+        )
+    )
 
     assert result["book"]["title"] == "The Test Book"
     assert result["analysis"]["statistics"]["author"] == "Ada Example, Bea Example"
@@ -318,6 +331,11 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
     assert len(result["source_sha256"]) == 64
     assert persisted["lexical_index"][0]["lemma"] == "fixture"
     assert persisted["source_sha256"] == result["source_sha256"]
+    assert progress_during_save == {"stage": "saving", "percentage": 99}
+    assert asyncio.run(server.get_analysis_progress(request_id)) == {
+        "stage": "complete",
+        "percentage": 100,
+    }
 
 
 def test_book_listing_and_detail_routes_delegate_to_grimmory():

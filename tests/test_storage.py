@@ -79,12 +79,23 @@ def sample_analysis():
 def test_persists_full_lexicon_forms_results_and_author_link(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
+    progress_updates = []
     run_id = repository.persist_analysis(
         book=book,
         source_sha256="a" * 64,
         analysis_payload=payload,
         lexical_index=lexical_index,
+        progress_callback=lambda completed, total: progress_updates.append((completed, total)),
     )
+
+    assert progress_updates[0][0] == 0
+    assert progress_updates[-1][0] == progress_updates[-1][1]
+    assert all(
+        completed <= next_completed
+        for (completed, _total), (next_completed, _next_total)
+        in zip(progress_updates, progress_updates[1:])
+    )
+    assert len({total for _completed, total in progress_updates}) == 1
 
     with sessions() as session:
         run = session.get(AnalysisRun, run_id)

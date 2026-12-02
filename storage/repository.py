@@ -3,7 +3,7 @@
 import hashlib
 import json
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from importlib.metadata import PackageNotFoundError, version
 from threading import Lock
 from uuid import uuid4
@@ -64,6 +64,7 @@ class AnalysisRepository:
         source_sha256: str,
         analysis_payload: dict,
         lexical_index: list[dict],
+        progress_callback: Callable[[int, int], None] | None = None,
     ) -> str:
         """Save one completed run and its complete vocabulary atomically."""
         run_id = str(uuid4())
@@ -89,6 +90,30 @@ class AnalysisRepository:
         normalized_terms = self._normalize_lexical_index(lexical_index)
         if sum(item["count"] for item in normalized_terms) != total_words:
             raise ValueError("Full lexical counts do not match the book's total word count.")
+
+        word_keys = {(item["lemma"], item["pos"]) for item in normalized_terms}
+        form_keys = {
+            (item["lemma"], item["pos"], form)
+            for item in normalized_terms
+            for form in item["forms"]
+        }
+        book_word_form_count = sum(len(item["forms"]) for item in normalized_terms)
+        progress_total = (
+            len(word_keys)
+            + len(form_keys)
+            + len(normalized_terms)
+            + book_word_form_count
+        )
+        progress_completed = 0
+
+        def report_processed(count: int) -> None:
+            nonlocal progress_completed
+            progress_completed += count
+            if progress_callback is not None:
+                progress_callback(progress_completed, progress_total)
+
+        if progress_callback is not None:
+            progress_callback(0, progress_total)
 
         with self._write_lock, self._sessions.begin() as session:
             run = AnalysisRun(
@@ -121,9 +146,11 @@ class AnalysisRepository:
             ))
             self._persist_authors(session, run_id, book)
 
-            word_by_key = self._get_or_create_words(session, language, normalized_terms)
+            word_by_key = self._get_or_create_words(
+                session, language, normalized_terms, report_processed
+            )
             word_form_by_key = self._get_or_create_forms(
-                session, normalized_terms, word_by_key
+                session, normalized_terms, word_by_key, report_processed
             )
 
             book_words = []
@@ -147,11 +174,17 @@ class AnalysisRepository:
                         occurrences=form_count,
                     ))
 
-            session.add_all(book_words)
+            for batch in _chunks(book_words):
+                session.add_all(batch)
+                session.flush()
+                report_processed(len(batch))
+
             # book_word_form has a composite FK to book_word; make that parent
             # table durable in the current transaction before inserting forms.
-            session.flush()
-            session.add_all(book_word_forms)
+            for batch in _chunks(book_word_forms):
+                session.add_all(batch)
+                session.flush()
+                report_processed(len(batch))
 
         return run_id
 
@@ -247,7 +280,10 @@ class AnalysisRepository:
 
     @staticmethod
     def _get_or_create_words(
-        session: Session, language: str, items: list[dict]
+        session: Session,
+        language: str,
+        items: list[dict],
+        report_processed: Callable[[int], None],
     ) -> dict[tuple[str, str], Word]:
         keys = sorted({(item["lemma"], item["pos"]) for item in items})
         words_by_key: dict[tuple[str, str], Word] = {}
@@ -278,6 +314,7 @@ class AnalysisRepository:
             ]
             session.add_all(missing)
             session.flush()
+            report_processed(len(key_batch))
             for word in missing:
                 words_by_key[(word.lemma, word.pos)] = word
 
@@ -288,6 +325,7 @@ class AnalysisRepository:
         session: Session,
         items: list[dict],
         word_by_key: dict[tuple[str, str], Word],
+        report_processed: Callable[[int], None],
     ) -> dict[tuple[int, str], WordForm]:
         wanted_by_word: dict[int, set[str]] = {}
         for item in items:
@@ -321,6 +359,7 @@ class AnalysisRepository:
             ]
             session.add_all(missing)
             session.flush()
+            report_processed(sum(len(wanted_by_word[word_id]) for word_id in id_batch))
             for word_form in missing:
                 forms_by_key[(word_form.word_id, word_form.normalized_form)] = word_form
 

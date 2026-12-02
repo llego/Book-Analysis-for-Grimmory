@@ -7,9 +7,11 @@ import asyncio
 import hashlib
 import logging
 import os
+from collections.abc import Callable
 from typing import Optional
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, Query, UploadFile, File, Form, HTTPException, Response, Request
+from fastapi import Depends, FastAPI, Header, Query, UploadFile, File, Form, HTTPException, Response, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -17,6 +19,7 @@ from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
 from integrations.grimmory import GrimmoryClient, GrimmoryError
+from web.analysis_progress import AnalysisProgressStore
 from storage.database import (
     AnalysisDatabaseConfigurationError,
     get_analysis_repository,
@@ -33,6 +36,7 @@ app = FastAPI(
 
 engine = EbookAnalysisEngine(cache_dir="data/books")
 _grimmory_client: GrimmoryClient | None = None
+analysis_progress_store = AnalysisProgressStore()
 
 os.makedirs("web/static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="web/static"), name="static")
@@ -86,10 +90,46 @@ async def get_grimmory_book(
     return {"book": book}
 
 
+@app.get("/api/analysis/progress/{request_id}")
+async def get_analysis_progress(request_id: UUID):
+    progress = analysis_progress_store.get(str(request_id))
+    if progress is None:
+        raise HTTPException(status_code=404, detail="Analysis progress was not found.")
+    return progress
+
+
 @app.post("/api/books/{book_id}/analyze")
 async def analyze_grimmory_book(
     book_id: int,
     client: GrimmoryClient = Depends(get_grimmory_client),
+    analysis_request_id: UUID | None = Header(default=None, alias="X-Analysis-Request-ID"),
+):
+    # Direct unit callers see FastAPI's Header marker as the Python default;
+    # HTTP requests receive a parsed UUID here.
+    if not isinstance(analysis_request_id, UUID):
+        return await _analyze_grimmory_book(book_id, client)
+
+    request_id = str(analysis_request_id)
+    analysis_progress_store.start(request_id)
+    succeeded = False
+    try:
+        result = await _analyze_grimmory_book(
+            book_id,
+            client,
+            progress_callback=lambda completed, total: analysis_progress_store.report_saving(
+                request_id, completed, total
+            ),
+        )
+        succeeded = True
+        return result
+    finally:
+        analysis_progress_store.finish(request_id, succeeded=succeeded)
+
+
+async def _analyze_grimmory_book(
+    book_id: int,
+    client: GrimmoryClient,
+    progress_callback: Callable[[int, int], None] | None = None,
 ):
     book = await asyncio.to_thread(client.get_book, book_id)
     if not book["supported"]:
@@ -150,13 +190,15 @@ async def analyze_grimmory_book(
     }
     source_sha256 = hashlib.sha256(content).hexdigest()
     try:
-        analysis_run_id = await asyncio.to_thread(
-            repository.persist_analysis,
-            book=book,
-            source_sha256=source_sha256,
-            analysis_payload=analysis_payload,
-            lexical_index=frequency.get("lexical_index", []),
-        )
+        persist_kwargs = {
+            "book": book,
+            "source_sha256": source_sha256,
+            "analysis_payload": analysis_payload,
+            "lexical_index": frequency.get("lexical_index", []),
+        }
+        if progress_callback is not None:
+            persist_kwargs["progress_callback"] = progress_callback
+        analysis_run_id = await asyncio.to_thread(repository.persist_analysis, **persist_kwargs)
     except Exception as exc:
         logger.error(
             "Could not persist completed analysis for book %s (%s)",

@@ -40,6 +40,11 @@
     }
     button { color: #171513; background: var(--accent); border: 0; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .48; cursor: not-allowed; }
+    .analysis-progress { height: 3px; margin: .85rem 0 0; overflow: hidden; border-radius: 99px; background: #2a2b30; }
+    .analysis-progress span { display: block; width: 32%; height: 100%; border-radius: inherit; background: var(--accent); animation: analysis-progress-slide 1.25s ease-in-out infinite; }
+    .analysis-progress.determinate span { width: 0; transform: none; animation: none; transition: width .2s ease-out; }
+    @keyframes analysis-progress-slide { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
+    @media (prefers-reduced-motion: reduce) { .analysis-progress span { animation: none; } .analysis-progress.determinate span { transition: none; } }
     .book-picker { position: relative; flex: 1 1 20rem; min-width: 0; }
     .book-picker-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; color: inherit; background: #111215; border: 1px solid #49484b; font-weight: 400; text-align: left; }
     .book-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -121,6 +126,7 @@
         </div>
         <button id="analyze-button" type="button" disabled>Analyze</button>
       </div>
+      <div id="analysis-progress" class="analysis-progress" role="progressbar" aria-label="Book analysis in progress" aria-valuetext="Analysis in progress" hidden><span></span></div>
       <p id="status" role="status" aria-live="polite">Connecting to Grimmory…</p>
     </section>
 
@@ -177,6 +183,8 @@
     const bookPickerTrigger = document.getElementById("book-picker-trigger");
     const bookPickerMenu = document.getElementById("book-picker-menu");
     const selectedBookLabel = document.getElementById("selected-book-label");
+    const analysisProgress = document.getElementById("analysis-progress");
+    const analysisProgressFill = analysisProgress.querySelector("span");
     const bookSearch = document.getElementById("book-search");
     const languageFilter = document.getElementById("language-filter");
     const analyzeButton = document.getElementById("analyze-button");
@@ -200,6 +208,53 @@
     function showStatus(message, isError = false) {
       status.textContent = message;
       status.classList.toggle("error", isError);
+    }
+
+    function newAnalysisRequestId() {
+      if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20)}`;
+    }
+
+    function updateAnalysisProgress(progress) {
+      if (progress.stage === "saving" && Number.isFinite(progress.percentage)) {
+        const percentage = Math.max(0, Math.min(99, progress.percentage));
+        analysisProgress.classList.add("determinate");
+        analysisProgressFill.style.width = `${percentage}%`;
+        analysisProgress.setAttribute("aria-valuenow", String(percentage));
+        analysisProgress.setAttribute("aria-valuetext", `Saving database records: ${percentage}%`);
+        showStatus(`Saving analysis to the database… ${percentage}%`);
+      } else if (progress.stage === "complete") {
+        analysisProgress.classList.add("determinate");
+        analysisProgressFill.style.width = "100%";
+        analysisProgress.setAttribute("aria-valuenow", "100");
+        analysisProgress.setAttribute("aria-valuetext", "Analysis saved");
+      }
+    }
+
+    function resetAnalysisProgress() {
+      analysisProgress.classList.remove("determinate");
+      analysisProgressFill.style.width = "";
+      analysisProgress.removeAttribute("aria-valuenow");
+      analysisProgress.setAttribute("aria-valuetext", "Analysis in progress");
+    }
+
+    async function pollAnalysisProgress(requestId, signal) {
+      while (!signal.aborted) {
+        try {
+          const progress = await api(
+            `/api/analysis/progress/${encodeURIComponent(requestId)}`,
+            { signal },
+          );
+          updateAnalysisProgress(progress);
+          if (progress.stage === "complete" || progress.stage === "failed") return;
+        } catch (_error) {
+          if (signal.aborted) return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
     }
 
     function addMetadata(label, value) {
@@ -694,9 +749,16 @@
       chapterSection.hidden = true;
       sentenceSection.hidden = true;
       frequencySection.hidden = true;
+      analysisProgress.hidden = false;
       showStatus("Downloading the EPUB and analyzing its text…");
+      const requestId = newAnalysisRequestId();
+      const progressController = new AbortController();
+      const progressPolling = pollAnalysisProgress(requestId, progressController.signal);
       try {
-        const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, { method: "POST" });
+        const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, {
+          method: "POST",
+          headers: { "X-Analysis-Request-ID": requestId },
+        });
         book.encrypted = false;
         renderFormatBadge(book);
         renderAnalysisResult(
@@ -712,6 +774,10 @@
         }
         showStatus(`Analysis failed: ${error.message}`, true);
       } finally {
+        progressController.abort();
+        await progressPolling;
+        analysisProgress.hidden = true;
+        resetAnalysisProgress();
         bookPickerTrigger.disabled = !selectedBookId;
         bookSearch.disabled = epubBooks().length === 0;
         languageFilter.disabled = epubBooks().length === 0;
