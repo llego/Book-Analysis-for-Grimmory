@@ -48,13 +48,13 @@ Available covers are fetched through Grimmory's authenticated media endpoint and
 proxied by the companion on a same-origin route; the browser never receives
 Grimmory credentials. Books without a cover simply omit the image.
 
-The word cloud and Top 100 table each have an independent, initially-off
-“Distinctive to this book” switch. Distinctive terms are compared with the latest
-analysis of each other book using the same language and lemmatizer version. The
-peer baseline is the equal-weight mean of per-book rates per 10,000 words; the
-filter requires at least five occurrences in the selected book and a smoothed
-rate at least twice the peer mean. It is available when at least three
-compatible peer books have been analyzed.
+The word cloud has an initially-off “Distinctive to this book” switch; the Top
+100 table marks qualifying lemmas with a star in the lemma column. Distinctive
+terms are compared with the latest analysis of each other book using the same
+language and lemmatizer version. The peer baseline is the equal-weight mean of
+per-book rates per 10,000 words; a term needs at least five occurrences in the
+selected book and a smoothed rate at least twice the peer mean. Comparison is
+available when at least three compatible peer books have been analyzed.
 
 ## Goals
 
