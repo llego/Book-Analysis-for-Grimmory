@@ -1,0 +1,28 @@
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+
+FROM python:3.13-slim
+
+COPY --from=uv /uv /uvx /bin/
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    NLTK_DATA=/usr/local/share/nltk_data \
+    PATH=/opt/venv/bin:$PATH
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY . .
+RUN uv run --no-sync python -m nltk.downloader -d "$NLTK_DATA" \
+      averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon \
+    && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+    && chown -R app:app /app
+
+USER app
+
+EXPOSE 8455
+ENTRYPOINT ["python"]
+CMD ["-m", "uvicorn", "web.server:app", "--host", "0.0.0.0", "--port", "8455"]

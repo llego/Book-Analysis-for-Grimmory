@@ -170,7 +170,7 @@
       <div id="frequencies" class="table-wrap frequency-list-box"></div>
     </section>
 
-    <p class="footnote">Analysis is currently transient: downloaded EPUB bytes and results are not saved. Grimmory metadata and library files are never modified. <a href="/docs">API documentation</a></p>
+    <p class="footnote">Analysis results and lexical counts are saved in the companion database. Original EPUB files and full text are not retained, and Grimmory is never modified. <a href="/docs">API documentation</a></p>
   </main>
   <script>
     const bookPicker = document.getElementById("book-picker");
@@ -280,12 +280,16 @@
     }
 
     function renderBook(book) {
+      const sameBook = book && selectedBookId === String(book.id);
       bookSection.hidden = !book;
-      resultsSection.hidden = true;
-      chapterSection.hidden = true;
-      sentenceSection.hidden = true;
-      frequencySection.hidden = true;
+      if (!sameBook) {
+        resultsSection.hidden = true;
+        chapterSection.hidden = true;
+        sentenceSection.hidden = true;
+        frequencySection.hidden = true;
+      }
       if (!book) {
+        selectedBookId = null;
         analyzeButton.disabled = true;
         return;
       }
@@ -520,6 +524,44 @@
       target.append(table);
     }
 
+    function renderAnalysisResult(analysis, title, note, statusMessage) {
+      const statistics = analysis.statistics;
+      const frequencies = analysis.frequencies || [];
+      const lemmaFrequencies = analysis.lemma_frequencies || [];
+      renderStats(statistics);
+      renderChapterChart(statistics.chapter_stats || []);
+      renderSentenceChart(statistics.sentence_length_distribution || []);
+      renderTopTermsChart(frequencies, statistics.total_words || 0, lemmaFrequencies);
+      renderFrequencies(frequencies, lemmaFrequencies);
+      resultsSection.hidden = false;
+      frequencySection.hidden = false;
+      document.getElementById("result-note").textContent = note || `Analysis saved for “${title}”.`;
+      showStatus(statusMessage);
+    }
+
+    async function loadSavedAnalysis(book) {
+      const requestedBookId = String(book.id);
+      try {
+        const saved = await api(
+          `/api/books/${encodeURIComponent(requestedBookId)}/analysis/latest`
+        );
+        if (selectedBookId !== requestedBookId || !saved.persisted) return;
+        const analyzedTitle = saved.book?.title || book.title;
+        const analyzedAt = saved.created_at
+          ? new Date(saved.created_at).toLocaleString()
+          : "an earlier date";
+        renderAnalysisResult(
+          saved.analysis,
+          analyzedTitle,
+          `Saved analysis from ${analyzedAt}.`,
+          "Saved analysis loaded.",
+        );
+      } catch (error) {
+        if (selectedBookId !== requestedBookId) return;
+        showStatus(`Could not load saved analysis: ${error.message}`, true);
+      }
+    }
+
     function renderBookOptions() {
       const selectedId = selectedBookId;
       const query = bookSearch.value.trim().toLowerCase();
@@ -568,13 +610,18 @@
         option.setAttribute("aria-pressed", String(String(book.id) === String(selectedBook.id)));
         option.textContent = bookOptionLabel(book);
         option.addEventListener("click", () => {
+          const selectionChanged = String(book.id) !== selectedBookId;
           renderBook(book);
           setBookPickerOpen(false);
+          if (selectionChanged) void loadSavedAnalysis(book);
         });
         bookPickerMenu.append(option);
       }
 
       renderBook(selectedBook);
+      if (String(selectedBook.id) !== selectedId) {
+        void loadSavedAnalysis(selectedBook);
+      }
     }
 
     async function loadLibrary() {
@@ -652,18 +699,12 @@
         const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, { method: "POST" });
         book.encrypted = false;
         renderFormatBadge(book);
-        const statistics = result.analysis.statistics;
-        const frequencies = result.analysis.frequencies || [];
-        const lemmaFrequencies = result.analysis.lemma_frequencies || [];
-        renderStats(statistics);
-        renderChapterChart(statistics.chapter_stats || []);
-        renderSentenceChart(statistics.sentence_length_distribution || []);
-        renderTopTermsChart(frequencies, statistics.total_words || 0, lemmaFrequencies);
-        renderFrequencies(frequencies, lemmaFrequencies);
-        resultsSection.hidden = false;
-        frequencySection.hidden = false;
-        document.getElementById("result-note").textContent = `Analysis complete for “${result.book.title}”. Results are not yet persisted.`;
-        showStatus("Analysis complete.");
+        renderAnalysisResult(
+          result.analysis,
+          result.book.title,
+          `Analysis complete for “${result.book.title}”. Results were saved.`,
+          "Analysis complete and saved.",
+        );
       } catch (error) {
         if (error.message === "Encrypted EPUBs are not supported.") {
           book.encrypted = true;

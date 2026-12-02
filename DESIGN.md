@@ -20,10 +20,12 @@ and EPUB/PDF progress, downloads a selected EPUB with a bounded response size,
 rejects encrypted or invalid EPUB packages, and returns basic statistics,
 chapter word counts, sentence-length distributions, and word frequencies
 alongside Grimmory metadata. JWT login and one-time
-refresh/retry are handled server-side. The UI is now Grimmory-based. Results are
-transient, and the parser uses a short-lived temporary file; no Grimmory metadata
-or library file is changed. The separate database, job worker, cross-book index,
-and MATTR remain future work. Analysis uses NFC-normalized Unicode tokenization
+refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
+analysis runs, summary results, and full per-book lexical counts are persisted
+in the companion-owned MariaDB schema. Analysis is still synchronous; the job
+worker, cross-book lookup endpoints, and MATTR remain future work. The parser
+uses a short-lived temporary file; no Grimmory metadata or library file is
+changed. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
@@ -98,7 +100,7 @@ compatibility check.
 
 ### Analysis database: separate database on the existing MariaDB server
 
-Create a separate schema, such as `grimmory_analysis`, on the MariaDB service
+Create a separate schema, `grimmory_book_analyzer`, on the MariaDB service
 already in the Compose stack, with a dedicated application user granted access
 only to that schema. Do **not** connect the companion to or write into
 Grimmory's schema. This avoids another database container while separating
@@ -107,7 +109,7 @@ stronger fault and resource isolation, but is unnecessary for the initial
 single-host deployment; it remains an option if the workload or risk changes.
 
 Use SQLAlchemy for persistence and Alembic for versioned migrations. Migrations
-must affect only `grimmory_analysis`. Configure a dedicated analysis database
+must affect only `grimmory_book_analyzer`. Configure a dedicated analysis database
 URL through the environment and wait for MariaDB health before starting the
 app. Back up the analysis schema along with the stack, but ensure it can be
 restored independently of Grimmory's schema.
@@ -169,7 +171,7 @@ FastAPI companion service ─── Grimmory REST API
   │                            (metadata, file download, JWT auth)
   ├── analysis engine
   ├── persistent job worker
-  └── SQLAlchemy ───────────── MariaDB / grimmory_analysis schema
+  └── SQLAlchemy ───────────── MariaDB / grimmory_book_analyzer schema
 ```
 
 Keep one deployable application service for the first release. Its modules
@@ -211,11 +213,14 @@ and memory use.
 
 ### Data model
 
-- **`analysis_job`**: UUID, Grimmory book ID, selected file ID when available,
+- **`analysis_job` (future queued flow)**: UUID, Grimmory book ID, selected file ID when available,
   status (`queued`, `running`, `succeeded`, `failed`), requested/started/
   finished timestamps, error summary, input SHA-256, and analyzer version.
-- **`analysis_result`**: job ID, analysis name, parameters, and JSON result
-  payload. Keep heterogeneous results as JSON initially instead of creating a
+- **`analysis_run` (implemented)**: UUID, Grimmory book ID, source SHA-256,
+  analyzer and lemmatizer versions, language, metadata snapshot, totals, and
+  creation timestamp. Each successful synchronous analysis creates a new run.
+- **`analysis_result`**: run ID, result name, and JSON payload. Keep
+  heterogeneous results as JSON initially instead of creating a
   table for every analysis output. Store large future artifacts (for example,
   word-cloud images) as files in the app's persistent data directory with a
   database reference.
@@ -231,6 +236,9 @@ and memory use.
 - **`book_word_form`**: per-run counts for observed forms under a lemma, so the
   UI can explain that e.g. *walk*, *walking*, and *walked* contributed to one
   underlying word count.
+- **`author` / `analysis_run_author`**: preserve Grimmory author IDs when
+  available and link them to run-time metadata. When no author ID is supplied,
+  keep the fallback identity book-scoped rather than merging names silently.
 - **Metadata snapshot**: save the relevant Grimmory metadata with each
   successful run so the result remains understandable if metadata later
   changes. Also fetch current metadata for the UI when available and distinguish
@@ -286,6 +294,11 @@ Add an `analysis` service to the existing Compose project in
   optional cache, and language model data); do not mount Grimmory's books
   read/write.
 - Start after MariaDB is healthy, and use a health check and restart policy.
+- Run a one-shot database bootstrap service before the web service. It receives
+  a separate MariaDB administrator secret, creates/reconciles only the
+  `grimmory_book_analyzer` database and its dedicated account, and applies
+  Alembic migrations. The web service receives only `ANALYSIS_DATABASE_URL`;
+  startup never generates or writes `.env` values.
 - Listen on the container interface and make the UI reachable over the Tailnet
   (the current development URL is `http://crisuflix.tailnet.cri.su:8455/`). Do
   not add a LAN firewall opening just for Tailnet access, and do not expose the
@@ -293,9 +306,9 @@ Add an `analysis` service to the existing Compose project in
 - If later published through the VPS, add the stack's required Traefik-Kop
   labels and Pocket ID protection.
 
-Configuration should include the Grimmory base URL, API user credentials,
-analysis database URL, data directory, language-model data directory, and log
-level.
+Configuration should include the Grimmory base URL and API user credentials,
+the analysis database URL, a separately mounted bootstrap-admin secret for the
+initializer only, data directory, language-model data directory, and log level.
 Provide `.env.example` with names and safe placeholders only. Do not commit
 real tokens, passwords, library paths, or database dumps.
 
@@ -345,18 +358,21 @@ the runtime image.
 2. [x] Implement the Grimmory API adapter, book endpoints, bounded download,
    and unencrypted EPUB validation with mocked tests. Live verification against
    the installed version is still pending.
-3. Add the separate analysis schema, migrations, persisted jobs/results, and
-   normalized word, form, and book-word tables.
+3. [x] Add the separate MariaDB analysis schema, Alembic migrations, persisted
+   completed runs/results, author links, and full normalized word, form, and
+   per-run book-word tables. Persisting queued jobs remains future work.
 4. [x] Add Finnish/Swedish lemmatization with a pinned offline dictionary and
    fixture tests for inflected forms; preserve surface forms and expose grouped
    lemma frequencies.
 5. Add the persistent single-worker analysis flow, word lookup/link endpoints,
    and MATTR author-comparison endpoints.
 6. [x] Replace the prototype selector with a Grimmory library UI and display
-   metadata with transient analysis results. Add word and author views after
-   persistence and the index are implemented.
-7. Add the companion service to the stack Compose file, Tailnet access,
-   health check, secrets, data volume, and backup/restore notes.
+   metadata with saved analysis results. Add word and author views after the
+   index and comparison endpoints are implemented.
+7. [x] Add the companion and one-shot database bootstrap services to the stack
+   Compose file, with an app-only DB URL and an initializer-only admin secret.
+   Tailnet firewall setup, backup/restore notes, and operational deployment
+   verification remain.
 
 ## References
 

@@ -37,6 +37,7 @@ def calculate_word_frequencies(
             "pos_distribution": [],
             "frequencies": [],
             "lemma_frequencies": [],
+            "lexical_index": [],
             "lemmatizer": lemmatizer,
         }
 
@@ -61,6 +62,44 @@ def calculate_word_frequencies(
 
     # Global word counts
     raw_counts = Counter(words)
+    word_lexemes = {}
+    lexical_groups = {}
+    for word, count in raw_counts.items():
+        primary_pos = pos_map[word].most_common(1)[0][0] if word in pos_map else "UNKNOWN"
+        lexical_pos = primary_pos if language_code == "en" else "UNKNOWN"
+        lemma = lemmatize(word, lexical_pos, language)
+        word_lexemes[word] = (lemma, lexical_pos)
+        group = lexical_groups.setdefault(
+            (lemma, lexical_pos), {"count": 0, "forms": Counter()}
+        )
+        group["count"] += count
+        group["forms"][word] += count
+
+    lexical_document_frequencies = Counter()
+    for chapter_word_set in chapter_words:
+        chapter_terms = {
+            word_lexemes[word]
+            for word in chapter_word_set
+            if word in word_lexemes
+        }
+        lexical_document_frequencies.update(chapter_terms)
+
+    lexical_index = []
+    for (lemma, pos), group in lexical_groups.items():
+        count = group["count"]
+        lexical_index.append({
+            "lemma": lemma,
+            "pos": pos,
+            "count": count,
+            "relative_frequency": round(count / total_tokens, 8),
+            "document_frequency": lexical_document_frequencies[(lemma, pos)],
+            "forms": [
+                {"form": form, "count": form_count}
+                for form, form_count in group["forms"].most_common()
+            ],
+        })
+    lexical_index.sort(key=lambda item: (item["lemma"], item["pos"]))
+
     filtered_items = []
 
     for word, count in raw_counts.items():
@@ -74,7 +113,7 @@ def calculate_word_frequencies(
         if search_query and search_query.lower() not in word:
             continue
 
-        lemma = lemmatize(word, primary_pos, language)
+        lemma = word_lexemes[word][0]
         df = doc_freqs.get(word, 1)
         idf = round(math.log((num_docs + 1) / (df + 1)) + 1, 4)
         tf = count / total_tokens
@@ -170,5 +209,6 @@ def calculate_word_frequencies(
         "pos_distribution": [{"pos": k, "count": v} for k, v in pos_distribution.most_common()],
         "frequencies": ranked_results,
         "lemma_frequencies": ranked_lemmas,
+        "lexical_index": lexical_index,
         "lemmatizer": lemmatizer,
     }

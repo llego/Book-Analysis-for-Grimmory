@@ -9,6 +9,7 @@ class TestCalculateWordFrequencies:
         assert "total_corpus_words" in result
         assert "frequencies" in result
         assert "pos_distribution" in result
+        assert "lexical_index" in result
 
     def test_frequencies_sorted_by_count(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)
@@ -60,6 +61,25 @@ class TestCalculateWordFrequencies:
         result = calculate_word_frequencies(empty_book)
         assert result["total_corpus_words"] == 0
         assert result["frequencies"] == []
+        assert result["lexical_index"] == []
+
+    def test_lexical_index_keeps_full_vocabulary_independent_of_ui_filters(self):
+        text = "The a cats cats running"
+        result = calculate_word_frequencies(
+            {"clean_text": text, "language": "en", "chapters": [{"text": text}]},
+            filter_stopwords=True,
+            min_length=3,
+            limit=1,
+        )
+
+        form_counts = {
+            form["form"]: form["count"]
+            for item in result["lexical_index"]
+            for form in item["forms"]
+        }
+        assert form_counts == {"the": 1, "a": 1, "cats": 2, "running": 1}
+        assert sum(item["count"] for item in result["lexical_index"]) == 5
+        assert all(item["pos"] for item in result["lexical_index"])
 
     def test_tfidf_positive(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)

@@ -28,6 +28,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
+    "alembic>=1.13.0",
     "beautifulsoup4>=4.13.4",
     "ebooklib>=0.20",
     "fastapi>=0.141.1",
@@ -38,11 +39,13 @@ dependencies = [
     "numpy>=2.5.2",
     "pandas>=3.0.5",
     "pydantic>=2.13.4",
+    "pymysql>=1.1.0",
     "python-multipart>=0.0.32",
     "requests>=2.32.4",
     "scikit-learn>=1.9.0",
     "scipy>=1.15.0",
     "simplemma==2.0.0",
+    "sqlalchemy>=2.0.0",
     "uvicorn>=0.52.3",
     "wordcloud>=1.9.6",
 ]

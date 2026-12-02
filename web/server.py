@@ -17,6 +17,10 @@ from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
 from integrations.grimmory import GrimmoryClient, GrimmoryError
+from storage.database import (
+    AnalysisDatabaseConfigurationError,
+    get_analysis_repository,
+)
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
@@ -91,6 +95,21 @@ async def analyze_grimmory_book(
     if not book["supported"]:
         raise HTTPException(status_code=422, detail="Only EPUB books can be analyzed.")
 
+    try:
+        repository = get_analysis_repository()
+        await asyncio.to_thread(repository.check_connection)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Analysis database is unavailable or not migrated")
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is unavailable or not initialized.",
+        ) from exc
+
     content = await asyncio.to_thread(client.download_book, book_id)
     try:
         parsed_book = await asyncio.to_thread(
@@ -123,17 +142,58 @@ async def analyze_grimmory_book(
         logger.exception("Analysis failed for Grimmory book %s", book_id)
         raise HTTPException(status_code=500, detail="Book analysis failed.") from exc
 
+    analysis_payload = {
+        "statistics": stats,
+        "frequencies": frequency.get("frequencies", []),
+        "lemma_frequencies": frequency.get("lemma_frequencies", []),
+        "lemmatizer": frequency.get("lemmatizer"),
+    }
+    source_sha256 = hashlib.sha256(content).hexdigest()
+    try:
+        analysis_run_id = await asyncio.to_thread(
+            repository.persist_analysis,
+            book=book,
+            source_sha256=source_sha256,
+            analysis_payload=analysis_payload,
+            lexical_index=frequency.get("lexical_index", []),
+        )
+    except Exception as exc:
+        logger.error(
+            "Could not persist completed analysis for book %s (%s)",
+            book_id,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis completed but could not be saved to companion storage.",
+        ) from exc
+
     return {
         "book": book,
-        "analysis": {
-            "statistics": stats,
-            "frequencies": frequency.get("frequencies", []),
-            "lemma_frequencies": frequency.get("lemma_frequencies", []),
-            "lemmatizer": frequency.get("lemmatizer"),
-        },
-        "source_sha256": hashlib.sha256(content).hexdigest(),
-        "persisted": False,
+        "analysis": analysis_payload,
+        "analysis_run_id": analysis_run_id,
+        "source_sha256": source_sha256,
+        "persisted": True,
     }
+
+
+@app.get("/api/books/{book_id}/analysis/latest")
+async def get_latest_saved_analysis(book_id: int):
+    try:
+        repository = get_analysis_repository()
+        result = await asyncio.to_thread(repository.get_latest_analysis, book_id)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read saved analysis for book %s", book_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Saved analysis storage is unavailable or not initialized.",
+        ) from exc
+    return result or {"persisted": False}
 
 
 # ── Catalog & book loading ─────────────────────────────────────────────────────

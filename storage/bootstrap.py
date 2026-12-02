@@ -1,0 +1,160 @@
+"""Provision the analysis database and migrate it before starting the app."""
+
+import logging
+import os
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Connection, URL, make_url
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+
+from storage.config import (
+    AnalysisDatabaseConfigurationError,
+    parse_analysis_database_url,
+)
+
+logger = logging.getLogger("storage.bootstrap")
+DATABASE_NAME = "grimmory_book_analyzer"
+DEFAULT_USER_HOST = "%"
+
+
+def _validate_admin_url(admin_database_url: str, app_url: URL) -> URL:
+    try:
+        admin_url = make_url(admin_database_url)
+    except ArgumentError as exc:
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap secret is not a valid database URL."
+        ) from exc
+
+    if admin_url.drivername != "mysql+pymysql":
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap URL must use mysql+pymysql."
+        )
+    if not admin_url.host or not admin_url.username or not admin_url.password:
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap URL must include a host, username, and password."
+        )
+    if (
+        admin_url.host.casefold() != (app_url.host or "").casefold()
+        or (admin_url.port or 3306) != (app_url.port or 3306)
+    ):
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap URL and analysis URL must target the same server."
+        )
+    return admin_url
+
+
+def provision_analysis_database(
+    connection: Connection,
+    app_database_url: str,
+    user_host: str = DEFAULT_USER_HOST,
+) -> None:
+    """Create the companion schema and reconcile its app account and grants.
+
+    Account values are bound as DB-API parameters rather than interpolated into
+    SQL, including passwords containing punctuation or quotes.
+    """
+    app_url = parse_analysis_database_url(app_database_url)
+    if not app_url.username or not app_url.password:
+        raise AnalysisDatabaseConfigurationError(
+            "ANALYSIS_DATABASE_URL must include the dedicated app username and password."
+        )
+    if not user_host.strip():
+        raise AnalysisDatabaseConfigurationError("The app database user host cannot be empty.")
+
+    account = (app_url.username, user_host)
+    connection.exec_driver_sql(
+        f"CREATE DATABASE IF NOT EXISTS `{DATABASE_NAME}` "
+        "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    )
+    connection.exec_driver_sql(
+        "CREATE USER IF NOT EXISTS %s@%s IDENTIFIED BY %s",
+        (*account, app_url.password),
+    )
+    # Treat ANALYSIS_DATABASE_URL as the source of truth if the account already
+    # exists and its configured password has changed.
+    connection.exec_driver_sql(
+        "ALTER USER %s@%s IDENTIFIED BY %s",
+        (*account, app_url.password),
+    )
+    connection.exec_driver_sql(
+        f"GRANT ALL PRIVILEGES ON `{DATABASE_NAME}`.* TO %s@%s",
+        account,
+    )
+
+
+def _read_admin_url(secret_file: str) -> str:
+    try:
+        admin_url = Path(secret_file).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap secret file is unavailable."
+        ) from exc
+    if not admin_url:
+        raise AnalysisDatabaseConfigurationError(
+            "The MariaDB bootstrap secret file is empty."
+        )
+    return admin_url
+
+
+def bootstrap_and_migrate(
+    *,
+    app_database_url: str,
+    admin_database_url: str,
+    user_host: str = DEFAULT_USER_HOST,
+) -> None:
+    app_url = parse_analysis_database_url(app_database_url)
+    admin_url = _validate_admin_url(admin_database_url, app_url)
+    if not app_url.username or not app_url.password:
+        raise AnalysisDatabaseConfigurationError(
+            "ANALYSIS_DATABASE_URL must include a dedicated username and non-empty password."
+        )
+    if app_url.username.casefold() in {"root", "mysql.sys", "mariadb.sys"}:
+        raise AnalysisDatabaseConfigurationError(
+            "ANALYSIS_DATABASE_URL must use a dedicated non-administrator account."
+        )
+    if app_url.username.casefold() == (admin_url.username or "").casefold():
+        raise AnalysisDatabaseConfigurationError(
+            "The app database account must be different from the bootstrap administrator."
+        )
+    admin_engine = create_engine(admin_url, pool_pre_ping=True, pool_recycle=1800)
+    try:
+        with admin_engine.begin() as connection:
+            provision_analysis_database(connection, app_database_url, user_host)
+    finally:
+        admin_engine.dispose()
+
+    project_root = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(project_root / "alembic.ini"))
+    # The migration env validates and reads the app URL from the environment.
+    os.environ["ANALYSIS_DATABASE_URL"] = app_database_url
+    command.upgrade(alembic_config, "head")
+    logger.info("Analysis database is ready and migrations are current.")
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+    )
+    app_database_url = os.environ.get("ANALYSIS_DATABASE_URL", "").strip()
+    if not app_database_url:
+        raise SystemExit("ANALYSIS_DATABASE_URL is required for database bootstrap.")
+    secret_file = os.environ.get("ANALYSIS_DB_ADMIN_URL_FILE", "/run/secrets/analysis_db_admin_url")
+    user_host = os.environ.get("ANALYSIS_DB_USER_HOST", DEFAULT_USER_HOST)
+
+    try:
+        bootstrap_and_migrate(
+            app_database_url=app_database_url,
+            admin_database_url=_read_admin_url(secret_file),
+            user_host=user_host,
+        )
+    except (AnalysisDatabaseConfigurationError, SQLAlchemyError) as exc:
+        logger.error("Analysis database bootstrap failed (%s).", type(exc).__name__)
+        raise SystemExit(1) from exc
+
+
+if __name__ == "__main__":
+    main()

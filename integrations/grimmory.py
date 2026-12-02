@@ -20,7 +20,7 @@ class GrimmoryError(Exception):
         self.status_code = status_code
 
 
-def _author_names(value: Any) -> list[str]:
+def _author_records(value: Any) -> list[dict[str, str | None]]:
     if value is None:
         return []
     if isinstance(value, (str, dict)):
@@ -28,17 +28,26 @@ def _author_names(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
 
-    names = []
+    records = []
     for author in value:
         if isinstance(author, str):
             name = author
+            author_id = None
         elif isinstance(author, dict):
             name = author.get("name") or author.get("authorName") or author.get("displayName")
+            author_id = author.get("id")
+            if author_id is None:
+                author_id = author.get("authorId")
         else:
             name = None
+            author_id = None
         if name and str(name).strip():
-            names.append(str(name).strip())
-    return names
+            normalized_id = str(author_id).strip() if author_id is not None else None
+            records.append({
+                "id": normalized_id or None,
+                "name": str(name).strip(),
+            })
+    return records
 
 
 def _reading_status(value: Any) -> str | None:
@@ -99,7 +108,8 @@ def normalize_book(book: dict[str, Any]) -> dict[str, Any]:
     book_type = str(primary_file.get("bookType") or "").lower()
     supported = extension == "epub" or book_type == "epub"
 
-    authors = _author_names(book.get("authors") or metadata.get("authors"))
+    author_records = _author_records(book.get("authors") or metadata.get("authors"))
+    authors = [author["name"] for author in author_records]
     title = metadata.get("title") or book.get("title") or "Untitled"
     book_id = book.get("id")
 
@@ -108,6 +118,7 @@ def normalize_book(book: dict[str, Any]) -> dict[str, Any]:
         "title": str(title),
         "subtitle": metadata.get("subtitle"),
         "authors": authors,
+        "author_records": author_records,
         "author": ", ".join(authors) or "Unknown author",
         "series": metadata.get("seriesName"),
         "series_number": metadata.get("seriesNumber"),

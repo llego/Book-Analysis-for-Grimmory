@@ -87,7 +87,7 @@ def book_payload(book_id=17, extension="epub"):
         "metadata": {
             "title": "The Test Book",
             "subtitle": "A fixture",
-            "authors": ["Ada Example", {"name": "Bea Example"}],
+            "authors": ["Ada Example", {"id": 52, "name": "Bea Example"}],
             "seriesName": "Test Series",
             "seriesNumber": 2,
             "publisher": "Example Press",
@@ -118,6 +118,10 @@ def test_normalize_book_maps_metadata_and_epub_support():
     assert book["id"] == 17
     assert book["title"] == "The Test Book"
     assert book["author"] == "Ada Example, Bea Example"
+    assert book["author_records"] == [
+        {"id": None, "name": "Ada Example"},
+        {"id": "52", "name": "Bea Example"},
+    ]
     assert book["series_number"] == 2
     assert book["primary_file"]["extension"] == "epub"
     assert book["supported"] is True
@@ -245,7 +249,7 @@ def test_parser_rejects_non_epub_bytes(tmp_path):
         parser.parse_unencrypted_epub_bytes(b"not a zip")
 
 
-def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_path):
+def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_path):
     from web import server
 
     class FakeGrimmory:
@@ -258,6 +262,17 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
             return make_epub()
 
     fake = FakeGrimmory()
+    persisted = {}
+
+    class FakeRepository:
+        def check_connection(self):
+            pass
+
+        def persist_analysis(self, **kwargs):
+            persisted.update(kwargs)
+            return "00000000-0000-0000-0000-000000000017"
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
     frequency_options = {}
     analysis_languages = {"statistics": None, "frequency": None}
 
@@ -279,6 +294,11 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
                 {"rank": 1, "word": "fixture", "lemma": "fixture", "count": 2}
             ],
             "lemmatizer": {"language": "sv", "name": "simplemma", "version": "2.0.0"},
+            "lexical_index": [{
+                "lemma": "fixture", "pos": "UNKNOWN", "count": 2,
+                "document_frequency": 1,
+                "forms": [{"form": "fixture", "count": 2}],
+            }],
         }
 
     monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
@@ -293,8 +313,11 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
     assert result["analysis"]["lemmatizer"]["name"] == "simplemma"
     assert analysis_languages == {"statistics": "sv", "frequency": "sv"}
     assert frequency_options["limit"] == 100
-    assert result["persisted"] is False
+    assert result["persisted"] is True
+    assert result["analysis_run_id"] == "00000000-0000-0000-0000-000000000017"
     assert len(result["source_sha256"]) == 64
+    assert persisted["lexical_index"][0]["lemma"] == "fixture"
+    assert persisted["source_sha256"] == result["source_sha256"]
 
 
 def test_book_listing_and_detail_routes_delegate_to_grimmory():
@@ -336,3 +359,17 @@ def test_analysis_route_rejects_non_epub_without_downloading():
     assert exc_info.value.status_code == 422
     assert "Only EPUB" in exc_info.value.detail
     assert fake.downloaded is False
+
+
+def test_latest_analysis_route_returns_saved_run(monkeypatch):
+    from web import server
+
+    class FakeRepository:
+        def get_latest_analysis(self, book_id):
+            assert book_id == 17
+            return {"analysis_run_id": "saved-run", "persisted": True}
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    result = asyncio.run(server.get_latest_saved_analysis(17))
+
+    assert result == {"analysis_run_id": "saved-run", "persisted": True}
