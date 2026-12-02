@@ -1,5 +1,6 @@
 import math
 import re
+from statistics import median
 from typing import Dict, Any, List
 from collections import Counter
 from analyzer.nltk_helper import tokenize_words, tokenize_sentences, STOPWORDS
@@ -51,6 +52,32 @@ def calculate_basic_statistics(book_data: Dict[str, Any]) -> Dict[str, Any]:
     avg_sentence_length = round(sum(sent_lengths) / len(sent_lengths), 2) if sent_lengths else 0
     max_sentence_length = max(sent_lengths) if sent_lengths else 0
     min_sentence_length = min(sent_lengths) if sent_lengths else 0
+    median_sentence_length = round(median(sent_lengths), 2) if sent_lengths else 0
+    sorted_sentence_lengths = sorted(sent_lengths)
+    p90_sentence_length = (
+        sorted_sentence_lengths[math.ceil(0.9 * len(sorted_sentence_lengths)) - 1]
+        if sorted_sentence_lengths else 0
+    )
+    sentence_length_bins = (
+        ("≤5", None, 5),
+        ("6–10", 6, 10),
+        ("11–15", 11, 15),
+        ("16–20", 16, 20),
+        ("21–30", 21, 30),
+        ("31–40", 31, 40),
+        ("41+", 41, None),
+    )
+    sentence_length_distribution = [
+        {
+            "label": label,
+            "count": sum(
+                1 for length in sent_lengths
+                if (minimum is None or length >= minimum)
+                and (maximum is None or length <= maximum)
+            ),
+        }
+        for label, minimum, maximum in sentence_length_bins
+    ]
 
     # Syllables and Readability Scores
     total_syllables = sum(count_syllables(w) for w in words)
@@ -100,8 +127,11 @@ def calculate_basic_statistics(book_data: Dict[str, Any]) -> Dict[str, Any]:
         "lexical_density": lexical_density,
         "average_word_length": avg_word_length,
         "average_sentence_length": avg_sentence_length,
+        "median_sentence_length": median_sentence_length,
+        "p90_sentence_length": p90_sentence_length,
         "max_sentence_length": max_sentence_length,
         "min_sentence_length": min_sentence_length,
+        "sentence_length_distribution": sentence_length_distribution,
         "flesch_reading_ease": flesch_ease,
         "flesch_kincaid_grade": fk_grade,
         "gunning_fog_index": gunning_fog,

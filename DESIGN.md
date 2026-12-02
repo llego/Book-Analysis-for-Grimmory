@@ -17,8 +17,9 @@ analysis data.
 The first slice is a synchronous, read-only flow: the FastAPI backend lists and
 retrieves books through Grimmory's REST API, including normalized reading status
 and EPUB/PDF progress, downloads a selected EPUB with a bounded response size,
-rejects encrypted or invalid EPUB packages, and returns basic statistics plus
-word frequencies alongside Grimmory metadata. JWT login and one-time
+rejects encrypted or invalid EPUB packages, and returns basic statistics,
+chapter word counts, sentence-length distributions, and word frequencies
+alongside Grimmory metadata. JWT login and one-time
 refresh/retry are handled server-side. The UI is now Grimmory-based. Results are
 transient, and the parser uses a short-lived temporary file; no Grimmory metadata
 or library file is changed. The separate database, job worker, cross-book index,

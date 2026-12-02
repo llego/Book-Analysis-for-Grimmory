@@ -28,7 +28,8 @@ class TestCalculateBasicStatistics:
             "title", "author", "total_words", "unique_words", "total_characters",
             "total_sentences", "type_token_ratio", "hapax_legomena",
             "flesch_reading_ease", "flesch_kincaid_grade", "estimated_reading_minutes",
-            "word_length_distribution", "chapter_stats",
+            "word_length_distribution", "chapter_stats", "median_sentence_length",
+            "p90_sentence_length", "sentence_length_distribution",
         ]
         for key in required_keys:
             assert key in stats, f"Missing key: {key}"
@@ -56,6 +57,34 @@ class TestCalculateBasicStatistics:
     def test_chapter_stats_count(self, fixture_book):
         stats = calculate_basic_statistics(fixture_book)
         assert len(stats["chapter_stats"]) == fixture_book["total_chapters"]
+
+    def test_sentence_length_percentiles_and_distribution(self, monkeypatch):
+        from analyzer import basic_stats
+
+        lengths = [1, 5, 6, 10, 11, 15, 16, 20, 21, 30, 31, 40, 41, 50]
+        sentences = [f"sentence-{index}" for index in range(len(lengths))]
+        length_by_sentence = dict(zip(sentences, lengths))
+
+        def fake_tokenize_words(text):
+            if text == "document":
+                return ["word"] * sum(lengths)
+            return ["word"] * length_by_sentence[text]
+
+        monkeypatch.setattr(basic_stats, "tokenize_words", fake_tokenize_words)
+        monkeypatch.setattr(basic_stats, "tokenize_sentences", lambda _text: sentences)
+
+        stats = calculate_basic_statistics({
+            "clean_text": "document",
+            "chapters": [],
+            "verses": [],
+        })
+
+        assert stats["median_sentence_length"] == 18
+        assert stats["p90_sentence_length"] == 41
+        assert [bucket["count"] for bucket in stats["sentence_length_distribution"]] == [
+            2, 2, 2, 2, 2, 2, 2
+        ]
+        assert sum(bucket["count"] for bucket in stats["sentence_length_distribution"]) == len(sentences)
 
     def test_empty_book(self):
         empty_book = {

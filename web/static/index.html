@@ -63,7 +63,18 @@
     .stat { min-width: 0; padding: .85rem; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
     .stat-label { color: var(--muted); font-size: .78rem; }
     .stat-value { margin-top: .32rem; overflow-wrap: anywhere; font-size: 1.3rem; font-weight: 650; }
+    .chart-caption { margin: -.45rem 0 1rem; color: var(--muted); font-size: .82rem; }
+    .chart-scroll { max-height: 28rem; overflow-y: auto; padding-right: .25rem; }
+    .bar-chart { display: grid; gap: .55rem; }
+    .bar-row { display: grid; grid-template-columns: minmax(6.5rem, 12rem) minmax(3rem, 1fr) minmax(4rem, 5rem); align-items: center; gap: .7rem; min-width: 0; }
+    .bar-label { min-width: 0; overflow: hidden; color: #d1cfca; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-track { height: .65rem; overflow: hidden; border-radius: 99px; background: #2a2b30; }
+    .bar-fill { height: 100%; border-radius: inherit; background: var(--accent); }
+    .bar-value { color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
     .table-wrap { overflow-x: auto; }
+    .frequency-list-box { max-height: 28rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
+    .frequency-list-box table { min-width: 30rem; }
+    .frequency-list-box th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: .7rem .55rem; border-bottom: 1px solid var(--line); text-align: left; }
     th { color: var(--muted); font-size: .76rem; font-weight: 600; }
@@ -125,9 +136,23 @@
       <p id="result-note" class="footnote"></p>
     </section>
 
+    <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
+      <h2 id="chapter-heading">Chapter lengths</h2>
+      <p class="chart-caption">Words in each chapter</p>
+      <div id="chapter-chart" class="chart-scroll bar-chart" role="list" aria-label="Words per chapter"></div>
+    </section>
+
+    <section id="sentence-section" aria-labelledby="sentence-heading" hidden>
+      <h2 id="sentence-heading">Sentence length histogram</h2>
+      <p class="chart-caption">Number of sentences by word count</p>
+      <div id="sentence-chart" class="bar-chart" role="list" aria-label="Sentence length distribution"></div>
+    </section>
+
     <section id="frequency-section" aria-labelledby="frequency-heading" hidden>
-      <h2 id="frequency-heading">Frequent words</h2>
-      <div id="frequencies" class="table-wrap"></div>
+      <h2 id="frequency-heading">100 most frequent words</h2>
+      <p class="chart-caption">Top 10 content words · occurrences per 1,000 total words</p>
+      <div id="top-terms-chart" class="bar-chart" role="list" aria-label="Top terms per 1,000 words"></div>
+      <div id="frequencies" class="table-wrap frequency-list-box"></div>
     </section>
 
     <p class="footnote">Analysis is currently transient: downloaded EPUB bytes and results are not saved. Grimmory metadata and library files are never modified. <a href="/docs">API documentation</a></p>
@@ -142,6 +167,8 @@
     const status = document.getElementById("status");
     const bookSection = document.getElementById("book-section");
     const resultsSection = document.getElementById("results-section");
+    const chapterSection = document.getElementById("chapter-section");
+    const sentenceSection = document.getElementById("sentence-section");
     const frequencySection = document.getElementById("frequency-section");
     let books = [];
     let selectedBookId = null;
@@ -186,6 +213,8 @@
     function renderBook(book) {
       bookSection.hidden = !book;
       resultsSection.hidden = true;
+      chapterSection.hidden = true;
+      sentenceSection.hidden = true;
       frequencySection.hidden = true;
       if (!book) {
         analyzeButton.disabled = true;
@@ -262,7 +291,9 @@
         ["Sentences", stats.total_sentences],
         ["Chapters", stats.total_chapters],
         ["Surface TTR", stats.type_token_ratio == null ? null : `${stats.type_token_ratio}%`],
-        ["Reading time", stats.estimated_reading_minutes == null ? null : `${stats.estimated_reading_minutes} min`],
+        ["Median sentence", stats.median_sentence_length == null ? null : `${stats.median_sentence_length} words`],
+        ["90th percentile", stats.p90_sentence_length == null ? null : `${stats.p90_sentence_length} words`],
+        ["Reading time", stats.estimated_reading_minutes == null ? null : formatReadingHours(stats.estimated_reading_minutes)],
       ];
       for (const [label, value] of entries) {
         if (value === null || value === undefined) continue;
@@ -274,6 +305,12 @@
         if (label === "Surface TTR") {
           name.title = "Unique words ÷ total words; higher means more varied vocabulary.";
           name.setAttribute("aria-label", `Surface TTR. ${name.title}`);
+        } else if (label === "Median sentence") {
+          name.title = "The middle sentence length after sorting sentences by word count.";
+          name.setAttribute("aria-label", `Median sentence length. ${name.title}`);
+        } else if (label === "90th percentile") {
+          name.title = "90% of sentences are this length or shorter.";
+          name.setAttribute("aria-label", `90th percentile sentence length. ${name.title}`);
         }
         const number = document.createElement("div");
         number.className = "stat-value";
@@ -281,6 +318,77 @@
         card.append(name, number);
         target.append(card);
       }
+    }
+
+    function formatReadingHours(minutes) {
+      const hours = Number((minutes / 60).toFixed(2));
+      return `${hours.toLocaleString(undefined, { maximumFractionDigits: 2 })} hours`;
+    }
+
+    function renderBarChart(target, rows, formatValue) {
+      target.replaceChildren();
+      if (!rows.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No chart data available.";
+        target.append(empty);
+        return;
+      }
+
+      const maximum = rows.reduce((largest, row) => Math.max(largest, row.value), 0);
+      for (const item of rows) {
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.setAttribute("role", "listitem");
+        row.setAttribute("aria-label", `${item.label}: ${formatValue(item.value)}`);
+
+        const label = document.createElement("span");
+        label.className = "bar-label";
+        label.textContent = item.label;
+        if (item.title) label.title = item.title;
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        track.setAttribute("aria-hidden", "true");
+        const fill = document.createElement("div");
+        fill.className = "bar-fill";
+        fill.style.width = maximum > 0 ? `${(item.value / maximum) * 100}%` : "0%";
+        track.append(fill);
+
+        const value = document.createElement("span");
+        value.className = "bar-value";
+        value.textContent = formatValue(item.value);
+        row.append(label, track, value);
+        target.append(row);
+      }
+    }
+
+    function renderChapterChart(chapterStats) {
+      const rows = chapterStats.map((chapter) => ({
+        label: chapter.title || `Chapter ${chapter.id}`,
+        title: chapter.title,
+        value: chapter.word_count,
+      }));
+      renderBarChart(document.getElementById("chapter-chart"), rows, (value) => `${value.toLocaleString()} words`);
+      chapterSection.hidden = rows.length === 0;
+    }
+
+    function renderSentenceChart(distribution) {
+      const rows = distribution.map((bucket) => ({
+        label: `${bucket.label} words`,
+        value: bucket.count,
+      }));
+      renderBarChart(document.getElementById("sentence-chart"), rows, (value) => `${value.toLocaleString()} sentences`);
+      sentenceSection.hidden = rows.length === 0 || rows.every((row) => row.value === 0);
+    }
+
+    function renderTopTermsChart(frequencies, totalWords) {
+      const rows = frequencies.slice(0, 10).map((item) => ({
+        label: item.word,
+        title: `${item.word}: ${item.count.toLocaleString()} occurrences`,
+        value: totalWords > 0 ? (item.count / totalWords) * 1000 : 0,
+      }));
+      renderBarChart(document.getElementById("top-terms-chart"), rows, (value) => `${value.toFixed(1)} / 1k`);
     }
 
     function renderFrequencies(rows) {
@@ -416,12 +524,19 @@
       bookSearch.disabled = true;
       setBookPickerOpen(false);
       resultsSection.hidden = true;
+      chapterSection.hidden = true;
+      sentenceSection.hidden = true;
       frequencySection.hidden = true;
       showStatus("Downloading the EPUB and analyzing its text…");
       try {
         const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, { method: "POST" });
-        renderStats(result.analysis.statistics);
-        renderFrequencies(result.analysis.frequencies || []);
+        const statistics = result.analysis.statistics;
+        const frequencies = result.analysis.frequencies || [];
+        renderStats(statistics);
+        renderChapterChart(statistics.chapter_stats || []);
+        renderSentenceChart(statistics.sentence_length_distribution || []);
+        renderTopTermsChart(frequencies, statistics.total_words || 0);
+        renderFrequencies(frequencies);
         resultsSection.hidden = false;
         frequencySection.hidden = false;
         document.getElementById("result-note").textContent = `Analysis complete for “${result.book.title}”. Results are not yet persisted.`;
