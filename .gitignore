@@ -1,6 +1,7 @@
 *.epub
 *.txt
 *.html
+!web/static/index.html
 books
 
 scrape/config.ini

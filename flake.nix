@@ -19,15 +19,17 @@
             packages = with pkgs; [
               python
               uv
+              nodejs
               pkg-config
               stdenv.cc
-            ];
+            ] ++ lib.optionals (system == "x86_64-linux") [ chromium ];
 
             shellHook = ''
               export UV_PYTHON="${python}/bin/python3.13"
               export UV_PYTHON_DOWNLOADS=never
               export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
               export NLTK_DATA="$PWD/.nltk_data"
+              export PLAYWRIGHT_NODEJS_PATH="${pkgs.nodejs}/bin/node"
               mkdir -p "$NLTK_DATA"
             '';
           };

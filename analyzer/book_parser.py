@@ -2,9 +2,12 @@
 Book parser: fetch from Project Gutenberg or load local EPUB/TXT files.
 Uses pathlib.Path throughout. Default author for unknown books is 'Unknown'.
 """
+import io
 import re
 import json
 import logging
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
@@ -194,6 +197,28 @@ class BookParser:
             book_id=book_id or "epub",
             chapters=chapters,
         )
+
+    def parse_unencrypted_epub_bytes(
+        self, content: bytes, book_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Validate and parse an unencrypted EPUB downloaded from Grimmory."""
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                names = {name.casefold() for name in archive.namelist()}
+                if "mimetype" not in names or "meta-inf/container.xml" not in names:
+                    raise ValueError("The downloaded file is not a valid EPUB package.")
+                mimetype_name = next(name for name in archive.namelist() if name.casefold() == "mimetype")
+                if archive.read(mimetype_name).strip() != b"application/epub+zip":
+                    raise ValueError("The downloaded file is not an EPUB.")
+                if "meta-inf/encryption.xml" in names:
+                    raise ValueError("Encrypted EPUBs are not supported.")
+        except zipfile.BadZipFile as exc:
+            raise ValueError("The downloaded file is not a valid EPUB package.") from exc
+
+        with tempfile.TemporaryDirectory(prefix="book-analysis-") as temp_dir:
+            epub_path = Path(temp_dir) / "book.epub"
+            epub_path.write_bytes(content)
+            return self._parse_epub(epub_path, book_id=book_id)
 
     def _strip_gutenberg_headers(self, text: str) -> str:
         start_match = re.search(

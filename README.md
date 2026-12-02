@@ -4,9 +4,11 @@ A self-hosted companion app for analyzing books from a Grimmory library. The
 target is unencrypted EPUB analysis, with persistent results, Grimmory metadata,
 a cross-book lemma index, and author comparisons using MATTR.
 
-This fork currently contains its original Gutenberg-oriented analyzer and UI;
-the Grimmory integration is planned. See [DESIGN.md](DESIGN.md) for scope and
-architecture.
+The first Grimmory vertical slice is implemented: browse books, inspect their
+metadata, and analyze unencrypted EPUBs. Results are transient; database
+persistence, the cross-book lemma index, Swedish/Finnish lemmatization, and
+author MATTR comparisons remain future work. See [DESIGN.md](DESIGN.md) for
+scope and architecture.
 
 ## Development
 
@@ -19,15 +21,52 @@ uv sync
 uv run main.py --server --host 0.0.0.0 --port 8455
 ```
 
-From a device on your local network, open
-`http://<server-hostname-or-lan-ip>:8455`. Allow the port through the host
-firewall for trusted LAN clients only.
+Configure the server-side Grimmory account in an untracked `.env` file (copy
+`.env.example` and fill in the values), then start the app:
+
+```bash
+set -a
+source .env
+set +a
+uv run main.py --server --host 0.0.0.0 --port 8455
+```
+
+Open `http://<server-hostname-or-tailnet-name>:8455` from a trusted device. For
+example, the development instance on crisuflix is at
+`http://crisuflix.tailnet.cri.su:8455/`. Do not expose this development server
+publicly.
+
+The Grimmory integration uses its REST API from the backend. The account should
+have only the library and download access needed for analysis. No credentials
+are sent to the browser. The app does not write to Grimmory or persist analysis
+results in this initial slice; downloaded EPUBs are held only in memory except
+for a short-lived temporary file required by the EPUB parser.
 
 Run tests with:
 
 ```bash
 uv run pytest tests/ -v
 ```
+
+## Visual UI checks
+
+The dev shell includes headless Chromium and the `capture_ui.py` helper saves a
+browser screenshot under `/tmp/opencode`. To capture the library screen, start
+the server with `.env` loaded and run:
+
+```bash
+uv run python scripts/capture_ui.py
+```
+
+To capture analysis results too, pass a Grimmory book ID. This downloads and
+analyzes that book read-only; results are still transient:
+
+```bash
+uv run python scripts/capture_ui.py --book-id <book-id>
+```
+
+Screenshots can be read locally during UI review and may contain private book
+metadata and analysis output; do not attach them to public issues.
 
 ## Project constraints
 

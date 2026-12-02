@@ -1,0 +1,359 @@
+"""Read-only Grimmory API client and response normalization."""
+
+import os
+import math
+import re
+import threading
+from pathlib import PurePath
+from typing import Any
+from urllib.parse import urlsplit
+
+import requests
+
+
+class GrimmoryError(Exception):
+    """A safe-to-display integration error."""
+
+    def __init__(self, detail: str, status_code: int = 502):
+        super().__init__(detail)
+        self.detail = detail
+        self.status_code = status_code
+
+
+def _author_names(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, (str, dict)):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+
+    names = []
+    for author in value:
+        if isinstance(author, str):
+            name = author
+        elif isinstance(author, dict):
+            name = author.get("name") or author.get("authorName") or author.get("displayName")
+        else:
+            name = None
+        if name and str(name).strip():
+            names.append(str(name).strip())
+    return names
+
+
+def _reading_status(value: Any) -> str | None:
+    """Convert Grimmory's status enum into a concise, stable display label."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+
+    normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", value.strip())
+    normalized = re.sub(r"[_-]+", " ", normalized).strip().lower()
+    known = {
+        "not read": "Not started",
+        "unread": "Not started",
+        "not started": "Not started",
+        "to read": "Not started",
+        "in progress": "In progress",
+        "reading": "In progress",
+        "read": "Finished",
+        "finished": "Finished",
+        "completed": "Finished",
+    }
+    return known.get(normalized, normalized.capitalize())
+
+
+def _reading_progress(book: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize the available EPUB/PDF position without exposing reader locators."""
+    for source_field, format_name in (("epubProgress", "EPUB"), ("pdfProgress", "PDF")):
+        progress = book.get(source_field)
+        if not isinstance(progress, dict) or not progress:
+            continue
+
+        percentage = progress.get("percentage")
+        if isinstance(percentage, bool) or not isinstance(percentage, (int, float)):
+            percentage = None
+        elif not math.isfinite(percentage) or not 0 <= percentage <= 100:
+            percentage = None
+
+        page = progress.get("page") if format_name == "PDF" else None
+        if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+            page = None
+
+        if percentage is not None or page is not None:
+            return {"format": format_name, "percentage": percentage, "page": page}
+    return None
+
+
+def normalize_book(book: dict[str, Any]) -> dict[str, Any]:
+    """Map a Grimmory book response to the companion's stable UI shape."""
+    metadata = book.get("metadata")
+    if not isinstance(metadata, dict):
+        metadata = {}
+
+    primary_file = book.get("primaryFile") or book.get("primary_file") or {}
+    if not isinstance(primary_file, dict):
+        primary_file = {}
+
+    file_name = str(primary_file.get("fileName") or primary_file.get("name") or "")
+    extension = str(primary_file.get("extension") or PurePath(file_name).suffix).lower().lstrip(".")
+    book_type = str(primary_file.get("bookType") or "").lower()
+    supported = extension == "epub" or book_type == "epub"
+
+    authors = _author_names(book.get("authors") or metadata.get("authors"))
+    title = metadata.get("title") or book.get("title") or "Untitled"
+    book_id = book.get("id")
+
+    return {
+        "id": book_id,
+        "title": str(title),
+        "subtitle": metadata.get("subtitle"),
+        "authors": authors,
+        "author": ", ".join(authors) or "Unknown author",
+        "series": metadata.get("seriesName"),
+        "series_number": metadata.get("seriesNumber"),
+        "publisher": metadata.get("publisher"),
+        "published_date": metadata.get("publishedDate"),
+        "language": metadata.get("language"),
+        "description": metadata.get("description") or book.get("description"),
+        "isbn13": metadata.get("isbn13"),
+        "isbn10": metadata.get("isbn10"),
+        "library_name": book.get("libraryName"),
+        "primary_file": {
+            "id": primary_file.get("id"),
+            "name": file_name or None,
+            "extension": extension or book_type or None,
+            "book_type": book_type or None,
+        },
+        "supported": supported,
+        "read_status": _reading_status(book.get("readStatus")),
+        "reading_progress": _reading_progress(book),
+    }
+
+
+class GrimmoryClient:
+    """Small server-side client for Grimmory's REST API.
+
+    Credentials are read from the environment and are never included in errors
+    or logs. API response details stay behind this adapter.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        username: str,
+        password: str,
+        *,
+        timeout: float = 20,
+        max_download_bytes: int = 200 * 1024 * 1024,
+        session: requests.Session | None = None,
+    ):
+        parsed_url = urlsplit(base_url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            raise GrimmoryError("GRIMMORY_BASE_URL must be an http(s) URL.", status_code=503)
+        if parsed_url.username or parsed_url.password:
+            raise GrimmoryError("Do not put credentials in GRIMMORY_BASE_URL.", status_code=503)
+
+        self.base_url = base_url.rstrip("/")
+        self.username = username
+        self.password = password
+        self.timeout = timeout
+        self.max_download_bytes = max_download_bytes
+        self.session = session or requests.Session()
+        self._access_token: str | None = None
+        self._refresh_token: str | None = None
+        self._token_lock = threading.RLock()
+
+    @classmethod
+    def from_env(cls) -> "GrimmoryClient":
+        required = {
+            "GRIMMORY_BASE_URL": os.getenv("GRIMMORY_BASE_URL", "").strip(),
+            "GRIMMORY_USERNAME": os.getenv("GRIMMORY_USERNAME", "").strip(),
+            "GRIMMORY_PASSWORD": os.getenv("GRIMMORY_PASSWORD", ""),
+        }
+        missing = [name for name, value in required.items() if not value]
+        if missing:
+            raise GrimmoryError(
+                "Grimmory integration is not configured. Set: " + ", ".join(missing) + ".",
+                status_code=503,
+            )
+        return cls(**{
+            "base_url": required["GRIMMORY_BASE_URL"],
+            "username": required["GRIMMORY_USERNAME"],
+            "password": required["GRIMMORY_PASSWORD"],
+        })
+
+    def _url(self, path: str) -> str:
+        return f"{self.base_url}/{path.lstrip('/')}"
+
+    @staticmethod
+    def _response_json(response: requests.Response, context: str) -> dict[str, Any]:
+        try:
+            payload = response.json()
+        except (ValueError, requests.exceptions.JSONDecodeError) as exc:
+            raise GrimmoryError(f"Grimmory returned invalid JSON for {context}.") from exc
+        if not isinstance(payload, dict):
+            raise GrimmoryError(f"Grimmory returned an unexpected response for {context}.")
+        return payload
+
+    def _auth_post(self, path: str, payload: dict[str, str], context: str) -> dict[str, Any]:
+        try:
+            response = self.session.request(
+                "POST", self._url(path), json=payload, timeout=self.timeout
+            )
+        except requests.RequestException as exc:
+            raise GrimmoryError("Could not reach Grimmory's authentication endpoint.") from exc
+
+        try:
+            if response.status_code >= 400:
+                if response.status_code == 401:
+                    message = "Grimmory login failed; check the configured account credentials."
+                else:
+                    message = f"Grimmory authentication failed (HTTP {response.status_code})."
+                raise GrimmoryError(message)
+            return self._response_json(response, context)
+        finally:
+            response.close()
+
+    def _save_tokens(self, payload: dict[str, Any]) -> None:
+        access_token = payload.get("accessToken")
+        if not isinstance(access_token, str) or not access_token:
+            raise GrimmoryError("Grimmory authentication response did not contain an access token.")
+        self._access_token = access_token
+        refresh_token = payload.get("refreshToken")
+        if isinstance(refresh_token, str) and refresh_token:
+            self._refresh_token = refresh_token
+
+    def _login_locked(self) -> None:
+        payload = self._auth_post(
+            "/api/v1/auth/login",
+            {"username": self.username, "password": self.password},
+            "login",
+        )
+        self._save_tokens(payload)
+
+    def _refresh_locked(self) -> None:
+        if not self._refresh_token:
+            self._login_locked()
+            return
+        try:
+            payload = self._auth_post(
+                "/api/v1/auth/refresh", {"refreshToken": self._refresh_token}, "token refresh"
+            )
+            self._save_tokens(payload)
+        except GrimmoryError:
+            self._access_token = None
+            self._refresh_token = None
+            self._login_locked()
+
+    def _get_access_token(self) -> str:
+        with self._token_lock:
+            if not self._access_token:
+                self._login_locked()
+            return self._access_token  # type: ignore[return-value]
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> requests.Response:
+        for attempt in range(2):
+            token = self._get_access_token()
+            headers = dict(kwargs.pop("headers", {}) or {})
+            headers["Authorization"] = f"Bearer {token}"
+            try:
+                response = self.session.request(
+                    method,
+                    self._url(path),
+                    headers=headers,
+                    timeout=self.timeout,
+                    **kwargs,
+                )
+            except requests.RequestException as exc:
+                raise GrimmoryError("Could not reach the Grimmory API.") from exc
+
+            if response.status_code == 401 and attempt == 0:
+                response.close()
+                with self._token_lock:
+                    self._refresh_locked()
+                continue
+            if response.status_code >= 400:
+                status_code = response.status_code
+                response.close()
+                if status_code == 403:
+                    message = "Grimmory denied this request; check the user's library and download permissions."
+                elif status_code == 404:
+                    message = "The book was not found in Grimmory."
+                elif status_code == 401:
+                    message = "Grimmory authentication failed. Check the configured account."
+                else:
+                    message = f"Grimmory API request failed (HTTP {status_code})."
+                raise GrimmoryError(message)
+            return response
+        raise GrimmoryError("Grimmory authentication failed after refreshing the access token.")
+
+    @staticmethod
+    def _book_list(payload: Any) -> list[dict[str, Any]]:
+        if isinstance(payload, dict):
+            wrapper = payload
+            payload = wrapper.get("books")
+            if payload is None:
+                payload = wrapper.get("content")
+        if not isinstance(payload, list):
+            raise GrimmoryError("Grimmory returned an unexpected book list.")
+        if any(not isinstance(book, dict) or book.get("id") is None for book in payload):
+            raise GrimmoryError("Grimmory returned a book without the required ID.")
+        return [normalize_book(book) for book in payload]
+
+    def list_books(self) -> list[dict[str, Any]]:
+        response = self._request(
+            "GET",
+            "/api/v1/books",
+            params={"withDescription": "true", "stripForListView": "false"},
+        )
+        try:
+            return self._book_list(response.json())
+        except ValueError as exc:
+            raise GrimmoryError("Grimmory returned invalid JSON for the book list.") from exc
+        finally:
+            response.close()
+
+    def get_book(self, book_id: int) -> dict[str, Any]:
+        response = self._request(
+            "GET", f"/api/v1/books/{book_id}", params={"withDescription": "true"}
+        )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise GrimmoryError("Grimmory returned invalid JSON for the book.") from exc
+        finally:
+            response.close()
+        if isinstance(payload, dict) and isinstance(payload.get("book"), dict):
+            payload = payload["book"]
+        if not isinstance(payload, dict) or payload.get("id") is None:
+            raise GrimmoryError("Grimmory returned an unexpected book response.")
+        return normalize_book(payload)
+
+    def download_book(self, book_id: int) -> bytes:
+        response = self._request("GET", f"/api/v1/books/{book_id}/download", stream=True)
+        try:
+            content_length = response.headers.get("Content-Length")
+            if content_length:
+                try:
+                    declared_size = int(content_length)
+                except ValueError as exc:
+                    raise GrimmoryError("Grimmory returned an invalid book file size.") from exc
+                if declared_size > self.max_download_bytes:
+                    raise GrimmoryError("The EPUB exceeds the configured download size limit.", status_code=413)
+
+            chunks = []
+            total = 0
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > self.max_download_bytes:
+                    raise GrimmoryError("The EPUB exceeds the configured download size limit.", status_code=413)
+                chunks.append(chunk)
+            if not chunks:
+                raise GrimmoryError("Grimmory returned an empty book file.")
+            return b"".join(chunks)
+        except requests.RequestException as exc:
+            raise GrimmoryError("The book download from Grimmory failed.") from exc
+        finally:
+            response.close()

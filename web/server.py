@@ -4,38 +4,47 @@ All CPU-heavy endpoints run in asyncio.to_thread() to avoid blocking the event l
 Error handling distinguishes user input errors (400) from bugs (500).
 """
 import asyncio
+import hashlib
 import logging
 import os
 from typing import Optional
 
-from fastapi import FastAPI, Query, UploadFile, File, Form, HTTPException, Response
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, Query, UploadFile, File, Form, HTTPException, Response, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
+from analyzer.frequency import calculate_word_frequencies
+from integrations.grimmory import GrimmoryClient, GrimmoryError
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
 
 app = FastAPI(
-    title="Gutenberg Ebook Analysis Engine",
-    description="Comprehensive Computational Literary & Corpus Analysis Platform",
-    version="2.0.0",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    title="Grimmory Book Analysis Companion",
+    description="Read-only book analysis companion for Grimmory",
+    version="0.1.0",
 )
 
 engine = EbookAnalysisEngine(cache_dir="data/books")
+_grimmory_client: GrimmoryClient | None = None
 
 os.makedirs("web/static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="web/static"), name="static")
+
+
+def get_grimmory_client() -> GrimmoryClient:
+    """Create the server-side Grimmory client on first use."""
+    global _grimmory_client
+    if _grimmory_client is None:
+        _grimmory_client = GrimmoryClient.from_env()
+    return _grimmory_client
+
+
+@app.exception_handler(GrimmoryError)
+async def handle_grimmory_error(_request: Request, exc: GrimmoryError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 # ── Error helpers ──────────────────────────────────────────────────────────────
@@ -54,6 +63,74 @@ def _user_error(e: Exception) -> HTTPException:
 async def serve_index():
     with open("web/static/index.html", "r", encoding="utf-8") as f:
         return f.read()
+
+
+# ── Grimmory read-only integration ────────────────────────────────────────────
+
+@app.get("/api/books")
+async def list_grimmory_books(client: GrimmoryClient = Depends(get_grimmory_client)):
+    books = await asyncio.to_thread(client.list_books)
+    return {"books": books}
+
+
+@app.get("/api/books/{book_id}")
+async def get_grimmory_book(
+    book_id: int,
+    client: GrimmoryClient = Depends(get_grimmory_client),
+):
+    book = await asyncio.to_thread(client.get_book, book_id)
+    return {"book": book}
+
+
+@app.post("/api/books/{book_id}/analyze")
+async def analyze_grimmory_book(
+    book_id: int,
+    client: GrimmoryClient = Depends(get_grimmory_client),
+):
+    book = await asyncio.to_thread(client.get_book, book_id)
+    if not book["supported"]:
+        raise HTTPException(status_code=422, detail="Only EPUB books can be analyzed.")
+
+    content = await asyncio.to_thread(client.download_book, book_id)
+    try:
+        parsed_book = await asyncio.to_thread(
+            engine.parser.parse_unencrypted_epub_bytes, content, str(book_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Could not parse Grimmory book %s as EPUB", book_id)
+        raise HTTPException(status_code=422, detail="The downloaded EPUB could not be parsed.") from exc
+
+    # Grimmory metadata is authoritative for display; the EPUB metadata is used
+    # only as a fallback when a Grimmory field is missing.
+    parsed_book["title"] = book["title"] or parsed_book.get("title")
+    parsed_book["author"] = book["author"] or parsed_book.get("author")
+
+    try:
+        stats, frequency = await asyncio.gather(
+            asyncio.to_thread(calculate_basic_statistics, parsed_book),
+            asyncio.to_thread(
+                calculate_word_frequencies,
+                parsed_book,
+                filter_stopwords=True,
+                min_length=2,
+                limit=20,
+            ),
+        )
+    except Exception as exc:
+        logger.exception("Analysis failed for Grimmory book %s", book_id)
+        raise HTTPException(status_code=500, detail="Book analysis failed.") from exc
+
+    return {
+        "book": book,
+        "analysis": {
+            "statistics": stats,
+            "frequencies": frequency.get("frequencies", []),
+        },
+        "source_sha256": hashlib.sha256(content).hexdigest(),
+        "persisted": False,
+    }
 
 
 # ── Catalog & book loading ─────────────────────────────────────────────────────

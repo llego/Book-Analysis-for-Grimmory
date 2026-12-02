@@ -1,6 +1,6 @@
 # Grimmory Book Analysis Companion
 
-**Status:** Proposed design
+**Status:** In progress — first Grimmory vertical slice implemented
 **Date:** 2026-12-02
 **Working name:** Grimmory Book Analysis Companion
 
@@ -11,6 +11,23 @@ Grimmory library, run the analysis capabilities in this repository, and view
 those results alongside Grimmory's book metadata. The companion runs as another
 service in `/mnt/illby/docker/stacks/grimmory` and keeps its own persistent
 analysis data.
+
+### Current implementation
+
+The first slice is a synchronous, read-only flow: the FastAPI backend lists and
+retrieves books through Grimmory's REST API, including normalized reading status
+and EPUB/PDF progress, downloads a selected EPUB with a bounded response size,
+rejects encrypted or invalid EPUB packages, and returns basic statistics plus
+word frequencies alongside Grimmory metadata. JWT login and one-time
+refresh/retry are handled server-side. The UI is now Grimmory-based. Results are
+transient, and the parser uses a short-lived temporary file; no Grimmory metadata
+or library file is changed. The separate database, job worker, cross-book index,
+language-aware lemmatization, and MATTR remain future work.
+
+The adapter, parser validation, and route flow have fixture/mock tests. The
+installed Grimmory instance was also checked live with the configured account:
+authentication, library listing, progress fields, book details, and read-only
+EPUB analysis all worked.
 
 ## Goals
 
@@ -127,6 +144,9 @@ by default. Surface-form MATTR may be offered as a secondary metric so
 inflectional variety is not hidden by lemmatization.
 
 ## Architecture
+
+The diagram below describes the **target persisted architecture**, not the
+current synchronous slice.
 
 ```text
 Browser
@@ -253,10 +273,10 @@ Add an `analysis` service to the existing Compose project in
   optional cache, and language model data); do not mount Grimmory's books
   read/write.
 - Start after MariaDB is healthy, and use a health check and restart policy.
-- Listen on the container interface and publish a configurable host port bound
-  to crisuflix's LAN address, so the UI is reachable from a browser on the local
-  network (for example, `http://crisuflix:8456`). Restrict that port to trusted
-  LAN clients with the host firewall; do not expose it to the public internet.
+- Listen on the container interface and make the UI reachable over the Tailnet
+  (the current development URL is `http://crisuflix.tailnet.cri.su:8455/`). Do
+  not add a LAN firewall opening just for Tailnet access, and do not expose the
+  app publicly by default.
 - If later published through the VPS, add the stack's required Traefik-Kop
   labels and Pocket ID protection.
 
@@ -278,8 +298,9 @@ tests, model provisioning, and local server startup without requiring Docker.
 Because development runs on a headless server, the app must be startable with
 `--host 0.0.0.0` and a configurable port (for example,
 `uv run main.py --server --host 0.0.0.0 --port 8455`). The developer can then
-open `http://crisuflix:8455` from a LAN browser; the host firewall must allow
-that port from the trusted LAN. Do not bind the host port only to loopback.
+open `http://crisuflix.tailnet.cri.su:8455/` over the Tailnet. Do not bind the
+host port only to loopback; a separate LAN firewall opening is not required for
+the current Tailnet access path.
 
 Configure required linguistic models in known data paths and avoid an
 undocumented network download during normal startup; provision pinned models
@@ -307,20 +328,21 @@ the runtime image.
 
 ## First implementation milestones
 
-1. Add Nix dev shell and establish a clean baseline test command.
-2. Implement/configure the Grimmory API adapter; verify list, detail, auth,
-   download, and unencrypted EPUB validation against the installed version.
+1. [x] Add Nix dev shell and establish the baseline test command.
+2. [x] Implement the Grimmory API adapter, book endpoints, bounded download,
+   and unencrypted EPUB validation with mocked tests. Live verification against
+   the installed version is still pending.
 3. Add the separate analysis schema, migrations, persisted jobs/results, and
    normalized word, form, and book-word tables.
 4. Add language-aware lemmatization for Swedish and Finnish, with pinned model
    artifacts and fixture tests for inflected forms.
 5. Add the persistent single-worker analysis flow, word lookup/link endpoints,
    and MATTR author-comparison endpoints.
-6. Replace the Gutenberg selector with the Grimmory library UI; add word and
-   author views that display saved results alongside Grimmory metadata.
-7. Add the companion service to the stack Compose file, LAN-bound port,
-   firewall guidance, health check, secrets, data volume, and backup/restore
-   notes.
+6. [x] Replace the prototype selector with a Grimmory library UI and display
+   metadata with transient analysis results. Add word and author views after
+   persistence and the index are implemented.
+7. Add the companion service to the stack Compose file, Tailnet access,
+   health check, secrets, data volume, and backup/restore notes.
 
 ## References
 
