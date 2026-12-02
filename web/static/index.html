@@ -91,10 +91,18 @@
     .table-wrap { overflow-x: auto; }
     .frequency-list-box { max-height: 28rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
     .frequency-list-box table { min-width: 30rem; }
-    .frequency-list-box .lemma-table { min-width: 42rem; }
+    .frequency-list-box .lemma-table { min-width: 52rem; }
     .frequency-list-box th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
     .variant-list { display: flex; flex-wrap: wrap; gap: .2rem .6rem; color: var(--muted); font-family: Georgia, "Times New Roman", serif; font-size: .82rem; font-style: italic; line-height: 1.5; }
     .variant-form { white-space: nowrap; }
+    .lemma-table th:nth-child(1) { width: 10rem; }
+    .lemma-table th:nth-child(2) { width: 24rem; }
+    .lemma-table th:nth-child(3) { width: 12rem; }
+    .lemma-table th:nth-child(4) { width: 11rem; }
+    .lemma-table td:first-child { color: #f3f0e9; font-weight: 650; }
+    .lemma-bar-track { height: .55rem; overflow: hidden; border-radius: 99px; background: #2a2b30; }
+    .lemma-bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a98252, var(--accent)); }
+    .lemma-rate { white-space: nowrap; font-variant-numeric: tabular-nums; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: .7rem .55rem; border-bottom: 1px solid var(--line); text-align: left; }
     th { color: var(--muted); font-size: .76rem; font-weight: 600; }
@@ -175,9 +183,7 @@
     </section>
 
     <section id="frequency-section" aria-labelledby="frequency-heading" hidden>
-      <h2 id="frequency-heading">100 most frequent words</h2>
-      <p id="top-terms-caption" class="chart-caption">Top 10 content words · occurrences per 1,000 total words</p>
-      <div id="top-terms-chart" class="bar-chart" role="list" aria-label="Top terms per 1,000 words"></div>
+      <h2 id="frequency-heading">100 most frequent lemmas</h2>
       <div id="frequencies" class="table-wrap frequency-list-box"></div>
     </section>
 
@@ -645,24 +651,7 @@
       }, 120);
     });
 
-    function renderTopTermsChart(frequencies, totalWords, lemmaFrequencies = []) {
-      const useLemmas = lemmaFrequencies.length > 0;
-      const source = useLemmas ? lemmaFrequencies : frequencies;
-      const caption = document.getElementById("top-terms-caption");
-      caption.textContent = useLemmas
-        ? "Top 10 content lemmas · inflected occurrences per 1,000 total words"
-        : "Top 10 content words · occurrences per 1,000 total words";
-      const rows = source.slice(0, 10).map((item) => ({
-        label: useLemmas ? item.lemma : item.word,
-        title: useLemmas
-          ? `${item.lemma}: ${item.count.toLocaleString()} occurrences; forms: ${(item.forms || []).map((form) => `${form.word} (${form.count})`).join(", ")}`
-          : `${item.word}: ${item.count.toLocaleString()} occurrences`,
-        value: totalWords > 0 ? (item.count / totalWords) * 1000 : 0,
-      }));
-      renderBarChart(document.getElementById("top-terms-chart"), rows, (value) => `${value.toFixed(1)} / 1k`);
-    }
-
-    function renderFrequencies(rows, lemmaRows = []) {
+    function renderFrequencies(rows, lemmaRows = [], totalWords = 0) {
       const target = document.getElementById("frequencies");
       target.replaceChildren();
       const useLemmas = lemmaRows.length > 0;
@@ -678,40 +667,55 @@
         return;
       }
       const table = document.createElement("table");
-      if (useLemmas) table.className = "lemma-table";
+      table.className = "lemma-table";
       const head = table.createTHead().insertRow();
       const headers = useLemmas
-        ? ["#", "Lemma", "Observed variants", "Occurrences"]
-        : ["#", "Word", "Lemma", "Occurrences"];
+        ? ["Lemma", "Observed variants", "Histogram", "Inflected occurrences / 10,000 words"]
+        : ["Word", "Lemma", "Histogram", "Occurrences / 10,000 words"];
       for (const label of headers) {
         const cell = document.createElement("th");
         cell.textContent = label;
         head.append(cell);
       }
       const body = table.createTBody();
+      const maxCount = Math.max(...displayRows.map((item) => item.count || 0), 0);
       for (const item of displayRows) {
         const row = body.insertRow();
-        if (useLemmas) {
-          row.insertCell().textContent = item.rank ?? "—";
-          row.insertCell().textContent = item.lemma ?? "—";
+        const label = useLemmas ? item.lemma : item.word;
+        const lemmaCell = row.insertCell();
+        lemmaCell.textContent = label ?? "—";
 
-          const variantsCell = row.insertCell();
-          variantsCell.className = "variants-cell";
-          const variantList = document.createElement("div");
-          variantList.className = "variant-list";
-          for (const form of item.forms || []) {
-            const variant = document.createElement("span");
-            variant.className = "variant-form";
-            variant.textContent = `${form.word} (${form.count.toLocaleString()})`;
-            variantList.append(variant);
-          }
-          variantsCell.append(variantList);
-          row.insertCell().textContent = item.count?.toLocaleString() ?? "—";
-        } else {
-          for (const value of [item.rank, item.word, item.lemma, item.count?.toLocaleString()]) {
-            row.insertCell().textContent = value ?? "—";
-          }
+        const variantsCell = row.insertCell();
+        const variantList = document.createElement("div");
+        variantList.className = "variant-list";
+        const forms = useLemmas
+          ? item.forms || []
+          : [{ word: item.word, count: item.count }];
+        for (const form of forms) {
+          const variant = document.createElement("span");
+          variant.className = "variant-form";
+          variant.textContent = `${form.word} (${form.count.toLocaleString()})`;
+          variantList.append(variant);
         }
+        variantsCell.append(variantList);
+
+        const histogramCell = row.insertCell();
+        const track = document.createElement("div");
+        track.className = "lemma-bar-track";
+        track.setAttribute("aria-hidden", "true");
+        const fill = document.createElement("div");
+        fill.className = "lemma-bar-fill";
+        fill.style.width = maxCount > 0 ? `${(item.count / maxCount) * 100}%` : "0%";
+        track.append(fill);
+        histogramCell.append(track);
+
+        const rateCell = row.insertCell();
+        rateCell.className = "lemma-rate";
+        const perTenThousand = totalWords > 0 ? (item.count / totalWords) * 10000 : 0;
+        rateCell.textContent = perTenThousand.toLocaleString(undefined, {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        });
       }
       target.append(table);
     }
@@ -724,8 +728,7 @@
       renderChapterChart(statistics.chapter_stats || []);
       renderSentenceChart(statistics.sentence_length_distribution || []);
       renderWordCloud(frequencies, lemmaFrequencies);
-      renderTopTermsChart(frequencies, statistics.total_words || 0, lemmaFrequencies);
-      renderFrequencies(frequencies, lemmaFrequencies);
+      renderFrequencies(frequencies, lemmaFrequencies, statistics.total_words || 0);
       resultsSection.hidden = false;
       frequencySection.hidden = false;
       document.getElementById("result-note").textContent = note || `Analysis saved for “${title}”.`;
