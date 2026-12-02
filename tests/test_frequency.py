@@ -65,3 +65,19 @@ class TestCalculateWordFrequencies:
         result = calculate_word_frequencies(fixture_book)
         for f in result["frequencies"][:10]:
             assert f["tfidf"] >= 0, f"TF-IDF should be non-negative for '{f['word']}'"
+
+    @pytest.mark.parametrize(
+        ("language", "text", "expected_words"),
+        [
+            ("sv", "Och det är en bok. En bok i skogen.", {"bok", "skogen"}),
+            ("fi", "Ja tämä on kirja. Kirja on talossa.", {"kirja", "talossa"}),
+        ],
+    )
+    def test_language_specific_stopwords_are_filtered(self, language, text, expected_words):
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": language,
+            "chapters": [{"text": text}],
+        })
+
+        assert {item["word"] for item in result["frequencies"]} == expected_words

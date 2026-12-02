@@ -2,7 +2,8 @@ import re
 import os
 import string
 import logging
-from typing import List, Tuple, Set
+import unicodedata
+from typing import List, Tuple, Set, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -82,15 +83,72 @@ STOPWORDS: Set[str] = {
     "wilt", "hast", "dost", "nay", "yea",
 }
 
+# Curated function-word lists used when Grimmory supplies Swedish or Finnish
+# language metadata. Keep STOPWORDS above as the default English set for callers
+# that do not have a language-aware book context.
+_SWEDISH_STOPWORDS: Set[str] = {
+    "alla", "allt", "alltid", "andra", "att", "av", "bakom", "bara", "blev", "bli",
+    "blir", "blivit", "de", "dem", "den", "denna", "deras", "dess", "det", "detta",
+    "dig", "din", "dina", "dit", "där", "då", "efter", "ej", "eller", "en", "er",
+    "era", "ert", "ett", "fast", "fram", "från", "för", "får", "före", "genom", "ha",
+    "hade", "han", "hans", "har", "här", "henne", "hennes", "hon", "honom", "hos", "hur",
+    "i", "icke", "ingen", "inget", "inte", "ja", "jag", "ju", "kan", "kunde", "kunna",
+    "kunnat", "man", "med", "mellan", "men", "mig", "min", "mina", "mitt", "mot", "många",
+    "måste", "mycket", "någon", "något", "några", "när", "ner", "ni", "nu", "och", "också",
+    "om", "oss", "på", "samma", "sedan", "sig", "sin", "sina", "sitt", "själv", "skulle",
+    "som", "så", "till", "under", "upp", "utan", "ut", "vad", "var", "vara", "varför",
+    "varit", "varje", "vart", "vem", "vi", "vid", "vilka", "vilken", "vilket", "vill", "vår",
+    "våra", "vårt", "än", "även", "är", "åt", "över",
+}
+
+_FINNISH_STOPWORDS: Set[str] = {
+    "aiemmin", "aina", "aivan", "alla", "alusta", "asti", "avulla", "ehkä", "ei", "eivät",
+    "eikä", "emme", "en", "ennen", "ensi", "eräiden", "eräs", "eri", "et", "että", "ette",
+    "he", "heidän", "heille", "heillä", "heiltä", "heitä", "hän",
+    "hänen", "häntä", "hänelle", "hänellä", "häneltä", "hänestä", "hänet", "ilman", "jo",
+    "johon", "joiden", "joihin", "joissa", "joista", "joita", "joka", "jokainen", "jokin",
+    "joku", "jolla", "jolle", "jolloin", "jolta", "jonka", "jonkin", "jotain", "jota", "jotka",
+    "jotkin", "jotta", "ja", "kaikki", "kanssa", "kautta", "ken", "kenen", "ketä", "koko", "kuin",
+    "kuinka", "kun", "kuten", "kyllä", "me", "meidän", "meitä", "mihin", "mikä", "miksi", "millä",
+    "mille", "miltä", "minä", "minua", "minun", "missä", "mistä", "mitä", "miten", "mukaan",
+    "mutta", "myös", "ne", "niiden", "niin", "noin", "nuo", "nyt", "olla", "olen", "olet", "oli",
+    "olimme", "olitte", "olivat", "olisin", "olisi", "olisimme", "olisitte", "olisivat", "ollut",
+    "olleet", "olemme", "olette", "on", "ovat", "se", "sen", "siellä", "sieltä", "siinä", "siitä",
+    "sillä", "sille", "silloin", "sitä", "tai", "taas", "te", "teidän", "teitä", "tämä", "tämän",
+    "tätä", "tähän", "täällä", "tästä", "tässä", "tuo", "vaan", "vai", "vaikka", "vain", "vielä",
+    "yksi",
+}
+
+
+def stopwords_for_language(language: Optional[str] = None) -> Set[str]:
+    """Return stopwords for Grimmory's en/fi/sv codes, defaulting to English."""
+    if not isinstance(language, str) or not language.strip():
+        return STOPWORDS
+
+    primary = language.strip().casefold().replace("_", "-").split("-", 1)[0]
+    primary = {
+        "english": "en", "eng": "en",
+        "swedish": "sv", "svenska": "sv", "swe": "sv",
+        "finnish": "fi", "suomi": "fi", "fin": "fi",
+    }.get(primary, primary)
+    if primary == "sv":
+        return _SWEDISH_STOPWORDS
+    if primary == "fi":
+        return _FINNISH_STOPWORDS
+    return STOPWORDS
+
+
 # ── Tokenizers ────────────────────────────────────────────────────────────────
-WORD_RE = re.compile(r"\b[a-zA-Z]+(?:'[a-zA-Z]+)?\b")
+WORD_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*", re.UNICODE)
 SENTENCE_RE = re.compile(r'(?<=[.!?])\s+(?=[A-Z""\'\d])')
 
 def tokenize_words(text: str, lower: bool = True) -> List[str]:
-    """Tokenize words from text."""
+    """Tokenize Unicode words, normalizing equivalent spellings to NFC."""
+    text = unicodedata.normalize("NFC", text)
+    words = WORD_RE.findall(text)
     if lower:
-        return [w.lower() for w in WORD_RE.findall(text)]
-    return WORD_RE.findall(text)
+        return [unicodedata.normalize("NFC", word.lower()) for word in words]
+    return words
 
 def tokenize_sentences(text: str) -> List[str]:
     """Tokenize sentences / aphorisms."""

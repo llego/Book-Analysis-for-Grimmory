@@ -3,7 +3,7 @@ import re
 from statistics import median
 from typing import Dict, Any, List
 from collections import Counter
-from analyzer.nltk_helper import tokenize_words, tokenize_sentences, STOPWORDS
+from analyzer.nltk_helper import tokenize_words, tokenize_sentences, stopwords_for_language
 
 def count_syllables(word: str) -> int:
     """Estimate syllables in an English word for readability formulas."""
@@ -22,6 +22,7 @@ def calculate_basic_statistics(book_data: Dict[str, Any]) -> Dict[str, Any]:
     clean_text = book_data["clean_text"]
     words = tokenize_words(clean_text)
     sentences = tokenize_sentences(clean_text)
+    stopwords = stopwords_for_language(book_data.get("language"))
     chapters = book_data.get("chapters", [])
     verses = book_data.get("verses", [])
 
@@ -92,7 +93,7 @@ def calculate_basic_statistics(book_data: Dict[str, Any]) -> Dict[str, Any]:
     gunning_fog = round(0.4 * ((total_words / total_sentences) + pct_complex), 2)
 
     # Stopwords vs Content words
-    stopwords_count = sum(word_counts[w] for w in word_counts if w in STOPWORDS)
+    stopwords_count = sum(word_counts[w] for w in word_counts if w in stopwords)
     content_words_count = total_words - stopwords_count
     lexical_density = round((content_words_count / total_words) * 100, 2)
 

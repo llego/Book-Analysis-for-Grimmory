@@ -86,6 +86,26 @@ class TestCalculateBasicStatistics:
         ]
         assert sum(bucket["count"] for bucket in stats["sentence_length_distribution"]) == len(sentences)
 
+    @pytest.mark.parametrize(
+        ("language", "text", "expected_words", "expected_lexical_density"),
+        [
+            ("sv", "Och det är en bok. En bok i skogen.", 9, 33.33),
+            ("fi", "Ja tämä on kirja.", 4, 25.0),
+        ],
+    )
+    def test_language_aware_token_counts_and_stopword_density(
+        self, language, text, expected_words, expected_lexical_density
+    ):
+        stats = calculate_basic_statistics({
+            "clean_text": text,
+            "language": language,
+            "chapters": [],
+            "verses": [],
+        })
+
+        assert stats["total_words"] == expected_words
+        assert stats["lexical_density"] == expected_lexical_density
+
     def test_empty_book(self):
         empty_book = {
             "clean_text": "",

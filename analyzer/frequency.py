@@ -1,7 +1,7 @@
 import math
 from typing import Dict, Any, List, Optional
 from collections import Counter
-from analyzer.nltk_helper import tokenize_words, tag_pos_tokens, lemmatize, STOPWORDS
+from analyzer.nltk_helper import tokenize_words, tag_pos_tokens, lemmatize, stopwords_for_language
 
 def calculate_word_frequencies(
     book_data: Dict[str, Any],
@@ -14,6 +14,7 @@ def calculate_word_frequencies(
     """Compute word frequency, TF-IDF, POS tags, and rank statistics."""
     clean_text = book_data["clean_text"]
     chapters = book_data.get("chapters", [])
+    stopwords = stopwords_for_language(book_data.get("language"))
     
     # Global tokens
     words = tokenize_words(clean_text)
@@ -51,7 +52,7 @@ def calculate_word_frequencies(
     for word, count in raw_counts.items():
         if len(word) < min_length:
             continue
-        if filter_stopwords and word in STOPWORDS:
+        if filter_stopwords and word in stopwords:
             continue
         primary_pos = pos_map[word].most_common(1)[0][0] if word in pos_map else "NOUN"
         if pos_filter and pos_filter != "ALL" and primary_pos != pos_filter:

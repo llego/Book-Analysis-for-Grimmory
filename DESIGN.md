@@ -23,7 +23,10 @@ alongside Grimmory metadata. JWT login and one-time
 refresh/retry are handled server-side. The UI is now Grimmory-based. Results are
 transient, and the parser uses a short-lived temporary file; no Grimmory metadata
 or library file is changed. The separate database, job worker, cross-book index,
-language-aware lemmatization, and MATTR remain future work.
+and MATTR remain future work. Analysis uses NFC-normalized Unicode tokenization
+and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
+or `sv` language code; language-aware POS tagging and lemmatization remain
+future work.
 
 The adapter, parser validation, and route flow have fixture/mock tests. The
 installed Grimmory instance was also checked live with the configured account:
@@ -118,16 +121,20 @@ parser's tested input validation.
 
 ### Language-aware lemmatization and lexical diversity
 
+Unicode-aware tokenization and language-specific stopword filtering for English,
+Swedish, and Finnish are implemented for the current statistics and frequency
+analysis. Missing or unsupported language metadata falls back to English.
+These lexical preprocessing features do not provide morphological analysis.
+
 Build the cross-book index around lemmas while retaining each observed surface
 form. The current English-focused NLTK/rule-based fallback is not sufficient
 for Swedish or Finnish. Add a language-processing interface with versioned,
-language-specific tokenization, POS tagging, and lemmatization; Swedish and
-Finnish are required languages for the initial implementation. Use a tested
-morphological model rather than hand-written suffix rules, particularly for
-Finnish. Keep models pinned and provisioned for both development and runtime,
-and record the language/model/version used by each run. Unknown lemmas should
-fall back to the normalized surface form rather than being dropped or
-aggressively conflated.
+language-specific POS tagging and lemmatization; Swedish and Finnish are required
+languages for the initial implementation. Use a tested morphological model
+rather than hand-written suffix rules, particularly for Finnish. Keep models
+pinned and provisioned for both development and runtime, and record the
+language/model/version used by each run. Unknown lemmas should fall back to the
+normalized surface form rather than being dropped or aggressively conflated.
 
 Use the language declared in Grimmory metadata when available. If it is absent
 or wrong, allow an analysis-only language override stored by this companion;

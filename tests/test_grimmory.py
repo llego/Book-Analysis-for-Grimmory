@@ -250,15 +250,26 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
 
     class FakeGrimmory:
         def get_book(self, book_id):
-            return normalize_book(book_payload(book_id))
+            book = normalize_book(book_payload(book_id))
+            book["language"] = "sv"
+            return book
 
         def download_book(self, book_id):
             return make_epub()
 
     fake = FakeGrimmory()
     frequency_options = {}
+    analysis_languages = {"statistics": None, "frequency": None}
 
-    def fake_frequencies(_book, **kwargs):
+    def fake_statistics(book):
+        analysis_languages["statistics"] = book.get("language")
+        return {
+            "title": book["title"], "author": book["author"], "total_words": 22,
+            "unique_words": 18, "total_chapters": 1,
+        }
+
+    def fake_frequencies(book, **kwargs):
+        analysis_languages["frequency"] = book.get("language")
         frequency_options.update(kwargs)
         return {
             "frequencies": [
@@ -266,10 +277,7 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
             ]
         }
 
-    monkeypatch.setattr(server, "calculate_basic_statistics", lambda book: {
-        "title": book["title"], "author": book["author"], "total_words": 22,
-        "unique_words": 18, "total_chapters": 1,
-    })
+    monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
     monkeypatch.setattr(server, "calculate_word_frequencies", fake_frequencies)
     monkeypatch.setattr(server.engine.parser, "cache_dir", tmp_path)
     result = asyncio.run(server.analyze_grimmory_book(17, client=fake))
@@ -277,6 +285,7 @@ def test_analysis_route_returns_metadata_and_transient_results(monkeypatch, tmp_
     assert result["book"]["title"] == "The Test Book"
     assert result["analysis"]["statistics"]["author"] == "Ada Example, Bea Example"
     assert result["analysis"]["frequencies"][0]["word"] == "fixture"
+    assert analysis_languages == {"statistics": "sv", "frequency": "sv"}
     assert frequency_options["limit"] == 100
     assert result["persisted"] is False
     assert len(result["source_sha256"]) == 64

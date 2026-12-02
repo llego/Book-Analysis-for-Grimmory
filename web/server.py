@@ -106,6 +106,7 @@ async def analyze_grimmory_book(
     # only as a fallback when a Grimmory field is missing.
     parsed_book["title"] = book["title"] or parsed_book.get("title")
     parsed_book["author"] = book["author"] or parsed_book.get("author")
+    parsed_book["language"] = book.get("language")
 
     try:
         stats, frequency = await asyncio.gather(

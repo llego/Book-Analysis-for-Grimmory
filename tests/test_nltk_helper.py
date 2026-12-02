@@ -7,6 +7,7 @@ from analyzer.nltk_helper import (
     simple_lemmatize,
     tag_pos_tokens,
     STOPWORDS,
+    stopwords_for_language,
 )
 
 
@@ -33,6 +34,13 @@ class TestTokenizeWords:
 
     def test_only_punctuation(self):
         assert tokenize_words("...---!!!") == []
+
+    def test_scandinavian_letters_and_decomposed_accents(self):
+        text = "Ångström, blåbär, Äiti syksyllä. Cafe\u0301."
+        assert tokenize_words(text) == ["ångström", "blåbär", "äiti", "syksyllä", "café"]
+
+    def test_english_apostrophes_keep_existing_token_shape(self):
+        assert tokenize_words("Don't stop") == ["don't", "stop"]
 
 
 class TestSimpleLemmatize:
@@ -121,6 +129,22 @@ class TestStopwords:
         content = ["nietzsche", "zarathustra", "power", "eternal", "overman"]
         for w in content:
             assert w not in STOPWORDS, f"Content word '{w}' should NOT be in STOPWORDS"
+
+    def test_swedish_stopwords_accept_canonical_language_code(self):
+        stopwords = stopwords_for_language("sv")
+        assert {"och", "är", "på"} <= stopwords
+        assert "bok" not in stopwords
+
+    def test_finnish_stopwords_accept_canonical_language_code(self):
+        stopwords = stopwords_for_language("fi")
+        assert {"ja", "tämä", "on"} <= stopwords
+        assert "kirja" not in stopwords
+
+    def test_english_canonical_language_code_keeps_english_stopwords(self):
+        assert stopwords_for_language("en") is STOPWORDS
+
+    def test_unknown_language_falls_back_to_english(self):
+        assert stopwords_for_language("unknown") is STOPWORDS
 
 
 class TestTokenizeSentences:

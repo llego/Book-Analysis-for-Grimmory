@@ -5,10 +5,17 @@ target is unencrypted EPUB analysis, with persistent results, Grimmory metadata,
 a cross-book lemma index, and author comparisons using MATTR.
 
 The first Grimmory vertical slice is implemented: browse books, inspect their
-metadata, and analyze unencrypted EPUBs. Results are transient; database
-persistence, the cross-book lemma index, Swedish/Finnish lemmatization, and
-author MATTR comparisons remain future work. See [DESIGN.md](DESIGN.md) for
-scope and architecture.
+metadata, and analyze unencrypted EPUBs. Here, **tokenization** means splitting
+book text into individual word units (“tokens”) so they can be counted and
+analyzed. The Unicode-aware tokenizer keeps letters such as å, ä, and ö within
+words and normalizes equivalent Unicode spellings. Grimmory's language code
+(`en`, `fi`, or `sv`) selects the stopword list. **Stopwords** are common
+grammatical words—such as “the,” “och,” or “ja”—that appear frequently but
+usually say little about a book's subject. They are excluded from the frequent
+word list by default, but still count toward total word counts. Results are
+transient; database persistence, the cross-book lemma index, Swedish/Finnish
+lemmatization, and author MATTR comparisons remain future work. See
+[DESIGN.md](DESIGN.md) for scope and architecture.
 
 ## Development
 
