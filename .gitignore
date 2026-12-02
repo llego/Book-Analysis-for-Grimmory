@@ -147,6 +147,7 @@ celerybeat.pid
 .env
 .envrc
 .venv
+.nltk_data/
 env/
 venv/
 ENV/
