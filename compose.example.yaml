@@ -1,0 +1,85 @@
+services:
+  mariadb:
+    image: lscr.io/linuxserver/mariadb:11.4.5
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: booklore
+      MYSQL_USER: booklore
+      MYSQL_PASSWORD: ${GRIMMORY_DB_PASSWORD:?Set GRIMMORY_DB_PASSWORD}
+    volumes:
+      - ${MARIADB_CONFIG_DIR:-./data/mariadb}:/config
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  grimmory:
+    image: grimmory/grimmory:latest
+    environment:
+      USER_ID: ${PUID:-1000}
+      GROUP_ID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      DATABASE_URL: jdbc:mariadb://mariadb:3306/booklore
+      DATABASE_USERNAME: booklore
+      DATABASE_PASSWORD: ${GRIMMORY_DB_PASSWORD:?Set GRIMMORY_DB_PASSWORD}
+      BOOKLORE_PORT: "6060"
+      SWAGGER_ENABLED: "false"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "${GRIMMORY_BIND_ADDRESS:-127.0.0.1}:6060:6060"
+    volumes:
+      - ${GRIMMORY_DATA_DIR:-./data/grimmory}:/app/data
+      - ${GRIMMORY_BOOKS_DIR:?Set GRIMMORY_BOOKS_DIR}:/books
+      - ${GRIMMORY_BOOKDROP_DIR:-./data/bookdrop}:/bookdrop
+    restart: unless-stopped
+
+  analysis-db-init:
+    image: grimmory-book-analysis:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["-m", "storage.bootstrap"]
+    environment:
+      ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
+      ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
+      ANALYSIS_DB_USER_HOST: "%"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: "no"
+
+  analysis:
+    image: grimmory-book-analysis:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
+      GRIMMORY_BASE_URL: http://grimmory:6060
+      GRIMMORY_USERNAME: ${GRIMMORY_USERNAME:?Set GRIMMORY_USERNAME}
+      GRIMMORY_PASSWORD: ${GRIMMORY_PASSWORD:?Set GRIMMORY_PASSWORD}
+    depends_on:
+      analysis-db-init:
+        condition: service_completed_successfully
+      grimmory:
+        condition: service_started
+    ports:
+      - "${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:8455:8455"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(('127.0.0.1', 8455), timeout=2).close()
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped

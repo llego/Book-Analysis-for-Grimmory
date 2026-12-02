@@ -61,6 +61,27 @@ characters in the database username or password.
 
 ## Container startup and database provisioning
 
+[`compose.example.yaml`](compose.example.yaml) is a standalone example that
+includes MariaDB, the Grimmory container, and the analysis companion. It keeps
+MariaDB private to the Compose network and binds both web ports to loopback by
+default. It is a reference deployment; do not run it alongside another stack
+using the same host ports or data directories.
+
+Copy `.env.example` to `.env`, replace every placeholder, set
+`GRIMMORY_BOOKS_DIR` to the host's Grimmory library path, and ensure the
+`analysis-reader` account exists in Grimmory with the library/download access
+needed by the companion. Keep the MariaDB root password in
+`ANALYSIS_DB_ADMIN_URL` synchronized with `MYSQL_ROOT_PASSWORD`. Then start the
+example with:
+
+```bash
+docker compose -f compose.example.yaml up -d --build
+```
+
+The initializer creates the companion database and its restricted application
+account; the Compose example does not give the analysis service a mount of the
+Grimmory library.
+
 The Grimmory Compose stack includes a one-shot `analysis-db-init` service. When
 the stack starts, it waits for MariaDB to become healthy, ensures the
 `grimmory_book_analysis` database and dedicated app account exist, then applies
