@@ -134,49 +134,48 @@ def calculate_word_frequencies(
         })
 
     lemma_items = []
-    if language_code in {"fi", "sv"}:
-        lemma_groups = {}
-        lemma_by_word = {item["word"]: item["lemma"] for item in filtered_items}
-        lemma_doc_freqs = Counter()
-        for unique_words in chapter_words:
-            chapter_lemmas = {
-                lemma_by_word[word]
-                for word in unique_words
-                if word in lemma_by_word
-            }
-            lemma_doc_freqs.update(chapter_lemmas)
+    lemma_groups = {}
+    lemma_by_word = {item["word"]: item["lemma"] for item in filtered_items}
+    lemma_doc_freqs = Counter()
+    for unique_words in chapter_words:
+        chapter_lemmas = {
+            lemma_by_word[word]
+            for word in unique_words
+            if word in lemma_by_word
+        }
+        lemma_doc_freqs.update(chapter_lemmas)
 
-        for item in filtered_items:
-            lemma = item["lemma"]
-            group = lemma_groups.setdefault(
-                lemma,
-                {"count": 0, "forms": Counter(), "pos": Counter()},
-            )
-            group["count"] += item["count"]
-            group["forms"][item["word"]] += item["count"]
-            group["pos"][item["pos"]] += item["count"]
+    for item in filtered_items:
+        lemma = item["lemma"]
+        group = lemma_groups.setdefault(
+            lemma,
+            {"count": 0, "forms": Counter(), "pos": Counter()},
+        )
+        group["count"] += item["count"]
+        group["forms"][item["word"]] += item["count"]
+        group["pos"][item["pos"]] += item["count"]
 
-        for lemma, group in lemma_groups.items():
-            count = group["count"]
-            df = lemma_doc_freqs.get(lemma, 1)
-            idf = round(math.log((num_docs + 1) / (df + 1)) + 1, 4)
-            tf = count / total_tokens
-            lemma_items.append({
-                "word": lemma,
-                "lemma": lemma,
-                "count": count,
-                "forms": [
-                    {"word": word, "count": form_count}
-                    for word, form_count in group["forms"].most_common()
-                ],
-                "tf": round(tf, 6),
-                "tf_percentage": round(tf * 100, 4),
-                "relative_frequency": round(tf * 10000, 2),
-                "document_frequency": df,
-                "inverse_document_frequency": idf,
-                "tfidf": round(tf * idf * 1000, 4),
-                "pos": group["pos"].most_common(1)[0][0],
-            })
+    for lemma, group in lemma_groups.items():
+        count = group["count"]
+        df = lemma_doc_freqs.get(lemma, 1)
+        idf = round(math.log((num_docs + 1) / (df + 1)) + 1, 4)
+        tf = count / total_tokens
+        lemma_items.append({
+            "word": lemma,
+            "lemma": lemma,
+            "count": count,
+            "forms": [
+                {"word": word, "count": form_count}
+                for word, form_count in group["forms"].most_common()
+            ],
+            "tf": round(tf, 6),
+            "tf_percentage": round(tf * 100, 4),
+            "relative_frequency": round(tf * 10000, 2),
+            "document_frequency": df,
+            "inverse_document_frequency": idf,
+            "tfidf": round(tf * idf * 1000, 4),
+            "pos": group["pos"].most_common(1)[0][0],
+        })
 
     # Sort descending by count
     filtered_items.sort(key=lambda x: x["count"], reverse=True)

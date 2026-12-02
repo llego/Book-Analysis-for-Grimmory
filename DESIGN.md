@@ -29,7 +29,8 @@ changed. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
-lemma frequency list is returned. English continues to use NLTK/WordNet.
+lemma frequency list is returned for English, Swedish, and Finnish. English
+continues to use NLTK/WordNet.
 Language-aware POS tagging remains future work.
 
 The synchronous analysis endpoint exposes short-lived, in-memory progress for

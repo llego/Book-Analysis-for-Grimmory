@@ -127,8 +127,22 @@ class TestCalculateWordFrequencies:
             "version": "2.0.0",
         }
 
-    def test_english_keeps_surface_frequency_list_without_lemma_aggregation(self, fixture_book):
-        result = calculate_word_frequencies(fixture_book)
+    def test_english_lemma_frequencies_group_inflected_surface_forms(self):
+        text = "horse horses horse"
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "en",
+            "chapters": [{"text": text}],
+        })
 
-        assert result["lemma_frequencies"] == []
+        grouped = next(item for item in result["lemma_frequencies"] if item["lemma"] == "horse")
+        assert grouped["count"] == 3
+        assert {form["word"]: form["count"] for form in grouped["forms"]} == {
+            "horse": 2,
+            "horses": 1,
+        }
+        assert {item["word"]: item["count"] for item in result["frequencies"]} == {
+            "horse": 2,
+            "horses": 1,
+        }
         assert result["lemmatizer"]["language"] == "en"

@@ -16,10 +16,10 @@ word list by default, but still count toward total word counts. Results are
 saved in the companion database. For Swedish and Finnish, Simplemma 2.0.0 maps
 recognized inflections to lemmas using dictionaries bundled with the package;
 it needs no model download at runtime. The frequency table retains observed
-word forms in a smaller variants column while ranking by lemma and combining
-their counts; the top-terms chart also groups forms by lemma. Unknown forms fall
-back to their normalized surface spelling. English keeps its existing
-WordNet-based lemmatization and surface-word table. Completed analysis results
+word forms in a variants column while ranking by lemma and combining their
+counts; the top-terms chart also groups forms by lemma. Unknown forms fall back
+to their normalized surface spelling. English uses WordNet-based lemmatization
+and the same grouped-lemma presentation. Completed analysis results
 and the full per-book word/lemma counts are saved in the companion's separate
 MariaDB database; the original EPUB and full text are not retained. Cross-book
 and author comparisons remain future work. See [DESIGN.md](DESIGN.md) for scope
