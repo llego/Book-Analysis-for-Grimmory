@@ -80,7 +80,7 @@
     .stat-label { color: var(--muted); font-size: .78rem; }
     .stat-value { margin-top: .32rem; overflow-wrap: anywhere; font-size: 1.3rem; font-weight: 650; }
     .chart-caption { margin: -.45rem 0 1rem; color: var(--muted); font-size: .82rem; }
-    .word-cloud { position: relative; height: clamp(18rem, 34vw, 24rem); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(ellipse at center, #d7a66518, transparent 70%), #141518; }
+    .word-cloud { position: relative; height: clamp(15rem, 28vw, 21rem); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(ellipse at center, #d7a66518, transparent 70%), #141518; }
     .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
     .word-cloud-term:hover { color: var(--accent); }
     @media (max-width: 34rem) { .word-cloud { height: 22rem; } }
@@ -617,7 +617,6 @@
       const minLog = Math.log(Math.min(...counts));
       const maxLog = Math.log(Math.max(...counts));
       const colors = ["#e6bb82", "#e8ddd0", "#a9c1b6", "#c5b7d8", "#d79b91", "#c9d1df"];
-      target.style.height = `${Math.min(420, Math.max(290, 250 + rows.length * 4))}px`;
 
       rows.forEach((item, index) => {
         const label = useLemmas ? item.lemma : item.word;
@@ -648,10 +647,13 @@
       const padding = 18;
       const gap = 5;
       const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-      const rotations = [0, -4, 5, 90, -3, 4, -90, 2, -5, 90, 3, -2];
+      const rotations = [0, -1, 1, 0, 2, -2, 0, 1, -1, 0, 2, -1];
       const mobile = window.matchMedia("(max-width: 34rem)").matches;
       const minFontSize = mobile ? 0.82 : 0.9;
       const maxFontSize = mobile ? 2.15 : 3.0;
+      const aspectRatio = width / height;
+      const horizontalSpread = Math.min(2.0, Math.max(1.0, aspectRatio * 0.55));
+      const verticalSpread = aspectRatio > 1.5 ? 0.72 : 1.0;
 
       for (const scale of [1, 0.88, 0.76]) {
         const placed = [];
@@ -678,8 +680,8 @@
           for (let attempt = 0; attempt < 1800; attempt += 1) {
             const radius = index === 0 && attempt === 0 ? 0 : 4 * Math.sqrt(attempt);
             const angle = attempt * goldenAngle + index * 0.83;
-            const centerX = width / 2 + radius * Math.cos(angle);
-            const centerY = height / 2 + radius * Math.sin(angle);
+            const centerX = width / 2 + radius * horizontalSpread * Math.cos(angle);
+            const centerY = height / 2 + radius * verticalSpread * Math.sin(angle);
             const box = {
               left: centerX - boxWidth / 2,
               right: centerX + boxWidth / 2,
