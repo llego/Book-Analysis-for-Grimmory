@@ -56,6 +56,10 @@
     #status { min-height: 1.5rem; margin: .85rem 0 0; color: var(--muted); font-size: .91rem; }
     #status.error { color: var(--danger); }
     .book-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+    .book-title-layout { display: flex; flex: 1 1 24rem; align-items: flex-start; gap: 1.1rem; min-width: 0; }
+    .book-copy { min-width: 0; }
+    .book-cover { display: block; width: clamp(5.5rem, 16vw, 8rem); aspect-ratio: 2 / 3; flex: 0 0 auto; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #141518; box-shadow: 0 8px 18px #0006; }
+    @media (max-width: 34rem) { .book-title-layout { gap: .85rem; } .book-cover { width: 5.25rem; } }
     .book-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.7rem, 5vw, 2.3rem); font-weight: 500; }
     .book-author { margin: .4rem 0 0; color: var(--muted); }
     .badge { display: inline-flex; align-items: center; min-height: 1.7rem; padding: .25rem .55rem; border: 1px solid #4d493f; border-radius: 99px; color: var(--accent); font-size: .76rem; }
@@ -82,6 +86,18 @@
     @media (max-width: 34rem) { .word-cloud { height: 22rem; } }
     @media (prefers-reduced-motion: reduce) { .word-cloud-term { transition: none; } }
     .chart-scroll { max-height: 28rem; overflow-y: auto; padding-right: .25rem; }
+    .panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; margin-bottom: 1.15rem; }
+    .panel-heading h2 { margin: 0; }
+    .distinctive-toggle { display: inline-flex; align-items: center; gap: .6rem; min-height: 2rem; padding: .2rem 0 .2rem .4rem; border: 0; color: var(--muted); background: transparent; font-size: .79rem; font-weight: 550; text-align: left; }
+    .distinctive-toggle:hover:not(:disabled), .distinctive-toggle[aria-checked="true"] { color: var(--accent); }
+    .distinctive-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .switch-track { display: inline-flex; width: 2.15rem; height: 1.25rem; align-items: center; padding: .15rem; border: 1px solid #56545a; border-radius: 99px; background: #2a2b30; transition: background .16s ease, border-color .16s ease; }
+    .switch-thumb { width: .83rem; height: .83rem; border-radius: 50%; background: #c4c0bb; transform: translateX(0); transition: background .16s ease, transform .16s ease; }
+    .distinctive-toggle[aria-checked="true"] .switch-track { border-color: #b98f5a; background: #705736; }
+    .distinctive-toggle[aria-checked="true"] .switch-thumb { background: #fff8ec; transform: translateX(.83rem); }
+    @media (prefers-reduced-motion: reduce) { .switch-track, .switch-thumb { transition: none; } }
+    .filter-note { margin: -.55rem 0 .85rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+    .word-cloud-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1.25rem; color: var(--muted); font-size: .9rem; text-align: center; }
     .bar-chart { display: grid; gap: .55rem; }
     .bar-row { display: grid; grid-template-columns: minmax(6.5rem, 12rem) minmax(3rem, 1fr) minmax(4rem, 5rem); align-items: center; gap: .7rem; min-width: 0; }
     .bar-label { min-width: 0; overflow: hidden; color: #d1cfca; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -145,10 +161,13 @@
 
     <section id="book-section" aria-labelledby="book-title" hidden>
       <div class="book-head">
-        <div>
-          <h2 id="book-title" class="book-title"></h2>
-          <p id="book-author" class="book-author"></p>
-          <p id="book-subtitle" class="book-author" hidden></p>
+        <div class="book-title-layout">
+          <img id="book-cover" class="book-cover" alt="" hidden>
+          <div class="book-copy">
+            <h2 id="book-title" class="book-title"></h2>
+            <p id="book-author" class="book-author"></p>
+            <p id="book-subtitle" class="book-author" hidden></p>
+          </div>
         </div>
         <span id="format-badge" class="badge"></span>
       </div>
@@ -171,20 +190,34 @@
     </section>
 
     <section id="word-cloud-section" aria-labelledby="word-cloud-heading" hidden>
-      <h2 id="word-cloud-heading">Word cloud</h2>
+      <div class="panel-heading">
+        <h2 id="word-cloud-heading">Word cloud</h2>
+        <button id="word-cloud-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
+          <span>Distinctive to this book</span>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </button>
+      </div>
+      <p id="word-cloud-filter-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <p id="word-cloud-caption" class="chart-caption">Larger terms appear more often</p>
       <div id="word-cloud" class="word-cloud" role="list" aria-label="Frequent terms sized by occurrence"></div>
+    </section>
+
+    <section id="frequency-section" aria-labelledby="frequency-heading" hidden>
+      <div class="panel-heading">
+        <h2 id="frequency-heading">Top 100 words</h2>
+        <button id="frequency-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
+          <span>Distinctive to this book</span>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </button>
+      </div>
+      <p id="frequency-filter-note" class="filter-note" role="status" aria-live="polite" hidden></p>
+      <div id="frequencies" class="table-wrap frequency-list-box"></div>
     </section>
 
     <section id="sentence-section" aria-labelledby="sentence-heading" hidden>
       <h2 id="sentence-heading">Sentence length histogram</h2>
       <p class="chart-caption">Number of sentences by word count</p>
       <div id="sentence-chart" class="bar-chart" role="list" aria-label="Sentence length distribution"></div>
-    </section>
-
-    <section id="frequency-section" aria-labelledby="frequency-heading" hidden>
-      <h2 id="frequency-heading">100 most frequent lemmas</h2>
-      <div id="frequencies" class="table-wrap frequency-list-box"></div>
     </section>
 
     <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
@@ -212,8 +245,11 @@
     const chapterSection = document.getElementById("chapter-section");
     const sentenceSection = document.getElementById("sentence-section");
     const frequencySection = document.getElementById("frequency-section");
+    const wordCloudDistinctiveToggle = document.getElementById("word-cloud-distinctive-toggle");
+    const frequencyDistinctiveToggle = document.getElementById("frequency-distinctive-toggle");
     let books = [];
     let selectedBookId = null;
+    let currentAnalysisView = null;
     const unspecifiedLanguage = "__unspecified__";
 
     async function api(url, options) {
@@ -377,6 +413,21 @@
 
       document.getElementById("book-title").textContent = book.title || "Untitled";
       document.getElementById("book-author").textContent = book.author || "Unknown author";
+      const cover = document.getElementById("book-cover");
+      const bookId = String(book.id);
+      if (cover.dataset.bookId !== bookId) {
+        const coverUrl = `/api/books/${encodeURIComponent(book.id)}/cover`;
+        cover.dataset.bookId = bookId;
+        cover.alt = `Cover of ${book.title || "Untitled"}`;
+        cover.hidden = true;
+        cover.onload = () => {
+          if (cover.dataset.bookId === bookId) cover.hidden = false;
+        };
+        cover.onerror = () => {
+          if (cover.dataset.bookId === bookId) cover.hidden = true;
+        };
+        cover.src = coverUrl;
+      }
       const subtitle = document.getElementById("book-subtitle");
       subtitle.textContent = book.subtitle || "";
       subtitle.hidden = !book.subtitle;
@@ -527,19 +578,40 @@
       sentenceSection.hidden = rows.length === 0 || rows.every((row) => row.value === 0);
     }
 
-    function renderWordCloud(frequencies, lemmaFrequencies = []) {
+    function distinctiveDataFor(item, comparison) {
+      if (item.peer_rate_per_10000 !== undefined) return item;
+      const lemma = item.lemma || item.word;
+      return comparison?.lemmas?.[lemma] || null;
+    }
+
+    function renderWordCloud(frequencies, lemmaFrequencies = [], comparison = null, distinctive = false) {
       const target = document.getElementById("word-cloud");
       target.replaceChildren();
       const useLemmas = lemmaFrequencies.length > 0;
-      const rows = (useLemmas ? lemmaFrequencies : frequencies)
-        .filter((item) => item.count > 0 && (item.lemma || item.word))
-        .slice(0, 36);
-      wordCloudSection.hidden = rows.length === 0;
-      if (!rows.length) return;
+      const allRows = (useLemmas ? lemmaFrequencies : frequencies)
+        .filter((item) => item.count > 0 && (item.lemma || item.word));
+      const candidates = distinctive
+        ? comparison?.distinctive_lemmas || []
+        : allRows;
+      const rows = candidates.slice(0, 36);
+      wordCloudSection.hidden = allRows.length === 0;
+      const caption = document.getElementById("word-cloud-caption");
+      caption.textContent = distinctive
+        ? `Distinctive lemmas · size reflects frequency here · compared with ${comparison.peer_books} books`
+        : useLemmas
+          ? "Most frequent lemmas gather at the center · size reflects occurrence"
+          : "Most frequent words gather at the center · size reflects occurrence";
+      if (!rows.length) {
+        target.style.height = "";
+        const empty = document.createElement("p");
+        empty.className = "word-cloud-empty";
+        empty.textContent = distinctive
+          ? "No lemmas meet the distinctive filter for this book."
+          : "No frequency data available.";
+        target.append(empty);
+        return;
+      }
 
-      document.getElementById("word-cloud-caption").textContent = useLemmas
-        ? "Most frequent lemmas gather at the center · size reflects occurrence"
-        : "Most frequent words gather at the center · size reflects occurrence";
       const counts = rows.map((item) => item.count);
       const minLog = Math.log(Math.min(...counts));
       const maxLog = Math.log(Math.max(...counts));
@@ -555,6 +627,10 @@
         term.style.setProperty("--term-color", colors[index % colors.length]);
         term.textContent = label;
         term.title = `${label}: ${item.count.toLocaleString()} occurrences`;
+        const peerData = distinctiveDataFor(item, comparison);
+        if (peerData) {
+          term.title += `; ${peerData.peer_rate_per_10000.toFixed(1)} per 10,000 words in other books (${peerData.lift.toFixed(1)}× here)`;
+        }
         term.setAttribute("role", "listitem");
         term.setAttribute("aria-label", `${label}, ${item.count.toLocaleString()} occurrences`);
         target.append(term);
@@ -563,7 +639,7 @@
     }
 
     function layoutWordCloud(target) {
-      const terms = [...target.children];
+      const terms = [...target.querySelectorAll(".word-cloud-term")];
       const width = target.clientWidth;
       const height = target.clientHeight;
       if (!width || !height || !terms.length) return;
@@ -651,18 +727,20 @@
       }, 120);
     });
 
-    function renderFrequencies(rows, lemmaRows = [], totalWords = 0) {
+    function renderFrequencies(rows, lemmaRows = [], totalWords = 0, comparison = null, distinctive = false) {
       const target = document.getElementById("frequencies");
       target.replaceChildren();
       const useLemmas = lemmaRows.length > 0;
-      const displayRows = useLemmas ? lemmaRows : rows;
-      document.getElementById("frequency-heading").textContent = useLemmas
-        ? "100 most frequent lemmas"
-        : "100 most frequent words";
+      const allRows = useLemmas ? lemmaRows : rows;
+      const displayRows = distinctive
+        ? (comparison?.distinctive_lemmas || []).slice(0, 100)
+        : allRows;
       if (!displayRows.length) {
         const empty = document.createElement("p");
         empty.className = "empty";
-        empty.textContent = "No frequency data available.";
+        empty.textContent = distinctive
+          ? "No lemmas meet the distinctive filter for this book."
+          : "No frequency data available.";
         target.append(empty);
         return;
       }
@@ -716,24 +794,139 @@
           minimumFractionDigits: 0,
           maximumFractionDigits: 0,
         });
+        const peerData = distinctiveDataFor(item, comparison);
+        if (peerData) {
+          rateCell.title = `${peerData.peer_rate_per_10000.toFixed(1)} per 10,000 words in other books; ${peerData.lift.toFixed(1)}× as common here`;
+        }
       }
       target.append(table);
     }
 
-    function renderAnalysisResult(analysis, title, note, statusMessage) {
+    function setDistinctiveNote(note, comparison, enabled) {
+      if (!comparison) {
+        note.textContent = "Checking comparable analyzed books…";
+        note.hidden = false;
+      } else if (!comparison.available) {
+        note.textContent = comparison.reason || "Distinctive comparison is unavailable.";
+        note.hidden = false;
+      } else if (enabled) {
+        note.textContent = `Showing terms with at least ${comparison.minimum_occurrences} occurrences here and at least ${comparison.minimum_lift}× the smoothed peer rate across ${comparison.peer_books} comparable books.`;
+        note.hidden = false;
+      } else {
+        note.textContent = "";
+        note.hidden = true;
+      }
+    }
+
+    function renderCurrentAnalysisPanels(view) {
+      const wordCloudDistinctive = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const frequencyDistinctive = frequencyDistinctiveToggle.getAttribute("aria-checked") === "true";
+      renderWordCloud(view.frequencies, view.lemmaFrequencies, view.comparison, wordCloudDistinctive);
+      renderFrequencies(
+        view.frequencies,
+        view.lemmaFrequencies,
+        view.totalWords,
+        view.comparison,
+        frequencyDistinctive,
+      );
+      setDistinctiveNote(
+        document.getElementById("word-cloud-filter-note"),
+        view.comparison,
+        wordCloudDistinctive,
+      );
+      setDistinctiveNote(
+        document.getElementById("frequency-filter-note"),
+        view.comparison,
+        frequencyDistinctive,
+      );
+    }
+
+    async function loadDistinctiveComparison(view) {
+      try {
+        view.comparison = await api(
+          `/api/books/${encodeURIComponent(view.bookId)}/distinctive-lemmas`
+        );
+      } catch (_error) {
+        view.comparison = {
+          available: false,
+          reason: "Could not load the distinctive comparison for this book.",
+        };
+      }
+      if (currentAnalysisView !== view || selectedBookId !== view.bookId) return;
+
+      const available = view.comparison.available === true;
+      for (const toggle of [wordCloudDistinctiveToggle, frequencyDistinctiveToggle]) {
+        toggle.disabled = !available;
+        if (!available) toggle.setAttribute("aria-checked", "false");
+      }
+      renderCurrentAnalysisPanels(view);
+    }
+
+    function renderAnalysisResult(analysis, title, note, statusMessage, bookId) {
       const statistics = analysis.statistics;
       const frequencies = analysis.frequencies || [];
       const lemmaFrequencies = analysis.lemma_frequencies || [];
+      const view = {
+        bookId: String(bookId),
+        frequencies,
+        lemmaFrequencies,
+        totalWords: statistics.total_words || 0,
+        comparison: null,
+      };
+      currentAnalysisView = view;
+      for (const toggle of [wordCloudDistinctiveToggle, frequencyDistinctiveToggle]) {
+        toggle.setAttribute("aria-checked", "false");
+        toggle.disabled = true;
+      }
       renderStats(statistics);
       renderChapterChart(statistics.chapter_stats || []);
       renderSentenceChart(statistics.sentence_length_distribution || []);
-      renderWordCloud(frequencies, lemmaFrequencies);
-      renderFrequencies(frequencies, lemmaFrequencies, statistics.total_words || 0);
+      renderCurrentAnalysisPanels(view);
       resultsSection.hidden = false;
       frequencySection.hidden = false;
       document.getElementById("result-note").textContent = note || `Analysis saved for “${title}”.`;
       showStatus(statusMessage);
+      void loadDistinctiveComparison(view);
     }
+
+    function toggleDistinctiveFilter(toggle, panel) {
+      if (toggle.disabled || !currentAnalysisView) return;
+      const enabled = toggle.getAttribute("aria-checked") !== "true";
+      toggle.setAttribute("aria-checked", String(enabled));
+      if (panel === "word-cloud") {
+        renderWordCloud(
+          currentAnalysisView.frequencies,
+          currentAnalysisView.lemmaFrequencies,
+          currentAnalysisView.comparison,
+          enabled,
+        );
+        setDistinctiveNote(
+          document.getElementById("word-cloud-filter-note"),
+          currentAnalysisView.comparison,
+          enabled,
+        );
+      } else {
+        renderFrequencies(
+          currentAnalysisView.frequencies,
+          currentAnalysisView.lemmaFrequencies,
+          currentAnalysisView.totalWords,
+          currentAnalysisView.comparison,
+          enabled,
+        );
+        setDistinctiveNote(
+          document.getElementById("frequency-filter-note"),
+          currentAnalysisView.comparison,
+          enabled,
+        );
+      }
+    }
+
+    wordCloudDistinctiveToggle.addEventListener("click", () => {
+      toggleDistinctiveFilter(wordCloudDistinctiveToggle, "word-cloud");
+    });
+    frequencyDistinctiveToggle.addEventListener("click", () => {
+      toggleDistinctiveFilter(frequencyDistinctiveToggle, "frequency");
+    });
 
     async function loadSavedAnalysis(book) {
       const requestedBookId = String(book.id);
@@ -751,6 +944,7 @@
           analyzedTitle,
           `Saved analysis from ${analyzedAt}.`,
           "Saved analysis loaded.",
+          book.id,
         );
       } catch (error) {
         if (selectedBookId !== requestedBookId) return;
@@ -908,6 +1102,7 @@
           result.book.title,
           `Analysis complete for “${result.book.title}”. Results were saved.`,
           "Analysis complete and saved.",
+          book.id,
         );
       } catch (error) {
         if (error.message === "Encrypted EPUBs are not supported.") {

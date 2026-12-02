@@ -1,5 +1,7 @@
 """Tests for the companion-owned analysis persistence layer."""
 
+from datetime import datetime
+
 from sqlalchemy import create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
 import pytest
@@ -74,6 +76,60 @@ def sample_analysis():
         "primary_file": {"name": "fixture.epub", "extension": "epub"},
     }
     return book, payload, frequency["lexical_index"]
+
+
+def persist_comparison_book(
+    repository,
+    book_id,
+    counts,
+    *,
+    language="en",
+    lemmatizer_name="wordnet",
+    lemmatizer_version="3.0",
+    total_words=1000,
+):
+    counts = dict(counts)
+    remainder = total_words - sum(counts.values())
+    if remainder < 0:
+        raise ValueError("Fixture counts exceed total words")
+    if remainder:
+        counts[f"filler-{book_id}"] = remainder
+    lexical_index = [
+        {
+            "lemma": lemma,
+            "pos": "NOUN",
+            "count": count,
+            "document_frequency": 1,
+            "forms": [{"form": lemma, "count": count}],
+        }
+        for lemma, count in counts.items()
+    ]
+    payload = {
+        "statistics": {"total_words": total_words},
+        "lemma_frequencies": [
+            {
+                "lemma": lemma,
+                "word": lemma,
+                "count": count,
+                "forms": [{"word": lemma, "count": count}],
+            }
+            for lemma, count in counts.items()
+            if not lemma.startswith("filler-")
+        ],
+        "lemmatizer": {"name": lemmatizer_name, "version": lemmatizer_version},
+    }
+    book = {
+        "id": book_id,
+        "title": f"Fixture {book_id}",
+        "author": "Fixture Author",
+        "language": language,
+    }
+    return repository.persist_analysis(
+        book=book,
+        source_sha256=f"{int(book_id):064x}",
+        analysis_payload=payload,
+        lexical_index=lexical_index,
+    )
 
 
 def test_persists_full_lexicon_forms_results_and_author_link(tmp_path):
@@ -190,6 +246,55 @@ def test_reanalysis_keeps_history_and_reuses_canonical_words(tmp_path):
         assert {first_run, second_run} == {
             row[0] for row in session.execute(select(AnalysisRun.id)).all()
         }
+
+
+def test_distinctive_lemma_stats_use_latest_compatible_peer_books(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50, "common": 100, "rare": 4})
+
+    old_book_two = persist_comparison_book(repository, 2, {"lemon": 900})
+    with sessions.begin() as session:
+        session.get(AnalysisRun, old_book_two).created_at = datetime(2020, 1, 1)
+    persist_comparison_book(
+        repository, 2, {"lemon": 900}, lemmatizer_version="new-incompatible"
+    )
+
+    old_book_three = persist_comparison_book(repository, 3, {"lemon": 900})
+    with sessions.begin() as session:
+        session.get(AnalysisRun, old_book_three).created_at = datetime(2020, 1, 1)
+    persist_comparison_book(repository, 3, {"lemon": 5, "common": 100})
+    persist_comparison_book(repository, 4, {"common": 100})
+    persist_comparison_book(repository, 6, {"lemon": 5, "common": 100})
+    persist_comparison_book(
+        repository, 5, {"lemon": 900}, lemmatizer_version="different"
+    )
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    assert comparison["peer_books"] == 3
+    assert comparison["lemmas"]["lemon"]["distinctive"] is True
+    assert comparison["lemmas"]["lemon"]["peer_books_containing"] == 2
+    assert comparison["lemmas"]["lemon"]["peer_rate_per_10000"] == 33.33
+    assert comparison["lemmas"]["common"]["distinctive"] is False
+    assert comparison["lemmas"]["rare"]["distinctive"] is False
+    assert any(
+        item["lemma"] == "filler-1"
+        for item in comparison["distinctive_lemmas"]
+    )
+
+
+def test_distinctive_lemma_stats_require_three_compatible_peer_books(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50})
+    persist_comparison_book(repository, 2, {"lemon": 5})
+    persist_comparison_book(repository, 3, {"lemon": 5})
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is False
+    assert comparison["peer_books"] == 2
+    assert comparison["required_peer_books"] == 3
 
 
 def test_database_url_rejects_grimmory_database(monkeypatch):

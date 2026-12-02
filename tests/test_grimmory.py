@@ -102,7 +102,7 @@ def book_payload(book_id=17, extension="epub"):
     }
 
 
-def make_client(responses, *, max_download_bytes=2_000_000):
+def make_client(responses, *, max_download_bytes=2_000_000, max_cover_bytes=20 * 1024 * 1024):
     session = FakeSession(responses)
     client = GrimmoryClient(
         "http://grimmory.test",
@@ -110,6 +110,7 @@ def make_client(responses, *, max_download_bytes=2_000_000):
         "secret",
         session=session,
         max_download_bytes=max_download_bytes,
+        max_cover_bytes=max_cover_bytes,
     )
     return client, session
 
@@ -129,6 +130,57 @@ def test_normalize_book_maps_metadata_and_epub_support():
 
     unsupported = normalize_book(book_payload(extension="pdf"))
     assert unsupported["supported"] is False
+
+
+def test_get_book_cover_uses_authenticated_media_endpoint_and_bounds_response():
+    response = FakeResponse(
+        content=b"fake-image-data",
+        headers={"Content-Type": "image/jpeg", "Content-Length": "15"},
+    )
+    client, session = make_client([
+        FakeResponse(payload={"accessToken": "access"}),
+        response,
+    ])
+
+    content, media_type = client.get_book_cover(23)
+
+    assert content == b"fake-image-data"
+    assert media_type == "image/jpeg"
+    assert session.calls[1][0:2] == ("GET", "http://grimmory.test/api/v1/media/book/23/cover")
+    assert session.calls[1][2]["stream"] is True
+    assert response.closed is True
+
+
+def test_get_book_cover_reports_missing_cover_and_rejects_non_images():
+    missing_client, _ = make_client([
+        FakeResponse(payload={"accessToken": "access"}),
+        FakeResponse(status_code=404),
+    ])
+    with pytest.raises(GrimmoryError, match="No cover image") as exc_info:
+        missing_client.get_book_cover(23)
+    assert exc_info.value.status_code == 404
+
+    invalid_client, _ = make_client([
+        FakeResponse(payload={"accessToken": "access"}),
+        FakeResponse(content=b"not an image", headers={"Content-Type": "text/html"}),
+    ])
+    with pytest.raises(GrimmoryError, match="invalid book cover image"):
+        invalid_client.get_book_cover(23)
+
+
+def test_get_book_cover_enforces_maximum_size():
+    response = FakeResponse(
+        content=b"12345",
+        headers={"Content-Type": "image/jpeg", "Content-Length": "5"},
+    )
+    client, _ = make_client(
+        [FakeResponse(payload={"accessToken": "access"}), response],
+        max_cover_bytes=4,
+    )
+
+    with pytest.raises(GrimmoryError, match="exceeds the configured image size limit"):
+        client.get_book_cover(23)
+    assert response.closed is True
 
 
 def test_normalize_book_maps_reading_status_and_epub_progress_without_locator():
@@ -348,12 +400,20 @@ def test_book_listing_and_detail_routes_delegate_to_grimmory():
         def get_book(self, book_id):
             return normalize_book(book_payload(book_id))
 
+        def get_book_cover(self, book_id):
+            assert book_id == 23
+            return b"fixture-cover", "image/jpeg"
+
     fake = FakeGrimmory()
     listing = asyncio.run(server.list_grimmory_books(client=fake))
     detail = asyncio.run(server.get_grimmory_book(23, client=fake))
+    cover = asyncio.run(server.get_grimmory_book_cover(23, client=fake))
 
     assert listing["books"][0]["id"] == 17
     assert detail["book"]["id"] == 23
+    assert cover.body == b"fixture-cover"
+    assert cover.media_type == "image/jpeg"
+    assert cover.headers["x-content-type-options"] == "nosniff"
 
 
 def test_analysis_route_rejects_non_epub_without_downloading():
@@ -391,3 +451,18 @@ def test_latest_analysis_route_returns_saved_run(monkeypatch):
     result = asyncio.run(server.get_latest_saved_analysis(17))
 
     assert result == {"analysis_run_id": "saved-run", "persisted": True}
+
+
+def test_distinctive_lemmas_route_returns_repository_comparison(monkeypatch):
+    from web import server
+
+    class FakeRepository:
+        def get_distinctive_lemma_stats(self, book_id):
+            assert book_id == 17
+            return {"available": True, "peer_books": 3, "lemmas": {"example": {"distinctive": True}}}
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    result = asyncio.run(server.get_distinctive_lemmas(17))
+
+    assert result["available"] is True
+    assert result["lemmas"]["example"]["distinctive"] is True

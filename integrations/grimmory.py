@@ -156,6 +156,7 @@ class GrimmoryClient:
         *,
         timeout: float = 20,
         max_download_bytes: int = 200 * 1024 * 1024,
+        max_cover_bytes: int = 20 * 1024 * 1024,
         session: requests.Session | None = None,
     ):
         parsed_url = urlsplit(base_url)
@@ -169,6 +170,7 @@ class GrimmoryClient:
         self.password = password
         self.timeout = timeout
         self.max_download_bytes = max_download_bytes
+        self.max_cover_bytes = max_cover_bytes
         self.session = session or requests.Session()
         self._access_token: str | None = None
         self._refresh_token: str | None = None
@@ -339,6 +341,48 @@ class GrimmoryClient:
         if not isinstance(payload, dict) or payload.get("id") is None:
             raise GrimmoryError("Grimmory returned an unexpected book response.")
         return normalize_book(payload)
+
+    def get_book_cover(self, book_id: int) -> tuple[bytes, str]:
+        """Fetch a bounded cover image without exposing Grimmory credentials."""
+        try:
+            response = self._request(
+                "GET", f"/api/v1/media/book/{book_id}/cover", stream=True
+            )
+        except GrimmoryError as exc:
+            if exc.detail == "The book was not found in Grimmory.":
+                raise GrimmoryError("No cover image is available for this book.", status_code=404) from exc
+            raise
+
+        try:
+            media_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if not media_type.startswith("image/"):
+                raise GrimmoryError("Grimmory returned an invalid book cover image.")
+
+            content_length = response.headers.get("Content-Length")
+            if content_length:
+                try:
+                    declared_size = int(content_length)
+                except ValueError as exc:
+                    raise GrimmoryError("Grimmory returned an invalid cover image size.") from exc
+                if declared_size > self.max_cover_bytes:
+                    raise GrimmoryError("The book cover exceeds the configured image size limit.", status_code=413)
+
+            chunks = []
+            total = 0
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > self.max_cover_bytes:
+                    raise GrimmoryError("The book cover exceeds the configured image size limit.", status_code=413)
+                chunks.append(chunk)
+            if not chunks:
+                raise GrimmoryError("Grimmory returned an empty book cover image.")
+            return b"".join(chunks), media_type
+        except requests.RequestException as exc:
+            raise GrimmoryError("The book cover download from Grimmory failed.") from exc
+        finally:
+            response.close()
 
     def download_book(self, book_id: int) -> bytes:
         response = self._request("GET", f"/api/v1/books/{book_id}/download", stream=True)

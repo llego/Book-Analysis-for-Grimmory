@@ -8,10 +8,10 @@ from importlib.metadata import PackageNotFoundError, version
 from threading import Lock
 from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from analyzer.nltk_helper import normalize_language_code
+from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
 from storage.models import (
     AnalysisResult,
     AnalysisRun,
@@ -46,6 +46,12 @@ def _json_safe(value: object) -> object:
 def _chunks(items: list, size: int = 300) -> Iterable[list]:
     for start in range(0, len(items), size):
         yield items[start:start + size]
+
+
+MIN_DISTINCTIVE_PEER_BOOKS = 3
+MIN_DISTINCTIVE_OCCURRENCES = 5
+MIN_DISTINCTIVE_LIFT = 2.0
+DISTINCTIVE_RATE_SMOOTHING = 1.0
 
 
 class AnalysisRepository:
@@ -208,6 +214,220 @@ class AnalysisRepository:
                 "book": run.metadata_snapshot,
                 "analysis": result.payload,
                 "persisted": True,
+            }
+
+    def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
+        """Compare a book's lemmas with the latest compatible peer runs."""
+        with self._sessions() as session:
+            run = session.scalar(
+                select(AnalysisRun)
+                .where(AnalysisRun.grimmory_book_id == str(book_id))
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
+                .limit(1)
+            )
+            if run is None:
+                return {
+                    "available": False,
+                    "reason": "No saved analysis is available for this book.",
+                    "peer_books": 0,
+                    "lemmas": {},
+                    "distinctive_lemmas": [],
+                }
+
+            result = session.get(AnalysisResult, (run.id, "analysis"))
+            payload = result.payload if result is not None else {}
+            term_rows = payload.get("lemma_frequencies") or payload.get("frequencies") or []
+            visible_lemmas = set()
+            for item in term_rows:
+                if not isinstance(item, dict):
+                    continue
+                raw_lemma = item.get("lemma") or item.get("word")
+                if not raw_lemma:
+                    continue
+                visible_lemmas.add(_normalize_term(raw_lemma))
+
+            if run.total_words <= 0:
+                return {
+                    "available": False,
+                    "reason": "This analysis has no comparable lemma counts.",
+                    "peer_books": 0,
+                    "lemmas": {},
+                    "distinctive_lemmas": [],
+                }
+
+            stopwords = stopwords_for_language(run.language_code)
+            local_rows = session.execute(
+                select(
+                    Word.lemma,
+                    WordForm.normalized_form,
+                    func.sum(BookWordForm.occurrences),
+                )
+                .join(
+                    BookWord,
+                    and_(
+                        BookWord.analysis_run_id == BookWordForm.analysis_run_id,
+                        BookWord.word_id == BookWordForm.word_id,
+                    ),
+                )
+                .join(Word, Word.id == BookWord.word_id)
+                .join(WordForm, WordForm.id == BookWordForm.word_form_id)
+                .where(
+                    BookWordForm.analysis_run_id == run.id,
+                    Word.language_code == run.language_code,
+                )
+                .group_by(Word.lemma, WordForm.normalized_form)
+            ).all()
+            local_forms: dict[str, dict[str, int]] = {}
+            for raw_lemma, raw_form, count in local_rows:
+                lemma = _normalize_term(raw_lemma)
+                form = _normalize_term(raw_form)
+                if len(form) < 2 or form in stopwords:
+                    continue
+                forms = local_forms.setdefault(lemma, {})
+                forms[form] = forms.get(form, 0) + int(count)
+            local_counts = {
+                lemma: sum(forms.values())
+                for lemma, forms in local_forms.items()
+                if forms
+            }
+            if not local_counts:
+                return {
+                    "available": False,
+                    "reason": "This analysis has no comparable lemma counts.",
+                    "peer_books": 0,
+                    "lemmas": {},
+                    "distinctive_lemmas": [],
+                }
+
+            # Select the newest analysis per Grimmory book first. If that run
+            # used another language or lemmatizer, do not fall back to stale data.
+            latest_runs: dict[str, AnalysisRun] = {}
+            runs = session.scalars(
+                select(AnalysisRun).order_by(
+                    AnalysisRun.grimmory_book_id,
+                    AnalysisRun.created_at.desc(),
+                    AnalysisRun.id.desc(),
+                )
+            ).all()
+            for candidate in runs:
+                latest_runs.setdefault(candidate.grimmory_book_id, candidate)
+
+            peers = [
+                candidate
+                for other_book_id, candidate in latest_runs.items()
+                if other_book_id != str(book_id)
+                and candidate.language_code == run.language_code
+                and candidate.lemmatizer_name == run.lemmatizer_name
+                and candidate.lemmatizer_version == run.lemmatizer_version
+                and candidate.total_words > 0
+            ]
+            if len(peers) < MIN_DISTINCTIVE_PEER_BOOKS:
+                return {
+                    "available": False,
+                    "reason": (
+                        "Distinctive filtering needs at least "
+                        f"{MIN_DISTINCTIVE_PEER_BOOKS} other analyzed books with "
+                        "the same language and lemmatizer."
+                    ),
+                    "peer_books": len(peers),
+                    "required_peer_books": MIN_DISTINCTIVE_PEER_BOOKS,
+                    "lemmas": {},
+                    "distinctive_lemmas": [],
+                }
+
+            peer_counts: dict[tuple[str, str], int] = {}
+            for peer_batch in _chunks([peer.id for peer in peers], size=400):
+                for lemma_batch in _chunks(list(local_counts), size=400):
+                    rows = session.execute(
+                        select(
+                            BookWordForm.analysis_run_id,
+                            Word.lemma,
+                            WordForm.normalized_form,
+                            func.sum(BookWordForm.occurrences),
+                        )
+                        .join(
+                            BookWord,
+                            and_(
+                                BookWord.analysis_run_id == BookWordForm.analysis_run_id,
+                                BookWord.word_id == BookWordForm.word_id,
+                            ),
+                        )
+                        .join(Word, Word.id == BookWord.word_id)
+                        .join(WordForm, WordForm.id == BookWordForm.word_form_id)
+                        .where(
+                            BookWordForm.analysis_run_id.in_(peer_batch),
+                            Word.language_code == run.language_code,
+                            Word.lemma.in_(lemma_batch),
+                        )
+                        .group_by(
+                            BookWordForm.analysis_run_id,
+                            Word.lemma,
+                            WordForm.normalized_form,
+                        )
+                    ).all()
+                    for peer_run_id, raw_lemma, raw_form, count in rows:
+                        form = _normalize_term(raw_form)
+                        if len(form) < 2 or form in stopwords:
+                            continue
+                        key = (str(peer_run_id), _normalize_term(raw_lemma))
+                        peer_counts[key] = peer_counts.get(key, 0) + int(count)
+
+            lemma_stats = {}
+            distinctive_rows = []
+            for lemma, count in local_counts.items():
+                peer_occurrences = [
+                    peer_counts.get((peer.id, lemma), 0)
+                    for peer in peers
+                ]
+                peer_rate = sum(
+                    occurrences / peer.total_words * 10_000
+                    for occurrences, peer in zip(peer_occurrences, peers)
+                ) / len(peers)
+                book_rate = count / run.total_words * 10_000
+                lift = (
+                    (book_rate + DISTINCTIVE_RATE_SMOOTHING)
+                    / (peer_rate + DISTINCTIVE_RATE_SMOOTHING)
+                )
+                stats = {
+                    "distinctive": (
+                        count >= MIN_DISTINCTIVE_OCCURRENCES
+                        and lift >= MIN_DISTINCTIVE_LIFT
+                    ),
+                    "peer_books_containing": sum(value > 0 for value in peer_occurrences),
+                    "peer_rate_per_10000": round(peer_rate, 2),
+                    "book_rate_per_10000": round(book_rate, 2),
+                    "lift": round(lift, 2),
+                }
+                if lemma in visible_lemmas:
+                    lemma_stats[lemma] = stats
+                if stats["distinctive"]:
+                    forms = sorted(
+                        local_forms[lemma].items(),
+                        key=lambda item: (-item[1], item[0]),
+                    )
+                    distinctive_rows.append({
+                        "lemma": lemma,
+                        "word": lemma,
+                        "count": count,
+                        "forms": [
+                            {"word": form, "count": form_count}
+                            for form, form_count in forms
+                        ],
+                        "relative_frequency": round(book_rate, 2),
+                        **stats,
+                    })
+
+            distinctive_rows.sort(key=lambda item: (-item["count"], item["lemma"]))
+            for rank, item in enumerate(distinctive_rows[:100], 1):
+                item["rank"] = rank
+
+            return {
+                "available": True,
+                "peer_books": len(peers),
+                "minimum_occurrences": MIN_DISTINCTIVE_OCCURRENCES,
+                "minimum_lift": MIN_DISTINCTIVE_LIFT,
+                "lemmas": lemma_stats,
+                "distinctive_lemmas": distinctive_rows[:100],
             }
 
     @staticmethod

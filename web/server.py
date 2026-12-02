@@ -90,6 +90,22 @@ async def get_grimmory_book(
     return {"book": book}
 
 
+@app.get("/api/books/{book_id}/cover")
+async def get_grimmory_book_cover(
+    book_id: int,
+    client: GrimmoryClient = Depends(get_grimmory_client),
+):
+    content, media_type = await asyncio.to_thread(client.get_book_cover, book_id)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.get("/api/analysis/progress/{request_id}")
 async def get_analysis_progress(request_id: UUID):
     progress = analysis_progress_store.get(str(request_id))
@@ -236,6 +252,24 @@ async def get_latest_saved_analysis(book_id: int):
             detail="Saved analysis storage is unavailable or not initialized.",
         ) from exc
     return result or {"persisted": False}
+
+
+@app.get("/api/books/{book_id}/distinctive-lemmas")
+async def get_distinctive_lemmas(book_id: int):
+    try:
+        repository = get_analysis_repository()
+        return await asyncio.to_thread(repository.get_distinctive_lemma_stats, book_id)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not compare lemmas for book %s", book_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Distinctive word comparison is unavailable.",
+        ) from exc
 
 
 # ── Catalog & book loading ─────────────────────────────────────────────────────
