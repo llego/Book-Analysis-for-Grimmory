@@ -19,10 +19,11 @@ COPY . .
 RUN uv run --no-sync python -m nltk.downloader -d "$NLTK_DATA" \
       averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+    && chmod 0755 /app/docker-entrypoint.sh \
     && chown -R app:app /app
 
 USER app
 
 EXPOSE 8455
-ENTRYPOINT ["python"]
-CMD ["-m", "uvicorn", "web.server:app", "--host", "0.0.0.0", "--port", "8455"]
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["python", "-m", "uvicorn", "web.server:app", "--host", "0.0.0.0", "--port", "8455"]

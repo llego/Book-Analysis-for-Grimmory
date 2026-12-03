@@ -316,22 +316,25 @@ Add an `analysis` service to the existing Compose project in
   optional cache, and language model data); do not mount Grimmory's books
   read/write.
 - Start after MariaDB is healthy, and use a health check and restart policy.
-- Run a one-shot database bootstrap service before the web service. It receives
-  a separate MariaDB administrator URL from the stack `.env`, creates/reconciles only the
-  `grimmory_book_analysis` database and its dedicated account, and applies
-  Alembic migrations. The web service receives only `ANALYSIS_DATABASE_URL`;
-  startup never generates or writes `.env` values.
-- Listen on the container interface and make the UI reachable over the Tailnet
-  (the current development URL is `http://crisuflix.tailnet.cri.su:8455/`). Do
-  not add a LAN firewall opening just for Tailnet access, and do not expose the
-  app publicly by default.
-- If later published through the VPS, add the stack's required Traefik-Kop
-  labels and Pocket ID protection.
+- Before starting Uvicorn, run `storage.bootstrap` in the analysis container.
+  It receives `ANALYSIS_DB_ADMIN_URL` to create/reconcile only the
+  `grimmory_book_analysis` database and its dedicated account, then applies
+  Alembic migrations using `ANALYSIS_DATABASE_URL`. Startup must stop if
+  bootstrap fails and must never generate or write `.env` values.
+- The admin URL is present in the analysis container's Docker configuration
+  metadata, where Docker administrators can inspect it. The entrypoint unsets
+  it before starting Uvicorn, so the web-server process does not inherit it.
+- Listen on the container interface and publish the UI through VPS Traefik at
+  `https://book-analysis.vpn.cri.su`. Use Traefik-Kop and the
+  `tailnet-only@file` middleware so the route is available only to Tailnet
+  clients. Bind the host port only to crisuflix's Tailnet IP; do not add a LAN
+  firewall opening or expose the app publicly. Direct Tailnet access is also
+  available at `http://crisuflix.tailnet.cri.su:8455/`.
 
 Configuration should include the Grimmory base URL and API user credentials,
-the analysis database URL, a separate bootstrap-admin URL for the initializer
-only, data directory, language-model data directory, and log level. Docker
-administrators can inspect the initializer's environment metadata.
+the analysis database URL, a separate bootstrap-admin URL used at container
+startup, data directory, language-model data directory, and log level. Keep
+access to the host `.env` and Docker administration restricted.
 Provide `.env.example` with names and safe placeholders only. Do not commit
 real tokens, passwords, library paths, or database dumps.
 

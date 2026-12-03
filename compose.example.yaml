@@ -40,21 +40,6 @@ services:
       - ${GRIMMORY_BOOKDROP_DIR:-./data/bookdrop}:/bookdrop
     restart: unless-stopped
 
-  analysis-db-init:
-    image: grimmory-book-analysis:local
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["-m", "storage.bootstrap"]
-    environment:
-      ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
-      ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
-      ANALYSIS_DB_USER_HOST: "%"
-    depends_on:
-      mariadb:
-        condition: service_healthy
-    restart: "no"
-
   analysis:
     image: grimmory-book-analysis:local
     build:
@@ -62,12 +47,14 @@ services:
       dockerfile: Dockerfile
     environment:
       ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
+      ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
+      ANALYSIS_DB_USER_HOST: "%"
       GRIMMORY_BASE_URL: http://grimmory:6060
       GRIMMORY_USERNAME: ${GRIMMORY_USERNAME:?Set GRIMMORY_USERNAME}
       GRIMMORY_PASSWORD: ${GRIMMORY_PASSWORD:?Set GRIMMORY_PASSWORD}
     depends_on:
-      analysis-db-init:
-        condition: service_completed_successfully
+      mariadb:
+        condition: service_healthy
       grimmory:
         condition: service_started
     ports:
