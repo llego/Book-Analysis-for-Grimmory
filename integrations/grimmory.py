@@ -6,7 +6,7 @@ import re
 import threading
 from pathlib import PurePath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -18,6 +18,29 @@ class GrimmoryError(Exception):
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+
+
+def get_public_grimmory_url() -> str | None:
+    """Return a safe browser-facing URL, independent of the internal API URL."""
+    value = os.getenv("GRIMMORY_PUBLIC_URL", "").strip()
+    if not value or "\\" in value or any(char.isspace() or ord(char) < 32 for char in value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            return None
+        # Access validates the port, including invalid or out-of-range values.
+        _ = parsed.port
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+    except ValueError:
+        return None
 
 
 def _author_records(value: Any) -> list[dict[str, str | None]]:

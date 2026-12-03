@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
-from integrations.grimmory import GrimmoryClient, GrimmoryError
+from integrations.grimmory import GrimmoryClient, GrimmoryError, get_public_grimmory_url
 from web.analysis_progress import AnalysisProgressStore
 from storage.database import (
     AnalysisDatabaseConfigurationError,
@@ -81,7 +81,7 @@ async def serve_index():
 @app.get("/api/books")
 async def list_grimmory_books(client: GrimmoryClient = Depends(get_grimmory_client)):
     books = await asyncio.to_thread(client.list_books)
-    return {"books": books}
+    return {"books": books, "grimmory_public_url": get_public_grimmory_url()}
 
 
 @app.get("/api/books/{book_id}")

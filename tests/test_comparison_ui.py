@@ -86,7 +86,7 @@ def ui_origin():
 
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
-             origin="http://book-analysis.test"):
+             origin="http://book-analysis.test", public_url=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -102,6 +102,8 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             return
         if path == "/api/books":
             payload = {"books": library}
+            if public_url is not None:
+                payload["grimmory_public_url"] = public_url
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -260,6 +262,56 @@ def test_book_url_survives_reload_and_browser_history(browser_page):
     page.go_forward()
     expect(page.locator("#book-title")).to_have_text("Alpha")
     assert not any(method == "POST" for method, _path in requests)
+
+
+def test_book_title_links_to_grimmory_and_tracks_selection(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/2", public_url="https://grimmory.cri.su/")
+    title_link = page.locator("#book-title a")
+    expect(title_link).to_have_text("Beta")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    expect(title_link).to_have_attribute("target", "_blank")
+    expect(title_link).to_have_attribute("rel", "noopener noreferrer")
+    expect(title_link).to_have_attribute("aria-label", "Open Beta in Grimmory (opens in a new tab)")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Alpha — Ada").click()
+    expect(title_link).to_have_text("Alpha")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/1?tab=view")
+    page.go_back()
+    expect(title_link).to_have_text("Beta")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    page.reload()
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+def test_book_title_link_supports_public_base_path_for_unsupported_book(browser_page):
+    page = browser_page
+    library = LIBRARY + [
+        {"id": 3, "title": "Gamma", "author": "Gia", "language": "en", "supported": False},
+    ]
+    mock_app(page, path="/books/3", library=library, public_url="https://grimmory.example/base/")
+    expect(page.locator("#book-title a")).to_have_attribute(
+        "href", "https://grimmory.example/base/book/3?tab=view"
+    )
+    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+
+
+@pytest.mark.parametrize(
+    "public_url",
+    [None, "", "javascript:alert(1)", "ftp://grimmory.example", "https://user:secret@grimmory.example",
+     "https://grimmory.example/?token=secret", "https://grimmory.example/#fragment"],
+)
+def test_book_title_is_plain_text_without_safe_public_url(browser_page, public_url):
+    page = browser_page
+    mock_app(page, public_url=public_url)
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    expect(page.locator("#book-title a")).to_have_count(0)
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Bea").click()
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    expect(page.locator("#book-title a")).to_have_count(0)
 
 
 def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(browser_page, ui_origin):

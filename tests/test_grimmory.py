@@ -9,7 +9,12 @@ import pytest
 from fastapi import HTTPException
 
 from analyzer.book_parser import BookParser
-from integrations.grimmory import GrimmoryClient, GrimmoryError, normalize_book
+from integrations.grimmory import (
+    GrimmoryClient,
+    GrimmoryError,
+    get_public_grimmory_url,
+    normalize_book,
+)
 
 
 class FakeResponse:
@@ -113,6 +118,41 @@ def make_client(responses, *, max_download_bytes=2_000_000, max_cover_bytes=20 *
         max_cover_bytes=max_cover_bytes,
     )
     return client, session
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("  https://grimmory.example/  ", "https://grimmory.example"),
+        ("http://localhost:6060/grimmory///", "http://localhost:6060/grimmory"),
+        ("https://[::1]:8443", "https://[::1]:8443"),
+        ("grimmory.example", None),
+        ("//grimmory.example", None),
+        ("javascript:alert(1)", None),
+        ("ftp://grimmory.example", None),
+        ("https://user:password@grimmory.example", None),
+        ("https://@grimmory.example", None),
+        ("https://grimmory.example/?token=secret", None),
+        ("https://grimmory.example/#fragment", None),
+        ("https://grimmory.example:invalid", None),
+        ("https://grimmory.example:65536", None),
+        ("https://[broken", None),
+        ("https://grimmory.example\\@evil.example", None),
+        ("https://grimmory.example/embedded\nnewline", None),
+        ("https://grimmory.example/bad path", None),
+    ],
+)
+def test_public_grimmory_url_validation(monkeypatch, configured, expected):
+    # Never substitute the internal URL when a public URL was not configured.
+    monkeypatch.setenv("GRIMMORY_BASE_URL", "http://grimmory:6060")
+    if configured is None:
+        monkeypatch.delenv("GRIMMORY_PUBLIC_URL", raising=False)
+    else:
+        monkeypatch.setenv("GRIMMORY_PUBLIC_URL", configured)
+
+    assert get_public_grimmory_url() == expected
 
 
 def test_normalize_book_maps_metadata_and_epub_support():

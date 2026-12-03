@@ -66,6 +66,9 @@
     .book-cover { display: block; width: clamp(5.5rem, 16vw, 8rem); aspect-ratio: 2 / 3; flex: 0 0 auto; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #141518; box-shadow: 0 8px 18px #0006; }
     @media (max-width: 34rem) { .book-title-layout { gap: .85rem; } .book-cover { width: 5.25rem; } }
     .book-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.7rem, 5vw, 2.3rem); font-weight: 500; }
+    .book-title a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .15em; }
+    .book-title a:hover { color: var(--accent); text-decoration-color: currentColor; }
+    .book-title a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .book-author { margin: .4rem 0 0; color: var(--muted); }
     .badge { display: inline-flex; align-items: center; min-height: 1.7rem; padding: .25rem .55rem; border: 1px solid #4d493f; border-radius: 99px; color: var(--accent); font-size: .76rem; }
     .badge.unsupported { color: var(--muted); border-color: var(--line); }
@@ -334,6 +337,7 @@
       estimated_reading_minutes: { label: "Estimated reading time", unit: "hours" },
     };
     let books = [];
+    let grimmoryPublicUrl = null;
     let selectedBookId = null;
     let currentAnalysisView = null;
     let comparisonBooks = null;
@@ -570,6 +574,35 @@
       bookPickerTrigger.setAttribute("aria-expanded", String(open));
     }
 
+    function renderBookTitle(book) {
+      const title = book.title || "Untitled";
+      const heading = document.getElementById("book-title");
+      let destination = null;
+      if (grimmoryPublicUrl) {
+        try {
+          const url = new URL(grimmoryPublicUrl);
+          if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) {
+            url.pathname = `${url.pathname.replace(/\/+$/, "")}/book/${encodeURIComponent(String(book.id))}`;
+            url.search = "?tab=view";
+            destination = url.href;
+          }
+        } catch (_error) {
+          // Keep the title as plain text when the optional public URL is invalid.
+        }
+      }
+      if (!destination) {
+        heading.textContent = title;
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = destination;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.setAttribute("aria-label", `Open ${title} in Grimmory (opens in a new tab)`);
+      link.textContent = title;
+      heading.replaceChildren(link);
+    }
+
     function renderBook(book) {
       const sameBook = book && selectedBookId === String(book.id);
       bookSection.hidden = !book;
@@ -594,7 +627,7 @@
         option.setAttribute("aria-pressed", String(option.dataset.bookId === selectedBookId));
       }
 
-      document.getElementById("book-title").textContent = book.title || "Untitled";
+      renderBookTitle(book);
       document.getElementById("book-author").textContent = book.author || "Unknown author";
       const cover = document.getElementById("book-cover");
       const bookId = String(book.id);
@@ -1406,6 +1439,7 @@
       try {
         const result = await api("/api/books");
         books = result.books || [];
+        grimmoryPublicUrl = typeof result.grimmory_public_url === "string" ? result.grimmory_public_url : null;
         libraryLoaded = true;
         renderComparison();
         bookSearch.disabled = epubBooks().length === 0;

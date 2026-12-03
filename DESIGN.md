@@ -47,6 +47,9 @@ EPUB analysis all worked.
 Available covers are fetched through Grimmory's authenticated media endpoint and
 proxied by the companion on a same-origin route; the browser never receives
 Grimmory credentials. Books without a cover simply omit the image.
+An optional, credential-free `GRIMMORY_PUBLIC_URL` provides browser-facing book
+title links to Grimmory, separate from the internal `GRIMMORY_BASE_URL` used by
+the API adapter. Missing or invalid public URLs leave titles as plain text.
 
 The word cloud has an initially-off “Distinctive to this book” switch; the Top
 100 table marks qualifying lemmas with a star in the lemma column. Distinctive
