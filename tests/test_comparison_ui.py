@@ -145,6 +145,13 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
 
     rows = page.locator("#ranking-table tbody tr")
     expect(rows).to_have_count(3)
+    sort_header = page.locator("#ranking-table th[aria-sort]")
+    sort_button = page.locator("#ranking-sort")
+    expect(sort_header).to_have_attribute("aria-sort", "descending")
+    expect(sort_button).to_have_text("↓")
+    expect(sort_button).to_have_attribute(
+        "aria-label", "Sort by Words: highest first; switch to lowest first"
+    )
     assert rows.locator("td:first-child").all_text_contents() == ["1", "1", "3"]
     assert "Beta" in rows.nth(0).inner_text()
     expect(rows.nth(0).locator(".ranking-author")).to_have_text("Bea")
@@ -159,12 +166,25 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
     expect(rows).to_have_count(2)
     expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
     expect(page.locator("#ranking-note")).to_be_visible()
-    page.locator("#comparison-order").select_option("ascending")
+    sort_button.focus()
+    page.keyboard.press("Enter")
+    expect(sort_button).to_be_focused()
+    expect(sort_header).to_have_attribute("aria-sort", "ascending")
+    expect(sort_button).to_have_text("↑")
+    expect(sort_button).to_have_attribute(
+        "aria-label", "Sort by Unique words: lowest first; switch to highest first"
+    )
+    assert page.evaluate("new URLSearchParams(location.search).get('order')") == "ascending"
     assert "Alpha" in rows.nth(0).inner_text()
     widths = rows.locator(".bar-fill").evaluate_all(
         "bars => bars.map(bar => parseFloat(bar.style.width))"
     )
     assert widths == pytest.approx([35 / 60 * 100, 100])
+    sort_button.click()
+    expect(sort_header).to_have_attribute("aria-sort", "descending")
+    assert page.evaluate("new URLSearchParams(location.search).get('order')") is None
+    assert "Beta" in rows.nth(0).inner_text()
+    sort_button.click()
     page.locator("#comparison-language").select_option("fi")
     page.locator("#comparison-search").fill("bea")
     expect(rows).to_have_count(1)
@@ -203,6 +223,7 @@ def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browse
     expect(page.locator("#ranking-table tbody tr").first.locator("td:last-child")).to_be_visible()
     expect(page.locator("#ranking-table .ranking-author").first).to_be_visible()
     expect(page.locator("#ranking-table .bar-track").first).to_be_visible()
+    expect(page.locator("#ranking-sort")).to_be_visible()
     assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
 
 
@@ -249,7 +270,7 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
     expect(page.locator("#comparison-search")).to_have_value("bea")
     expect(page.locator("#comparison-language")).to_have_value("fi")
     expect(page.locator("#comparison-metric")).to_have_value("unique_words")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
 
     page.reload()
@@ -270,7 +291,7 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
     expect(page.locator("#comparison-search")).to_have_value("bea")
     expect(page.locator("#comparison-language")).to_have_value("fi")
     expect(page.locator("#comparison-metric")).to_have_value("unique_words")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
     assert not any(method == "POST" for method, _path in requests)
 
@@ -282,7 +303,7 @@ def test_comparison_filter_changes_update_url_and_back_forward_restore_them(brow
     page.get_by_role("tab", name="Compare books").click()
     expect(page).to_have_url("http://book-analysis.test/compare")
     page.locator("#comparison-metric").select_option("unique_words")
-    page.locator("#comparison-order").select_option("ascending")
+    page.locator("#ranking-sort").click()
     page.locator("#comparison-language").select_option("fi")
     page.locator("#comparison-search").fill("Bea & co")
     expect(page).to_have_url("http://book-analysis.test/compare?q=Bea+%26+co&language=fi&metric=unique_words&order=ascending")
@@ -293,7 +314,7 @@ def test_comparison_filter_changes_update_url_and_back_forward_restore_them(brow
     page.go_back()
     expect(page.locator("#comparison-search")).to_have_value("")
     expect(page.locator("#comparison-language")).to_have_value("")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     page.go_forward()
     expect(page.locator("#comparison-search")).to_have_value("Bea & co")
     expect(page.locator("#comparison-language")).to_have_value("fi")
@@ -330,9 +351,10 @@ def test_invalid_filters_use_safe_defaults_and_unavailable_language_stays_select
     mock_app(page, path="/compare?language=zz&metric=__proto__&order=invalid")
     expect(page.locator("#comparison-language")).to_have_value("zz")
     expect(page.locator("#comparison-metric")).to_have_value("total_words")
-    expect(page.locator("#comparison-order")).to_have_value("descending")
     expect(page.locator("#comparison-status")).to_contain_text("No books match")
     expect(page).to_have_url("http://book-analysis.test/compare?language=zz")
+    page.locator("#comparison-language").select_option("")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "descending")
 
 
 def test_history_navigation_during_analysis_does_not_replace_another_book(browser_page):
