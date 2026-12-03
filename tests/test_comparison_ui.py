@@ -86,7 +86,7 @@ def ui_origin():
 
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
-             origin="http://book-analysis.test", public_url=None):
+             origin="http://book-analysis.test", public_url=None, author_ids=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -104,6 +104,8 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             payload = {"books": library}
             if public_url is not None:
                 payload["grimmory_public_url"] = public_url
+            if author_ids is not None:
+                payload["grimmory_author_ids"] = author_ids
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -296,6 +298,58 @@ def test_book_title_link_supports_public_base_path_for_unsupported_book(browser_
         "href", "https://grimmory.example/base/book/3?tab=view"
     )
     expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+
+
+def test_author_links_resolve_each_name_and_track_book_selection(browser_page):
+    page = browser_page
+    library = [
+        {"id": 1, "title": "Alpha", "author": "Ada, Bea, Cee", "language": "en", "supported": True,
+         "author_records": [{"id": None, "name": "Ada"}, {"id": "22", "name": "Bea"},
+                            {"id": None, "name": "Cee"}]},
+        {"id": 2, "title": "Beta", "author": "Dee", "language": "fi", "supported": True,
+         "author_records": [{"id": None, "name": "Dee"}]},
+    ]
+    requests = mock_app(page, library=library, public_url="https://grimmory.example/base/",
+                        author_ids={"Ada": "11", "Bea": "99", "Dee": "33"})
+    authors = page.locator("#book-author")
+    links = authors.locator("a")
+    expect(authors).to_have_text("Ada, Bea, Cee")
+    expect(links).to_have_count(2)
+    expect(links.nth(0)).to_have_attribute("href", "https://grimmory.example/base/author/11")
+    expect(links.nth(1)).to_have_attribute("href", "https://grimmory.example/base/author/22")
+    expect(links.nth(0)).to_have_attribute("target", "_blank")
+    expect(links.nth(0)).to_have_attribute("rel", "noopener noreferrer")
+    expect(links.nth(0)).to_have_attribute("aria-label", "Open Ada in Grimmory (opens in a new tab)")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Dee").click()
+    expect(authors).to_have_text("Dee")
+    expect(links).to_have_count(1)
+    expect(links.first).to_have_attribute("href", "https://grimmory.example/base/author/33")
+    page.go_back()
+    expect(authors).to_have_text("Ada, Bea, Cee")
+    page.reload()
+    expect(links.first).to_have_attribute("href", "https://grimmory.example/base/author/11")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+@pytest.mark.parametrize("public_url", [None, "javascript:alert(1)", "https://user:secret@grimmory.example"])
+def test_author_names_are_plain_text_without_safe_public_url(browser_page, public_url):
+    library = [{"id": 1, "title": "Alpha", "author": "Ada", "language": "en", "supported": True,
+                "author_records": [{"id": None, "name": "Ada"}]}]
+    mock_app(browser_page, library=library, public_url=public_url, author_ids={"Ada": "11"})
+    expect(browser_page.locator("#book-author")).to_have_text("Ada")
+    expect(browser_page.locator("#book-author a")).to_have_count(0)
+
+
+def test_author_names_are_plain_text_for_missing_or_invalid_ids(browser_page):
+    library = [{"id": 1, "title": "Alpha", "author": "Ada, Bea, Cee", "language": "en", "supported": True,
+                "author_records": [{"id": None, "name": "Ada"}, {"id": "../wrong", "name": "Bea"},
+                                   {"id": None, "name": "Cee"}]}]
+    mock_app(browser_page, library=library, public_url="https://grimmory.example",
+             author_ids={"Ada": "javascript:alert(1)"})
+    expect(browser_page.locator("#book-author")).to_have_text("Ada, Bea, Cee")
+    expect(browser_page.locator("#book-author a")).to_have_count(0)
 
 
 @pytest.mark.parametrize(

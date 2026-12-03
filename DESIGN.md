@@ -48,8 +48,12 @@ Available covers are fetched through Grimmory's authenticated media endpoint and
 proxied by the companion on a same-origin route; the browser never receives
 Grimmory credentials. Books without a cover simply omit the image.
 An optional, credential-free `GRIMMORY_PUBLIC_URL` provides browser-facing book
-title links to Grimmory, separate from the internal `GRIMMORY_BASE_URL` used by
-the API adapter. Missing or invalid public URLs leave titles as plain text.
+and author links to Grimmory, separate from the internal `GRIMMORY_BASE_URL` used
+by the API adapter. When book metadata lacks author IDs, a read-only directory
+lookup supplies link targets only for unique exact-name matches; this does not
+assign identities to persisted analyses. Missing or invalid public URLs, missing
+or ambiguous author matches, and author-directory errors leave affected text
+unlinked without preventing the library from loading.
 
 The word cloud has an initially-off “Distinctive to this book” switch; the Top
 100 table marks qualifying lemmas with a star in the lemma column. Distinctive

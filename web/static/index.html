@@ -66,9 +66,9 @@
     .book-cover { display: block; width: clamp(5.5rem, 16vw, 8rem); aspect-ratio: 2 / 3; flex: 0 0 auto; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #141518; box-shadow: 0 8px 18px #0006; }
     @media (max-width: 34rem) { .book-title-layout { gap: .85rem; } .book-cover { width: 5.25rem; } }
     .book-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.7rem, 5vw, 2.3rem); font-weight: 500; }
-    .book-title a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .15em; }
-    .book-title a:hover { color: var(--accent); text-decoration-color: currentColor; }
-    .book-title a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .book-title a, .book-author a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .15em; }
+    .book-title a:hover, .book-author a:hover { color: var(--accent); text-decoration-color: currentColor; }
+    .book-title a:focus-visible, .book-author a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .book-author { margin: .4rem 0 0; color: var(--muted); }
     .badge { display: inline-flex; align-items: center; min-height: 1.7rem; padding: .25rem .55rem; border: 1px solid #4d493f; border-radius: 99px; color: var(--accent); font-size: .76rem; }
     .badge.unsupported { color: var(--muted); border-color: var(--line); }
@@ -338,6 +338,7 @@
     };
     let books = [];
     let grimmoryPublicUrl = null;
+    let grimmoryAuthorIds = {};
     let selectedBookId = null;
     let currentAnalysisView = null;
     let comparisonBooks = null;
@@ -574,33 +575,57 @@
       bookPickerTrigger.setAttribute("aria-expanded", String(open));
     }
 
-    function renderBookTitle(book) {
-      const title = book.title || "Untitled";
-      const heading = document.getElementById("book-title");
-      let destination = null;
-      if (grimmoryPublicUrl) {
-        try {
-          const url = new URL(grimmoryPublicUrl);
-          if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) {
-            url.pathname = `${url.pathname.replace(/\/+$/, "")}/book/${encodeURIComponent(String(book.id))}`;
-            url.search = "?tab=view";
-            destination = url.href;
-          }
-        } catch (_error) {
-          // Keep the title as plain text when the optional public URL is invalid.
-        }
+    function grimmoryLinkUrl(kind, id) {
+      if (!grimmoryPublicUrl || id === null || id === undefined) return null;
+      if (kind === "author" && !/^[1-9][0-9]*$/.test(String(id))) return null;
+      try {
+        const url = new URL(grimmoryPublicUrl);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+        url.pathname = `${url.pathname.replace(/\/+$/, "")}/${kind}/${encodeURIComponent(String(id))}`;
+        if (kind === "book") url.search = "?tab=view";
+        return url.href;
+      } catch (_error) {
+        return null;
       }
-      if (!destination) {
-        heading.textContent = title;
-        return;
-      }
+    }
+
+    function createGrimmoryLink(label, destination) {
       const link = document.createElement("a");
       link.href = destination;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.setAttribute("aria-label", `Open ${title} in Grimmory (opens in a new tab)`);
-      link.textContent = title;
-      heading.replaceChildren(link);
+      link.setAttribute("aria-label", `Open ${label} in Grimmory (opens in a new tab)`);
+      link.textContent = label;
+      return link;
+    }
+
+    function renderBookTitle(book) {
+      const title = book.title || "Untitled";
+      const heading = document.getElementById("book-title");
+      const destination = grimmoryLinkUrl("book", book.id);
+      if (!destination) {
+        heading.textContent = title;
+        return;
+      }
+      heading.replaceChildren(createGrimmoryLink(title, destination));
+    }
+
+    function renderBookAuthors(book) {
+      const container = document.getElementById("book-author");
+      const authors = Array.isArray(book.author_records)
+        ? book.author_records.filter((author) => typeof author?.name === "string" && author.name)
+        : [];
+      if (!authors.length) {
+        container.textContent = book.author || "Unknown author";
+        return;
+      }
+      container.replaceChildren();
+      authors.forEach((author, index) => {
+        if (index) container.append(document.createTextNode(", "));
+        const id = author.id ?? (Object.hasOwn(grimmoryAuthorIds, author.name) ? grimmoryAuthorIds[author.name] : null);
+        const destination = grimmoryLinkUrl("author", id);
+        container.append(destination ? createGrimmoryLink(author.name, destination) : document.createTextNode(author.name));
+      });
     }
 
     function renderBook(book) {
@@ -628,7 +653,7 @@
       }
 
       renderBookTitle(book);
-      document.getElementById("book-author").textContent = book.author || "Unknown author";
+      renderBookAuthors(book);
       const cover = document.getElementById("book-cover");
       const bookId = String(book.id);
       if (cover.dataset.bookId !== bookId) {
@@ -1440,6 +1465,8 @@
         const result = await api("/api/books");
         books = result.books || [];
         grimmoryPublicUrl = typeof result.grimmory_public_url === "string" ? result.grimmory_public_url : null;
+        grimmoryAuthorIds = result.grimmory_author_ids && typeof result.grimmory_author_ids === "object" && !Array.isArray(result.grimmory_author_ids)
+          ? result.grimmory_author_ids : {};
         libraryLoaded = true;
         renderComparison();
         bookSearch.disabled = epubBooks().length === 0;

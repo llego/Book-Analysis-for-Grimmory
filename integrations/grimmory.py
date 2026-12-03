@@ -349,6 +349,37 @@ class GrimmoryClient:
         finally:
             response.close()
 
+    def list_author_link_targets(self) -> dict[str, str]:
+        """Resolve unique exact names for links without assigning author identities."""
+        response = self._request("GET", "/api/v1/authors")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise GrimmoryError("Grimmory returned invalid JSON for the author list.") from exc
+        finally:
+            response.close()
+        if not isinstance(payload, list):
+            raise GrimmoryError("Grimmory returned an unexpected author list.")
+
+        targets = {}
+        seen = set()
+        for author in payload:
+            if not isinstance(author, dict) or not isinstance(author.get("name"), str):
+                continue
+            name = author["name"].strip()
+            if not name:
+                continue
+            if name in seen:
+                targets.pop(name, None)
+                continue
+            seen.add(name)
+            author_id = author.get("id")
+            if isinstance(author_id, (int, str)) and not isinstance(author_id, bool):
+                author_id = str(author_id)
+                if re.fullmatch(r"[1-9][0-9]*", author_id):
+                    targets[name] = author_id
+        return targets
+
     def get_book(self, book_id: int) -> dict[str, Any]:
         response = self._request(
             "GET", f"/api/v1/books/{book_id}", params={"withDescription": "true"}

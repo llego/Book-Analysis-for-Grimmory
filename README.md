@@ -7,7 +7,7 @@ Grimmory library.
 
 - **Browse books:** choose a book and view its cover and Grimmory details,
   including author, series, language, and reading progress. When configured,
-  the book title links to that book in Grimmory.
+  the title and available author names link to their Grimmory pages.
 - **Analyze books:** run analysis on unencrypted EPUBs and see progress while
   results are saved.
 - **Explore results:** view book statistics, sentence and chapter lengths, a
@@ -136,10 +136,13 @@ downloaded EPUBs are held only in memory except for a short-lived temporary file
 required by the EPUB parser.
 
 Optionally set `GRIMMORY_PUBLIC_URL` to the browser-accessible Grimmory base URL,
-for example `https://grimmory.example.com`, to link book titles to Grimmory.
+for example `https://grimmory.example.com`, to link book titles and author names
+to Grimmory.
 This must be an HTTP(S) URL without credentials, a query, or a fragment, and is
 separate from the internal `GRIMMORY_BASE_URL` used for API requests. If it is
-unset or invalid, titles remain plain text. When adding this to an existing
+unset or invalid, names and titles remain plain text. Author names also remain
+plain text when Grimmory's author directory is unavailable or the name cannot be
+matched uniquely. When adding this to an existing
 Compose stack, pass `GRIMMORY_PUBLIC_URL` into the `analysis` service's
 environment as shown in `compose.example.yaml`; setting it in the stack's `.env`
 alone does not pass it to the container.

@@ -83,6 +83,7 @@ def test_book_listing_exposes_only_safe_public_url(monkeypatch, public_url, expe
     assert json.loads(body) == {
         "books": [{"id": 17, "title": "Fixture"}],
         "grimmory_public_url": expected,
+        "grimmory_author_ids": {},
     }
     assert b"secret" not in body
     assert b"grimmory:6060" not in body
