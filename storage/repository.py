@@ -216,6 +216,61 @@ class AnalysisRepository:
                 "persisted": True,
             }
 
+    def list_comparison_books(self) -> list[dict]:
+        """Return compact statistics from the latest saved run of each book."""
+        ranked_runs = select(
+            AnalysisRun.id,
+            func.row_number().over(
+                partition_by=AnalysisRun.grimmory_book_id,
+                order_by=(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()),
+            ).label("position"),
+        ).subquery()
+        with self._sessions() as session:
+            rows = session.execute(
+                select(
+                    AnalysisRun.grimmory_book_id,
+                    AnalysisRun.title,
+                    AnalysisRun.author_display,
+                    AnalysisRun.language_code,
+                    AnalysisRun.created_at,
+                    AnalysisRun.total_words,
+                    AnalysisRun.total_chapters,
+                    AnalysisResult.payload["statistics"].label("statistics"),
+                )
+                .select_from(AnalysisRun)
+                .join(ranked_runs, ranked_runs.c.id == AnalysisRun.id)
+                .join(
+                    AnalysisResult,
+                    and_(
+                        AnalysisResult.analysis_run_id == AnalysisRun.id,
+                        AnalysisResult.name == "analysis",
+                    ),
+                )
+                .where(ranked_runs.c.position == 1)
+                .order_by(AnalysisRun.title, AnalysisRun.grimmory_book_id)
+            ).mappings()
+            books = []
+            for row in rows:
+                statistics = row["statistics"]
+                if not isinstance(statistics, dict):
+                    statistics = {}
+                books.append({
+                    "book_id": row["grimmory_book_id"],
+                    "title": row["title"],
+                    "author": row["author_display"],
+                    "language": row["language_code"],
+                    "created_at": f"{row['created_at'].isoformat()}Z",
+                    "statistics": {
+                        "total_words": row["total_words"],
+                        "total_chapters": row["total_chapters"],
+                        "unique_words": statistics.get("unique_words"),
+                        "total_sentences": statistics.get("total_sentences"),
+                        "median_sentence_length": statistics.get("median_sentence_length"),
+                        "estimated_reading_minutes": statistics.get("estimated_reading_minutes"),
+                    },
+                })
+            return books
+
     def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
         """Compare a book's lemmas with the latest compatible peer runs."""
         with self._sessions() as session:

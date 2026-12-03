@@ -12,6 +12,15 @@ Grimmory library.
 - **Explore results:** view book statistics, sentence and chapter lengths, a
   word cloud, and a scrollable **Top 100 words** table. Hover over a histogram
   bar to see that lemma's occurrences per 10,000 words.
+- **Compare books:** rank the latest saved analysis of each book with inline
+  bars by word count, unique words, sentences, chapters, median sentence length,
+  or estimated reading time. Filter by title, author, or analysis language. The
+  list uses saved metadata snapshots and can include books no longer in Grimmory.
+- **Share views:** individual books have URLs such as `/books/17`. The `/compare`
+  URL includes the current search, language, metric, and sort order when set;
+  for example, `/compare?language=fi&metric=unique_words&order=ascending`.
+  Opening a link loads saved results and never starts a new analysis. URLs can
+  appear in browser history or proxy logs, including any search text.
 - **Group inflections:** rank words by lemma and show the observed forms that
   contribute to each count—for example, *go*, *went*, and *gone* under *go*.
 - **Find distinctive words:** switch the word cloud to highlight lemmas used
@@ -77,47 +86,46 @@ using the same host ports or data directories.
 Copy `.env.example` to `.env`, replace every placeholder, set
 `GRIMMORY_BOOKS_DIR` to the host's Grimmory library path, and ensure the
 `analysis-reader` account exists in Grimmory with the library/download access
-needed by the companion. Keep the MariaDB root password in
-`ANALYSIS_DB_ADMIN_URL` synchronized with `MYSQL_ROOT_PASSWORD`. Then start the
-example with:
+needed by the companion. For this standalone example, keep the root password
+in `ANALYSIS_DB_ADMIN_URL` synchronized with `MYSQL_ROOT_PASSWORD`.
 
-```bash
-docker compose -f compose.example.yaml up -d --build
-```
-
-The initializer creates the companion database and its restricted application
-account; the Compose example does not give the analysis service a mount of the
-Grimmory library.
-
-The Grimmory Compose stack includes a one-shot `analysis-db-init` service. When
-the stack starts, it waits for MariaDB to become healthy, ensures the
-`grimmory_book_analysis` database and dedicated app account exist, then applies
-pending Alembic migrations before the web container starts. It is safe to run
-again: it does not drop existing data. The app account/password come from the
-manually configured `ANALYSIS_DATABASE_URL`; startup never writes or generates
-`.env` values.
+The analysis container does not mount Grimmory's library. Before starting
+Uvicorn, its entrypoint runs `storage.bootstrap`: it creates or reconciles the
+`grimmory_book_analysis` database and restricted app account, then applies
+pending Alembic migrations. This runs on each container start, is safe to repeat,
+and does not drop existing data. If bootstrap fails, the web server does not
+start. The app account and password come from `ANALYSIS_DATABASE_URL`; startup
+never writes or generates `.env` values.
 
 Set `ANALYSIS_DB_ADMIN_URL` in the stack's `.env` to a separate MariaDB
 administrator URL, for example
 `mysql+pymysql://db_admin:URL_ENCODED_ADMIN_PASSWORD@mariadb:3306/mysql`. This
 account must connect from the Compose network, create a database and user, and
-grant access to that database. Only the one-shot initializer receives this
-setting; the web app receives only the restricted analysis account. Do not use
-Grimmory's application account. URL-encode special characters in the password.
-The URL is passed as an environment variable to the initializer and remains
-visible to Docker administrators in that container's metadata; restrict access
-to the host `.env` and Docker accordingly.
+grant access to that database. This must be different from the restricted
+account in `ANALYSIS_DATABASE_URL`; do not use Grimmory's application account.
+URL-encode special characters in the password. The admin URL is passed to the
+analysis container for bootstrap and is visible in its Docker configuration
+metadata to Docker administrators. The entrypoint unsets it before starting
+Uvicorn, so the web-server process does not inherit it. Restrict access to the
+host `.env` and Docker accordingly.
 
-Before starting the stack, set both `ANALYSIS_DATABASE_URL` and
-`ANALYSIS_DB_ADMIN_URL` in the stack's `.env`. Then start the services with
-`docker compose up -d --build analysis`. The UI port binds to
-loopback by default; set `ANALYSIS_BIND_ADDRESS` to the host's Tailnet IP if you
-want remote Tailnet access, and keep it restricted by the host firewall.
+Set both `ANALYSIS_DATABASE_URL` and `ANALYSIS_DB_ADMIN_URL` in `.env`, then
+start the standalone example with:
 
-Open `http://<server-hostname-or-tailnet-name>:8455` from a trusted device. For
-example, the development instance on crisuflix is at
-`http://crisuflix.tailnet.cri.su:8455/`. Do not expose this development server
-publicly.
+```bash
+docker compose -f compose.example.yaml up -d --build
+```
+
+On an existing stack, rebuild/restart the analysis service with
+`docker compose up -d --build analysis`. The UI port binds to loopback by
+default. On crisuflix, `ANALYSIS_BIND_ADDRESS` is set to its Tailnet IP so
+Traefik-Kop can reach the app; Traefik publishes
+`https://book-analysis.vpn.cri.su` with the `tailnet-only` middleware. Keep the
+host port bound only to the Tailnet interface.
+
+Open `https://book-analysis.vpn.cri.su` from a Tailnet device. Direct access to
+port 8455 is also available at
+`http://crisuflix.tailnet.cri.su:8455/`. Do not expose the app publicly.
 
 The Grimmory integration uses its REST API from the backend. The account should
 have only the library and download access needed for analysis. No credentials

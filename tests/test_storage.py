@@ -1,5 +1,6 @@
 """Tests for the companion-owned analysis persistence layer."""
 
+import sqlite3
 from datetime import datetime
 
 from sqlalchemy import create_engine, event, func, select, text
@@ -25,8 +26,9 @@ from storage.models import (
 from storage.repository import AnalysisRepository
 
 
-def make_repository(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'analysis-test.db'}")
+def make_repository(tmp_path, *, connection_factory=None):
+    connect_args = {"factory": connection_factory} if connection_factory else {}
+    engine = create_engine(f"sqlite:///{tmp_path / 'analysis-test.db'}", connect_args=connect_args)
 
     @event.listens_for(engine, "connect")
     def enable_sqlite_foreign_keys(connection, _record):
@@ -246,6 +248,160 @@ def test_reanalysis_keeps_history_and_reuses_canonical_words(tmp_path):
         assert {first_run, second_run} == {
             row[0] for row in session.execute(select(AnalysisRun.id)).all()
         }
+
+
+def test_comparison_lists_latest_run_per_book_with_compact_statistics(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    assert repository.list_comparison_books() == []
+
+    first = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    latest = persist_comparison_book(repository, 1, {"word": 3}, total_words=150)
+    other = persist_comparison_book(repository, 2, {"word": 4}, language="fi", total_words=200)
+    with sessions.begin() as session:
+        session.get(AnalysisRun, first).created_at = datetime(2020, 1, 1)
+        latest_run = session.get(AnalysisRun, latest)
+        latest_run.created_at = datetime(2021, 1, 1)
+        latest_run.total_chapters = 3
+        result = session.get(AnalysisResult, (latest, "analysis"))
+        result.payload = {
+            "statistics": {
+                "total_words": 150,
+                "unique_words": 45,
+                "total_sentences": 23,
+                "median_sentence_length": 12.5,
+                "estimated_reading_minutes": 1,
+            },
+            "frequencies": [{"word": "private", "count": 100}],
+        }
+        session.get(AnalysisRun, other).created_at = datetime(2022, 1, 1)
+
+    books = repository.list_comparison_books()
+    assert [book["book_id"] for book in books] == ["1", "2"]
+    assert books[0] == {
+        "book_id": "1",
+        "title": "Fixture 1",
+        "author": "Fixture Author",
+        "language": "en",
+        "created_at": "2021-01-01T00:00:00Z",
+        "statistics": {
+            "total_words": 150,
+            "total_chapters": 3,
+            "unique_words": 45,
+            "total_sentences": 23,
+            "median_sentence_length": 12.5,
+            "estimated_reading_minutes": 1,
+        },
+    }
+    assert books[1]["language"] == "fi"
+    assert books[1]["statistics"]["total_words"] == 200
+
+
+def test_comparison_does_not_transfer_full_payload_or_metadata(tmp_path):
+    transferred = []
+    tracking = {"enabled": False}
+
+    def record(rows):
+        if tracking["enabled"]:
+            transferred.extend(value for row in rows for value in row if isinstance(value, str))
+
+    class TrackingCursor(sqlite3.Cursor):
+        def fetchone(self):
+            row = super().fetchone()
+            if row is not None:
+                record([row])
+            return row
+
+        def fetchmany(self, size=None):
+            rows = super().fetchmany() if size is None else super().fetchmany(size)
+            record(rows)
+            return rows
+
+        def fetchall(self):
+            rows = super().fetchall()
+            record(rows)
+            return rows
+
+    class TrackingConnection(sqlite3.Connection):
+        def cursor(self, *args, **kwargs):
+            kwargs.setdefault("factory", TrackingCursor)
+            return super().cursor(*args, **kwargs)
+
+    repository, sessions = make_repository(tmp_path, connection_factory=TrackingConnection)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    with sessions.begin() as session:
+        session.get(AnalysisRun, run_id).metadata_snapshot = {
+            "marker": "unused-metadata-" + "m" * 16384,
+        }
+        session.get(AnalysisResult, (run_id, "analysis")).payload = {
+            "statistics": {"unique_words": 4, "marker": "selected-statistics"},
+            "frequencies": [{"word": "unused-frequencies-" + "f" * 16384}],
+        }
+
+    tracking["enabled"] = True
+    books = repository.list_comparison_books()
+    tracking["enabled"] = False
+
+    assert books[0]["statistics"]["unique_words"] == 4
+    assert any("selected-statistics" in value for value in transferred)
+    assert all("unused-metadata-" not in value for value in transferred)
+    assert all("unused-frequencies-" not in value for value in transferred)
+
+
+@pytest.mark.parametrize("payload", [
+    None,
+    {},
+    {"statistics": None},
+    {"statistics": []},
+    {"statistics": "legacy value"},
+    ["legacy payload"],
+])
+def test_comparison_handles_missing_or_invalid_saved_statistics(tmp_path, payload):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    with sessions.begin() as session:
+        session.get(AnalysisResult, (run_id, "analysis")).payload = payload
+
+    statistics = repository.list_comparison_books()[0]["statistics"]
+    assert statistics == {
+        "total_words": 100,
+        "total_chapters": 0,
+        "unique_words": None,
+        "total_sentences": None,
+        "median_sentence_length": None,
+        "estimated_reading_minutes": None,
+    }
+
+
+def test_comparison_preserves_zero_statistics(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    with sessions.begin() as session:
+        session.get(AnalysisResult, (run_id, "analysis")).payload = {
+            "statistics": {
+                "unique_words": 0,
+                "total_sentences": 0,
+                "median_sentence_length": 0.0,
+                "estimated_reading_minutes": 0,
+            },
+        }
+
+    statistics = repository.list_comparison_books()[0]["statistics"]
+    assert statistics["unique_words"] == 0
+    assert statistics["total_sentences"] == 0
+    assert statistics["median_sentence_length"] == 0.0
+    assert statistics["estimated_reading_minutes"] == 0
+
+
+def test_comparison_breaks_timestamp_ties_like_latest_analysis(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    first = persist_comparison_book(repository, 1, {"word": 1}, total_words=10)
+    second = persist_comparison_book(repository, 1, {"word": 1}, total_words=20)
+    with sessions.begin() as session:
+        for run_id in (first, second):
+            session.get(AnalysisRun, run_id).created_at = datetime(2022, 1, 1)
+        expected = session.get(AnalysisRun, max(first, second)).total_words
+
+    assert repository.list_comparison_books()[0]["statistics"]["total_words"] == expected
 
 
 def test_distinctive_lemma_stats_use_latest_compatible_peer_books(tmp_path):

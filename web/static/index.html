@@ -26,6 +26,11 @@
     h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.4rem, 7vw, 4.4rem); font-weight: 500; letter-spacing: -.045em; }
     header p { max-width: 42rem; margin: .9rem 0 0; color: var(--muted); line-height: 1.65; }
     main { padding-bottom: 4rem; }
+    .tabs { display: flex; gap: 1.8rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
+    .tab { display: block; flex: 0 0 auto; min-height: 3rem; padding: .8rem 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; font-weight: 600; white-space: nowrap; text-decoration: none; }
+    .tab:hover, .tab[aria-selected="true"] { color: var(--accent); }
+    .tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+    .tab:focus-visible, .ranking-book:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     section { margin: 1rem 0; padding: clamp(1.1rem, 4vw, 1.7rem); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     h2 { margin: 0 0 1.15rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 500; }
     .picker { display: flex; flex-wrap: wrap; gap: .7rem; }
@@ -126,6 +131,29 @@
     th { color: var(--muted); font-size: .76rem; font-weight: 600; }
     td:first-child, th:first-child { width: 4rem; color: var(--muted); }
     td:last-child, th:last-child { text-align: right; }
+    .comparison-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+    .comparison-controls label { display: grid; gap: .4rem; color: var(--muted); font-size: .8rem; }
+    .comparison-controls input, .comparison-controls select { width: 100%; min-width: 0; margin: 0; color: #f3f0e9; background: #111215; font-size: .95rem; }
+    .comparison-status { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+    .comparison-status.error { color: var(--danger); }
+    .comparison-retry { margin-top: .8rem; }
+    .frequency-list-box .ranking-table { min-width: 34rem; }
+    .ranking-table th:nth-child(2), .ranking-table td:nth-child(2) { width: 40%; color: inherit; }
+    .ranking-book { display: inline-block; padding: .2rem 0; color: var(--accent); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+    .ranking-book:hover { text-decoration: underline; }
+    .ranking-author { display: block; margin-top: .2rem; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+    .ranking-visual { display: flex; align-items: center; gap: .75rem; }
+    .ranking-visual .bar-track { flex: 1 1 auto; min-width: 0; }
+    .ranking-value { flex: 0 0 auto; min-width: 7rem; font-variant-numeric: tabular-nums; }
+    .ranking-note { margin: .7rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+    @media (max-width: 34rem) {
+      .frequency-list-box .ranking-table { min-width: 0; table-layout: fixed; }
+      .ranking-table th:first-child, .ranking-table td:first-child { width: 3rem; }
+      .ranking-table td:nth-child(2) { overflow-wrap: anywhere; }
+      .ranking-visual { flex-direction: column-reverse; align-items: stretch; gap: .4rem; }
+      .ranking-visual .bar-track { flex: none; }
+      .ranking-value { min-width: 0; }
+    }
     .empty { color: var(--muted); line-height: 1.6; }
     .footnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.55; }
     a { color: var(--accent); }
@@ -136,9 +164,14 @@
   <header>
     <p class="eyebrow">A Grimmory companion</p>
     <h1>Book Analysis</h1>
-    <p>Choose a book from your Grimmory library to run a comprehensive text analysis.</p>
+    <p>Explore and compare text analyses from your Grimmory library.</p>
   </header>
   <main>
+    <div class="tabs" role="tablist" aria-label="Book analysis views">
+      <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book analysis</a>
+      <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
+    </div>
+    <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
     <section aria-labelledby="choose-heading">
       <h2 id="choose-heading">Your library</h2>
       <div class="library-filters">
@@ -227,6 +260,48 @@
       <p class="chart-caption">Words in each chapter</p>
       <div id="chapter-chart" class="chart-scroll bar-chart" role="list" aria-label="Words per chapter"></div>
     </section>
+    </div>
+
+    <div id="panel-comparison" role="tabpanel" aria-labelledby="tab-comparison" tabindex="0" hidden>
+      <section aria-labelledby="comparison-heading">
+        <h2 id="comparison-heading">Compare books</h2>
+        <p class="chart-caption">Rank the latest saved analysis of each book. No books are reanalyzed.</p>
+        <div class="comparison-controls">
+          <label for="comparison-search">Search title or author
+            <input id="comparison-search" type="search" placeholder="Search analyzed books…" disabled>
+          </label>
+          <label for="comparison-language">Analysis language
+            <select id="comparison-language" disabled><option value="">All languages</option></select>
+          </label>
+          <label for="comparison-metric">Rank by
+            <select id="comparison-metric" disabled>
+              <option value="total_words">Words</option>
+              <option value="unique_words">Unique words</option>
+              <option value="total_sentences">Sentences</option>
+              <option value="total_chapters">Chapters</option>
+              <option value="median_sentence_length">Median sentence length</option>
+              <option value="estimated_reading_minutes">Estimated reading time</option>
+            </select>
+          </label>
+          <label for="comparison-order">Order
+            <select id="comparison-order" disabled>
+              <option value="descending">Highest first</option>
+              <option value="ascending">Lowest first</option>
+            </select>
+          </label>
+        </div>
+        <p id="comparison-status" class="comparison-status" role="status" aria-live="polite">Open this tab to load saved analyses.</p>
+        <button id="comparison-retry" class="comparison-retry" type="button" hidden>Try again</button>
+        <p class="ranking-note">Language reflects the saved analysis; missing language metadata defaults to English. Saved snapshots can include books no longer in Grimmory.</p>
+      </section>
+
+      <section id="ranking-section" aria-labelledby="ranking-heading" hidden>
+        <h2 id="ranking-heading">Book rankings</h2>
+      <p id="ranking-caption" class="chart-caption"></p>
+      <div id="ranking-table" class="table-wrap frequency-list-box"></div>
+      <p id="ranking-note" class="ranking-note" hidden></p>
+    </section>
+    </div>
 
     <p class="footnote">Analysis results and lexical counts are saved in the companion database. Original EPUB files and full text are not retained, and Grimmory is never modified. <a href="/docs">API documentation</a></p>
   </main>
@@ -248,9 +323,35 @@
     const sentenceSection = document.getElementById("sentence-section");
     const frequencySection = document.getElementById("frequency-section");
     const wordCloudDistinctiveToggle = document.getElementById("word-cloud-distinctive-toggle");
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const comparisonPanel = document.getElementById("panel-comparison");
+    const comparisonSearch = document.getElementById("comparison-search");
+    const comparisonLanguage = document.getElementById("comparison-language");
+    const comparisonMetric = document.getElementById("comparison-metric");
+    const comparisonOrder = document.getElementById("comparison-order");
+    const comparisonStatus = document.getElementById("comparison-status");
+    const comparisonRetry = document.getElementById("comparison-retry");
+    const rankingSection = document.getElementById("ranking-section");
+    const comparisonControls = [comparisonSearch, comparisonLanguage, comparisonMetric, comparisonOrder];
+    const comparisonMetrics = {
+      total_words: { label: "Words", unit: "words" },
+      unique_words: { label: "Unique words", unit: "unique words" },
+      total_sentences: { label: "Sentences", unit: "sentences" },
+      total_chapters: { label: "Chapters", unit: "chapters" },
+      median_sentence_length: { label: "Median sentence length", unit: "words" },
+      estimated_reading_minutes: { label: "Estimated reading time", unit: "hours" },
+    };
     let books = [];
     let selectedBookId = null;
     let currentAnalysisView = null;
+    let comparisonBooks = null;
+    let comparisonLoading = false;
+    let comparisonLoadVersion = 0;
+    let libraryLoaded = false;
+    let savedAnalysisLoadVersion = 0;
+    let activeAnalysisBook = null;
+    let lastAnalysisUrl = "/books";
+    let lastComparisonUrl = "/compare";
     const unspecifiedLanguage = "__unspecified__";
 
     async function api(url, options) {
@@ -258,6 +359,91 @@
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`);
       return body;
+    }
+
+    function bookUrl(bookId) {
+      return `/books/${encodeURIComponent(String(bookId))}`;
+    }
+
+    function routeFromLocation() {
+      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+      if (path === "/compare") return { view: "comparison" };
+      const match = /^\/books\/(\d+)$/.exec(path);
+      return { view: "analysis", bookId: match ? match[1].replace(/^0+(?=\d)/, "") : null };
+    }
+
+    function writeLocation(url, replace = false) {
+      if (`${window.location.pathname}${window.location.search}` === url) return;
+      window.history[replace ? "replaceState" : "pushState"]({}, "", url);
+    }
+
+    function updateTabLinks() {
+      document.getElementById("tab-analysis").setAttribute("href", lastAnalysisUrl);
+      document.getElementById("tab-comparison").setAttribute("href", lastComparisonUrl);
+    }
+
+    function setComparisonLanguage(value) {
+      if (value && ![...comparisonLanguage.options].some((option) => option.value === value)) {
+        comparisonLanguage.append(new Option(languageLabel(value), value));
+      }
+      comparisonLanguage.value = value;
+    }
+
+    function comparisonUrl() {
+      const params = new URLSearchParams();
+      if (comparisonSearch.value) params.set("q", comparisonSearch.value);
+      if (comparisonLanguage.value) params.set("language", comparisonLanguage.value);
+      if (comparisonMetric.value !== "total_words") params.set("metric", comparisonMetric.value);
+      if (comparisonOrder.value !== "descending") params.set("order", comparisonOrder.value);
+      const query = params.toString();
+      return `/compare${query ? `?${query}` : ""}`;
+    }
+
+    function applyComparisonUrl() {
+      const params = new URLSearchParams(window.location.search);
+      comparisonSearch.value = params.get("q") || "";
+      setComparisonLanguage(params.get("language") || "");
+      const metric = params.get("metric");
+      comparisonMetric.value = Object.hasOwn(comparisonMetrics, metric) ? metric : "total_words";
+      const order = params.get("order");
+      comparisonOrder.value = order === "ascending" ? order : "descending";
+      lastComparisonUrl = comparisonUrl();
+      writeLocation(lastComparisonUrl, true);
+    }
+
+    function applyRoute(focus = false) {
+      const route = routeFromLocation();
+      if (route.view === "comparison") {
+        applyComparisonUrl();
+        const tab = document.getElementById("tab-comparison");
+        const alreadySelected = tab.getAttribute("aria-selected") === "true";
+        updateTabLinks();
+        activateTab(tab, focus);
+        if (alreadySelected) renderComparison();
+        return;
+      }
+      lastAnalysisUrl = route.bookId ? bookUrl(route.bookId) : "/books";
+      updateTabLinks();
+      activateTab(document.getElementById("tab-analysis"), focus);
+      if (libraryLoaded) selectBookForRoute(route.bookId);
+    }
+
+    function navigate(url, focus = false) {
+      writeLocation(url);
+      applyRoute(focus);
+    }
+
+    function followInternalLink(event, url, focus = false) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      navigate(url, focus);
+    }
+
+    function updateComparisonUrl(replace = false) {
+      lastComparisonUrl = comparisonUrl();
+      writeLocation(lastComparisonUrl, replace);
+      updateTabLinks();
+      renderComparison();
     }
 
     function showStatus(message, isError = false) {
@@ -280,7 +466,9 @@
         analysisProgressFill.style.width = `${percentage}%`;
         analysisProgress.setAttribute("aria-valuenow", String(percentage));
         analysisProgress.setAttribute("aria-valuetext", `Saving database records: ${percentage}%`);
-        showStatus(`Saving analysis to the database… ${percentage}%`);
+        if (selectedBookId === String(activeAnalysisBook?.id)) {
+          showStatus(`Saving analysis to the database… ${percentage}%`);
+        }
       } else if (progress.stage === "complete") {
         analysisProgress.classList.add("determinate");
         analysisProgressFill.style.width = "100%";
@@ -393,6 +581,7 @@
       const sameBook = book && selectedBookId === String(book.id);
       bookSection.hidden = !book;
       if (!sameBook) {
+        savedAnalysisLoadVersion += 1;
         resultsSection.hidden = true;
         wordCloudSection.hidden = true;
         chapterSection.hidden = true;
@@ -407,7 +596,7 @@
 
       selectedBookId = String(book.id);
       selectedBookLabel.textContent = bookOptionLabel(book);
-      bookPickerTrigger.disabled = false;
+      bookPickerTrigger.disabled = !analysisProgress.hidden || !bookPickerMenu.querySelector(".book-option");
       for (const option of bookPickerMenu.querySelectorAll(".book-option")) {
         option.setAttribute("aria-pressed", String(option.dataset.bookId === selectedBookId));
       }
@@ -467,9 +656,11 @@
       description.textContent = descriptionDocument.body.textContent.trim();
       description.hidden = !book.description;
 
-      analyzeButton.disabled = !book.supported || book.encrypted === true;
+      analyzeButton.disabled = !analysisProgress.hidden || !book.supported || book.encrypted === true;
       analyzeButton.textContent = "Analyze";
-      showStatus(book.supported ? "" : "This book is listed in Grimmory but is not an EPUB.");
+      showStatus(activeAnalysisBook
+        ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
+        : book.supported ? "" : "This book is listed in Grimmory but is not an EPUB.");
     }
 
     function renderStats(stats) {
@@ -520,6 +711,155 @@
     function formatReadingHours(minutes) {
       const hours = Number((minutes / 60).toFixed(2));
       return `${hours.toLocaleString(undefined, { maximumFractionDigits: 2 })} hours`;
+    }
+
+    function activateTab(tab, focus = false) {
+      const alreadySelected = tab.getAttribute("aria-selected") === "true";
+      for (const candidate of tabs) {
+        const selected = candidate === tab;
+        candidate.setAttribute("aria-selected", String(selected));
+        candidate.tabIndex = selected ? 0 : -1;
+        document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
+      }
+      if (focus) tab.focus();
+      setBookPickerOpen(false);
+      if (tab.id === "tab-comparison" && !alreadySelected) {
+        void loadComparisonBooks();
+      } else if (tab.id === "tab-analysis" && !wordCloudSection.hidden) {
+        layoutWordCloud(document.getElementById("word-cloud"));
+      }
+    }
+
+    async function loadComparisonBooks() {
+      const version = ++comparisonLoadVersion;
+      comparisonLoading = true;
+      comparisonControls.forEach((control) => { control.disabled = true; });
+      comparisonStatus.classList.remove("error");
+      comparisonStatus.textContent = "Loading saved analyses…";
+      comparisonRetry.hidden = true;
+      rankingSection.hidden = true;
+      try {
+        const result = await api("/api/analysis/books");
+        if (version !== comparisonLoadVersion) return;
+        comparisonBooks = Array.isArray(result.books) ? result.books : [];
+        const selectedLanguage = comparisonLanguage.value;
+        const languages = [...new Set(comparisonBooks.map((book) => book.language).filter(Boolean))]
+          .sort((left, right) => languageLabel(left).localeCompare(languageLabel(right)));
+        comparisonLanguage.replaceChildren(new Option("All languages", ""));
+        for (const language of languages) {
+          comparisonLanguage.append(new Option(languageLabel(language), language));
+        }
+        setComparisonLanguage(selectedLanguage);
+        comparisonLoading = false;
+        comparisonControls.forEach((control) => { control.disabled = comparisonBooks.length === 0; });
+        renderComparison();
+      } catch (error) {
+        if (version !== comparisonLoadVersion) return;
+        comparisonLoading = false;
+        comparisonBooks = null;
+        comparisonStatus.classList.add("error");
+        comparisonStatus.textContent = `Could not load saved analyses: ${error.message}`;
+        comparisonRetry.hidden = false;
+      }
+    }
+
+    function comparisonValue(value, metric) {
+      if (metric === "estimated_reading_minutes") return formatReadingHours(value);
+      const number = value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      return `${number} ${comparisonMetrics[metric].unit}`;
+    }
+
+    function renderComparison() {
+      if (comparisonBooks === null || comparisonLoading) return;
+      rankingSection.hidden = true;
+      if (!comparisonBooks.length) {
+        comparisonStatus.textContent = "No saved analyses yet. Analyze a book to add it here.";
+        return;
+      }
+
+      const query = comparisonSearch.value.trim().toLocaleLowerCase();
+      const metric = comparisonMetric.value;
+      const matching = comparisonBooks.filter((book) => (
+        (!comparisonLanguage.value || book.language === comparisonLanguage.value)
+        && `${book.title} ${book.author}`.toLocaleLowerCase().includes(query)
+      ));
+      const rows = matching.filter((book) => (
+        typeof book.statistics?.[metric] === "number"
+        && Number.isFinite(book.statistics[metric])
+        && book.statistics[metric] >= 0
+      ));
+      const missing = matching.length - rows.length;
+      comparisonStatus.textContent = `Showing ${rows.length} of ${comparisonBooks.length} analyzed ${comparisonBooks.length === 1 ? "book" : "books"}.`
+        + (missing ? ` ${missing} ${missing === 1 ? "book has" : "books have"} no saved value for this metric.` : "");
+      if (!rows.length) {
+        comparisonStatus.textContent += matching.length
+          ? " Choose another metric to compare these books."
+          : " No books match the current filters.";
+        return;
+      }
+
+      const direction = comparisonOrder.value === "ascending" ? 1 : -1;
+      rows.sort((left, right) => (
+        direction * (left.statistics[metric] - right.statistics[metric])
+        || left.title.localeCompare(right.title, undefined, { sensitivity: "base", numeric: true })
+        || String(left.book_id).localeCompare(String(right.book_id), undefined, { numeric: true })
+      ));
+      const metricLabel = comparisonMetrics[metric].label;
+      document.getElementById("ranking-caption").textContent = `${metricLabel} · ${comparisonOrder.value === "ascending" ? "lowest" : "highest"} first · latest saved analysis per book`;
+      const rankingNote = document.getElementById("ranking-note");
+      rankingNote.textContent = "Unique word counts depend on book length and language; they are not a length-adjusted measure of vocabulary diversity.";
+      rankingNote.hidden = metric !== "unique_words";
+
+      const table = document.createElement("table");
+      table.className = "ranking-table";
+      const head = table.createTHead().insertRow();
+      for (const title of ["Rank", "Book and author", metricLabel]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = title;
+        head.append(cell);
+      }
+      const body = table.createTBody();
+      const maximum = rows.reduce((largest, book) => Math.max(largest, book.statistics[metric]), 0);
+      let rank = 0;
+      rows.forEach((book, index) => {
+        if (index === 0 || book.statistics[metric] !== rows[index - 1].statistics[metric]) rank = index + 1;
+        const row = body.insertRow();
+        row.insertCell().textContent = String(rank);
+        const titleCell = row.insertCell();
+        const libraryBook = books.find((item) => String(item.id) === String(book.book_id) && item.supported);
+        if (libraryBook) {
+          const link = document.createElement("a");
+          link.href = bookUrl(book.book_id);
+          link.className = "ranking-book";
+          link.textContent = book.title;
+          link.addEventListener("click", (event) => followInternalLink(event, bookUrl(book.book_id), true));
+          titleCell.append(link);
+        } else {
+          titleCell.textContent = book.title;
+        }
+        const author = document.createElement("span");
+        author.className = "ranking-author";
+        author.textContent = book.author;
+        titleCell.append(author);
+
+        const visual = document.createElement("div");
+        visual.className = "ranking-visual";
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        track.setAttribute("aria-hidden", "true");
+        const fill = document.createElement("div");
+        fill.className = "bar-fill";
+        fill.style.width = maximum > 0 ? `${(book.statistics[metric] / maximum) * 100}%` : "0%";
+        track.append(fill);
+        const value = document.createElement("span");
+        value.className = "ranking-value";
+        value.textContent = comparisonValue(book.statistics[metric], metric);
+        visual.append(track, value);
+        row.insertCell().append(visual);
+      });
+      document.getElementById("ranking-table").replaceChildren(table);
+      rankingSection.hidden = false;
     }
 
     function renderBarChart(target, rows, formatValue) {
@@ -929,11 +1269,12 @@
 
     async function loadSavedAnalysis(book) {
       const requestedBookId = String(book.id);
+      const version = ++savedAnalysisLoadVersion;
       try {
         const saved = await api(
           `/api/books/${encodeURIComponent(requestedBookId)}/analysis/latest`
         );
-        if (selectedBookId !== requestedBookId || !saved.persisted) return;
+        if (version !== savedAnalysisLoadVersion || selectedBookId !== requestedBookId || !saved.persisted) return;
         const analyzedTitle = saved.book?.title || book.title;
         const analyzedAt = saved.created_at
           ? new Date(saved.created_at).toLocaleString()
@@ -942,29 +1283,33 @@
           saved.analysis,
           analyzedTitle,
           `Saved analysis from ${analyzedAt}.`,
-          "Saved analysis loaded.",
+          activeAnalysisBook
+            ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
+            : "Saved analysis loaded.",
           book.id,
         );
       } catch (error) {
-        if (selectedBookId !== requestedBookId) return;
+        if (version !== savedAnalysisLoadVersion || selectedBookId !== requestedBookId) return;
         showStatus(`Could not load saved analysis: ${error.message}`, true);
       }
     }
 
-    function renderBookOptions() {
-      const selectedId = selectedBookId;
+    function bookMatchesLibraryFilters(book) {
       const query = bookSearch.value.trim().toLowerCase();
+      const matchesQuery = `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
+        .toLowerCase()
+        .includes(query);
+      const code = bookLanguageCode(book);
+      const matchesLanguage = !languageFilter.value
+        || (languageFilter.value === unspecifiedLanguage ? !code : code === languageFilter.value);
+      return matchesQuery && matchesLanguage;
+    }
+
+    function renderBookOptions({ preferredId = selectedBookId, allowFallback = true } = {}) {
+      const selectedId = selectedBookId;
       const availableBooks = epubBooks();
       const matchingBooks = availableBooks
-        .filter((book) => {
-          const matchesQuery = `${book.title} ${book.author} ${(book.authors || []).join(" ")}`
-            .toLowerCase()
-            .includes(query);
-          const code = bookLanguageCode(book);
-          const matchesLanguage = !languageFilter.value
-            || (languageFilter.value === unspecifiedLanguage ? !code : code === languageFilter.value);
-          return matchesQuery && matchesLanguage;
-        })
+        .filter(bookMatchesLibraryFilters)
         .sort((left, right) => left.title.localeCompare(right.title, undefined, {
           sensitivity: "base",
           numeric: true,
@@ -990,26 +1335,57 @@
         return;
       }
 
-      const selectedBook = matchingBooks.find((book) => String(book.id) === selectedId) || matchingBooks[0];
+      const selectedBook = matchingBooks.find((book) => String(book.id) === String(preferredId))
+        || (allowFallback ? matchingBooks[0] : null);
       for (const book of matchingBooks) {
         const option = document.createElement("button");
         option.type = "button";
         option.className = "book-option";
         option.dataset.bookId = String(book.id);
-        option.setAttribute("aria-pressed", String(String(book.id) === String(selectedBook.id)));
+        option.setAttribute("aria-pressed", String(selectedBook !== null && String(book.id) === String(selectedBook.id)));
         option.textContent = bookOptionLabel(book);
         option.addEventListener("click", () => {
-          const selectionChanged = String(book.id) !== selectedBookId;
-          renderBook(book);
           setBookPickerOpen(false);
-          if (selectionChanged) void loadSavedAnalysis(book);
+          navigate(bookUrl(book.id));
         });
         bookPickerMenu.append(option);
       }
 
+      if (!selectedBook) {
+        renderBook(null);
+        selectedBookLabel.textContent = "Select a book";
+        bookPickerTrigger.disabled = !analysisProgress.hidden;
+        return;
+      }
       renderBook(selectedBook);
       if (String(selectedBook.id) !== selectedId) {
         void loadSavedAnalysis(selectedBook);
+      }
+    }
+
+    function selectBookForRoute(bookId) {
+      if (bookId !== null) {
+        const book = books.find((item) => String(item.id) === bookId);
+        if (!book || !bookMatchesLibraryFilters(book)) {
+          bookSearch.value = "";
+          languageFilter.value = "";
+        }
+        const previousId = selectedBookId;
+        renderBookOptions({ preferredId: bookId, allowFallback: false });
+        if (!book) {
+          showStatus(`Book ${bookId} was not found or is no longer available in Grimmory.`, true);
+        } else if (!book.supported) {
+          renderBook(book);
+          if (previousId !== bookId) void loadSavedAnalysis(book);
+        }
+        return;
+      }
+
+      renderBookOptions();
+      if (selectedBookId !== null) {
+        lastAnalysisUrl = bookUrl(selectedBookId);
+        writeLocation(lastAnalysisUrl, true);
+        updateTabLinks();
       }
     }
 
@@ -1017,17 +1393,25 @@
       try {
         const result = await api("/api/books");
         books = result.books || [];
+        libraryLoaded = true;
+        renderComparison();
         bookSearch.disabled = epubBooks().length === 0;
         renderLanguageFilter();
-        if (!books.length) {
-          selectedBookLabel.textContent = "No books found";
-          bookPickerTrigger.disabled = true;
-          renderBook(null);
-          showStatus("The Grimmory API returned no books.");
-          return;
+        if (routeFromLocation().view === "analysis") {
+          applyRoute();
+        } else {
+          renderBookOptions();
+          if (lastAnalysisUrl === "/books" && selectedBookId !== null) {
+            lastAnalysisUrl = bookUrl(selectedBookId);
+            updateTabLinks();
+          }
         }
-        renderBookOptions();
+        if (!books.length && !routeFromLocation().bookId) {
+          selectedBookLabel.textContent = "No books found";
+          showStatus("The Grimmory API returned no books.");
+        }
       } catch (error) {
+        renderComparison();
         bookSearch.disabled = true;
         languageFilter.disabled = true;
         selectedBookLabel.textContent = "Grimmory library unavailable";
@@ -1036,8 +1420,15 @@
       }
     }
 
-    bookSearch.addEventListener("input", renderBookOptions);
-    languageFilter.addEventListener("change", renderBookOptions);
+    function libraryFilterChanged() {
+      renderBookOptions();
+      lastAnalysisUrl = selectedBookId === null ? "/books" : bookUrl(selectedBookId);
+      writeLocation(lastAnalysisUrl, true);
+      updateTabLinks();
+    }
+
+    bookSearch.addEventListener("input", libraryFilterChanged);
+    languageFilter.addEventListener("change", libraryFilterChanged);
 
     bookPickerTrigger.addEventListener("click", () => {
       setBookPickerOpen(bookPickerMenu.hidden);
@@ -1071,9 +1462,32 @@
       if (!bookPicker.contains(event.target)) setBookPickerOpen(false);
     });
 
+    for (const tab of tabs) {
+      tab.addEventListener("click", (event) => followInternalLink(event, tab.getAttribute("href")));
+      tab.addEventListener("keydown", (event) => {
+        const index = tabs.indexOf(tab);
+        let nextIndex;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        navigate(tabs[nextIndex].getAttribute("href"), true);
+      });
+    }
+    comparisonSearch.addEventListener("input", () => updateComparisonUrl(true));
+    comparisonLanguage.addEventListener("change", () => updateComparisonUrl());
+    comparisonMetric.addEventListener("change", () => updateComparisonUrl());
+    comparisonOrder.addEventListener("change", () => updateComparisonUrl());
+    comparisonRetry.addEventListener("click", () => { void loadComparisonBooks(); });
+    window.addEventListener("popstate", () => applyRoute());
+
     analyzeButton.addEventListener("click", async () => {
       const book = books.find((item) => String(item.id) === selectedBookId);
       if (!book?.supported) return;
+      activeAnalysisBook = book;
+      savedAnalysisLoadVersion += 1;
       analyzeButton.disabled = true;
       bookPickerTrigger.disabled = true;
       bookSearch.disabled = true;
@@ -1085,42 +1499,56 @@
       sentenceSection.hidden = true;
       frequencySection.hidden = true;
       analysisProgress.hidden = false;
+      renderComparison();
       showStatus("Downloading the EPUB and analyzing its text…");
       const requestId = newAnalysisRequestId();
       const progressController = new AbortController();
       const progressPolling = pollAnalysisProgress(requestId, progressController.signal);
+      let saved = false;
       try {
         const result = await api(`/api/books/${encodeURIComponent(book.id)}/analyze`, {
           method: "POST",
           headers: { "X-Analysis-Request-ID": requestId },
         });
         book.encrypted = false;
-        renderFormatBadge(book);
-        renderAnalysisResult(
-          result.analysis,
-          result.book.title,
-          `Analysis complete for “${result.book.title}”. Results were saved.`,
-          "Analysis complete and saved.",
-          book.id,
-        );
+        if (selectedBookId === String(book.id)) {
+          savedAnalysisLoadVersion += 1;
+          renderFormatBadge(book);
+          renderAnalysisResult(
+            result.analysis,
+            result.book.title,
+            `Analysis complete for “${result.book.title}”. Results were saved.`,
+            "Analysis complete and saved.",
+            book.id,
+          );
+        }
+        saved = true;
       } catch (error) {
         if (error.message === "Encrypted EPUBs are not supported.") {
           book.encrypted = true;
-          renderFormatBadge(book);
+          if (selectedBookId === String(book.id)) renderFormatBadge(book);
         }
-        showStatus(`Analysis failed: ${error.message}`, true);
+        if (selectedBookId === String(book.id)) showStatus(`Analysis failed: ${error.message}`, true);
       } finally {
         progressController.abort();
         await progressPolling;
         analysisProgress.hidden = true;
+        activeAnalysisBook = null;
         resetAnalysisProgress();
-        bookPickerTrigger.disabled = !selectedBookId;
+        bookPickerTrigger.disabled = !bookPickerMenu.querySelector(".book-option");
         bookSearch.disabled = epubBooks().length === 0;
         languageFilter.disabled = epubBooks().length === 0;
-        analyzeButton.disabled = !book?.supported || book?.encrypted === true;
+        const currentBook = books.find((item) => String(item.id) === selectedBookId);
+        analyzeButton.disabled = !currentBook?.supported || currentBook.encrypted === true;
+        if (selectedBookId !== String(book.id) && !status.classList.contains("error")) {
+          showStatus(saved ? `Analysis of “${book.title}” was saved.` : `Analysis of “${book.title}” failed.`, !saved);
+        }
+        if (saved && !comparisonPanel.hidden) void loadComparisonBooks();
+        else renderComparison();
       }
     });
 
+    applyRoute();
     loadLibrary();
   </script>
 </body>

@@ -453,6 +453,32 @@ def test_latest_analysis_route_returns_saved_run(monkeypatch):
     assert result == {"analysis_run_id": "saved-run", "persisted": True}
 
 
+def test_book_comparison_route_returns_saved_summaries(monkeypatch):
+    from web import server
+
+    class FakeRepository:
+        def list_comparison_books(self):
+            return [{"book_id": "17", "title": "Fixture", "statistics": {"total_words": 22}}]
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    assert asyncio.run(server.list_comparison_books()) == {
+        "books": [{"book_id": "17", "title": "Fixture", "statistics": {"total_words": 22}}]
+    }
+
+
+def test_book_comparison_route_hides_storage_errors(monkeypatch):
+    from web import server
+
+    def broken_repository():
+        raise RuntimeError("sensitive database details")
+
+    monkeypatch.setattr(server, "get_analysis_repository", broken_repository)
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(server.list_comparison_books())
+    assert exc_info.value.status_code == 503
+    assert "sensitive" not in exc_info.value.detail
+
+
 def test_distinctive_lemmas_route_returns_repository_comparison(monkeypatch):
     from web import server
 

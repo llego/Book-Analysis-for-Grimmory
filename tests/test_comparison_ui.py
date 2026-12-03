@@ -1,0 +1,372 @@
+"""Browser checks for tab navigation and saved-book comparisons."""
+
+import json
+import shutil
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+
+INDEX_HTML = (Path(__file__).parents[1] / "web/static/index.html").read_text(encoding="utf-8")
+LIBRARY = [
+    {"id": 1, "title": "Alpha", "author": "Ada", "language": "en", "supported": True},
+    {"id": 2, "title": "Beta", "author": "Bea", "language": "fi", "supported": True},
+]
+COMPARISONS = [
+    {"book_id": "1", "title": "Alpha", "author": "Ada", "language": "en",
+     "statistics": {"total_words": 100, "unique_words": 35, "total_chapters": 2}},
+    {"book_id": "2", "title": "Beta", "author": "Bea", "language": "fi",
+     "statistics": {"total_words": 200, "unique_words": 60, "total_chapters": 3}},
+    {"book_id": "3", "title": "Former book", "author": "Cee", "language": "fi",
+     "statistics": {"total_words": 200, "unique_words": None, "total_chapters": 1}},
+]
+
+
+@pytest.fixture
+def browser_page():
+    chromium = shutil.which("chromium")
+    if not chromium:
+        pytest.skip("Chromium is available in the x86_64 Nix dev shell")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, executable_path=chromium)
+        context = browser.new_context(viewport={"width": 1100, "height": 800})
+        page = context.new_page()
+        yield page
+        context.close()
+        browser.close()
+
+
+@pytest.fixture
+def ui_origin():
+    """Serve fixture content for a new tab's initial, unintercepted request."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path in ("/", "/books", "/compare") or path.startswith("/books/"):
+                body = INDEX_HTML.encode()
+                content_type = "text/html"
+            elif path == "/api/books":
+                body = json.dumps({"books": LIBRARY}).encode()
+                content_type = "application/json"
+            elif path.endswith("/analysis/latest"):
+                book_id = int(path.split("/")[3])
+                book = next(book for book in LIBRARY if book["id"] == book_id)
+                body = json.dumps({
+                    "persisted": True,
+                    "book": {"title": book["title"]},
+                    "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
+                }).encode()
+                content_type = "application/json"
+            elif path.endswith("/distinctive-lemmas"):
+                body = b'{"available": false, "reason": "Not enough books"}'
+                content_type = "application/json"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
+             origin="http://book-analysis.test"):
+    comparison_requests = 0
+    requests = []
+    library = LIBRARY if library is None else library
+
+    def handle(route):
+        nonlocal comparison_requests
+        path = urlsplit(route.request.url).path
+        requests.append((route.request.method, path))
+        if path in ("/", "/books", "/compare") or (
+            path.startswith("/books/") and path.removeprefix("/books/").isdigit()
+        ):
+            route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
+            return
+        if path == "/api/books":
+            payload = {"books": library}
+        elif path == "/api/analysis/books":
+            comparison_requests += 1
+            if fail_first and comparison_requests == 1:
+                route.fulfill(status=503, content_type="application/json", body='{"detail":"Storage unavailable"}')
+                return
+            payload = {"books": COMPARISONS if comparisons is None else comparisons}
+        elif path.endswith("/analysis/latest"):
+            book_id = int(path.split("/")[3])
+            book = next(book for book in library if book["id"] == book_id)
+            payload = {
+                "persisted": True,
+                "book": {"title": book["title"]},
+                "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
+            }
+        elif path.endswith("/distinctive-lemmas"):
+            payload = {"available": False, "reason": "Not enough books"}
+        else:
+            route.fulfill(status=404, body="Not found")
+            return
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
+
+    page.context.route("**/*", handle)
+    page.goto(f"{origin}{path}", wait_until="domcontentloaded")
+    expect(page.locator("#book-picker-trigger")).to_be_enabled()
+    if path == "/":
+        expect(page.locator("#results-section")).to_be_visible()
+    return requests
+
+
+def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browser_page):
+    page = browser_page
+    mock_app(page)
+    analysis_tab = page.get_by_role("tab", name="Book analysis")
+    comparison_tab = page.get_by_role("tab", name="Compare books")
+    analysis_tab.focus()
+    page.keyboard.press("ArrowRight")
+    expect(comparison_tab).to_be_focused()
+    expect(comparison_tab).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#panel-analysis")).to_be_hidden()
+    expect(page.locator("#ranking-section")).to_be_visible()
+
+    rows = page.locator("#ranking-table tbody tr")
+    expect(rows).to_have_count(3)
+    assert rows.locator("td:first-child").all_text_contents() == ["1", "1", "3"]
+    assert "Beta" in rows.nth(0).inner_text()
+    expect(rows.nth(0).locator(".ranking-author")).to_have_text("Bea")
+    assert "Former book" in rows.nth(1).inner_text()
+    expect(page.locator("#comparison-chart-section")).to_have_count(0)
+    expect(rows.locator(".bar-fill")).to_have_count(3)
+    assert rows.locator(".bar-fill").evaluate_all("bars => bars.map(bar => bar.style.width)") == [
+        "100%", "100%", "50%"
+    ]
+
+    page.locator("#comparison-metric").select_option("unique_words")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
+    expect(page.locator("#ranking-note")).to_be_visible()
+    page.locator("#comparison-order").select_option("ascending")
+    assert "Alpha" in rows.nth(0).inner_text()
+    widths = rows.locator(".bar-fill").evaluate_all(
+        "bars => bars.map(bar => parseFloat(bar.style.width))"
+    )
+    assert widths == pytest.approx([35 / 60 * 100, 100])
+    page.locator("#comparison-language").select_option("fi")
+    page.locator("#comparison-search").fill("bea")
+    expect(rows).to_have_count(1)
+    page.get_by_role("link", name="Beta", exact=True).click()
+    expect(analysis_tab).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+
+    comparison_tab.click()
+    expect(page.locator("#comparison-search")).to_have_value("bea")
+    expect(page.locator("#comparison-language")).to_have_value("fi")
+    expect(rows).to_have_count(1)
+    page.keyboard.press("Home")
+    expect(analysis_tab).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+
+
+def test_comparison_empty_error_retry_and_mobile_layout(browser_page):
+    page = browser_page
+    page.set_viewport_size({"width": 360, "height": 800})
+    mock_app(page, comparisons=[], fail_first=True)
+    page.get_by_role("tab", name="Compare books").click()
+    expect(page.locator("#comparison-status")).to_contain_text("Storage unavailable")
+    expect(page.locator("#comparison-retry")).to_be_visible()
+    page.locator("#comparison-retry").click()
+    expect(page.locator("#comparison-status")).to_contain_text("No saved analyses yet")
+    expect(page.locator("#ranking-section")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browser_page):
+    page = browser_page
+    page.set_viewport_size({"width": 360, "height": 800})
+    mock_app(page)
+    page.get_by_role("tab", name="Compare books").click()
+    expect(page.locator("#ranking-table tbody tr")).to_have_count(3)
+    expect(page.locator("#ranking-table tbody tr").first.locator("td:last-child")).to_be_visible()
+    expect(page.locator("#ranking-table .ranking-author").first).to_be_visible()
+    expect(page.locator("#ranking-table .bar-track").first).to_be_visible()
+    assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+def test_comparison_bars_handle_all_zero_values(browser_page):
+    page = browser_page
+    comparisons = [
+        {"book_id": str(book["id"]), "title": book["title"], "author": book["author"],
+         "language": book["language"], "statistics": {"total_words": 0}}
+        for book in LIBRARY
+    ]
+    mock_app(page, comparisons=comparisons)
+    page.get_by_role("tab", name="Compare books").click()
+    bars = page.locator("#ranking-table .bar-fill")
+    expect(bars).to_have_count(2)
+    assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
+
+
+def test_book_url_survives_reload_and_browser_history(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/2")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    expect(page.locator("#results-section")).to_be_visible()
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+
+    page.reload()
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Alpha — Ada").click()
+    expect(page).to_have_url("http://book-analysis.test/books/1")
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    page.go_back()
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    page.go_forward()
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(browser_page, ui_origin):
+    page = browser_page
+    path = "/compare?q=bea&language=fi&metric=unique_words&order=ascending"
+    requests = mock_app(page, path=path, origin=ui_origin)
+    expect(page.get_by_role("tab", name="Compare books")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#comparison-search")).to_have_value("bea")
+    expect(page.locator("#comparison-language")).to_have_value("fi")
+    expect(page.locator("#comparison-metric")).to_have_value("unique_words")
+    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
+
+    page.reload()
+    link = page.get_by_role("link", name="Beta", exact=True)
+    expect(link).to_have_attribute("href", "/books/2")
+    with page.context.expect_page(timeout=10000) as popup_info:
+        link.click(modifiers=["Control"])
+    popup = popup_info.value
+    expect(popup).to_have_url(f"{ui_origin}/books/2")
+    expect(popup.locator("#book-title")).to_have_text("Beta")
+    expect(page).to_have_url(f"{ui_origin}{path}")
+    popup.close()
+
+    link.click()
+    expect(page).to_have_url(f"{ui_origin}/books/2")
+    page.go_back()
+    expect(page).to_have_url(f"{ui_origin}{path}")
+    expect(page.locator("#comparison-search")).to_have_value("bea")
+    expect(page.locator("#comparison-language")).to_have_value("fi")
+    expect(page.locator("#comparison-metric")).to_have_value("unique_words")
+    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
+    assert not any(method == "POST" for method, _path in requests)
+
+
+def test_comparison_filter_changes_update_url_and_back_forward_restore_them(browser_page):
+    page = browser_page
+    mock_app(page)
+    expect(page).to_have_url("http://book-analysis.test/books/1")
+    page.get_by_role("tab", name="Compare books").click()
+    expect(page).to_have_url("http://book-analysis.test/compare")
+    page.locator("#comparison-metric").select_option("unique_words")
+    page.locator("#comparison-order").select_option("ascending")
+    page.locator("#comparison-language").select_option("fi")
+    page.locator("#comparison-search").fill("Bea & co")
+    expect(page).to_have_url("http://book-analysis.test/compare?q=Bea+%26+co&language=fi&metric=unique_words&order=ascending")
+    assert parse_qs(urlsplit(page.url).query) == {
+        "q": ["Bea & co"], "language": ["fi"],
+        "metric": ["unique_words"], "order": ["ascending"],
+    }
+    page.go_back()
+    expect(page.locator("#comparison-search")).to_have_value("")
+    expect(page.locator("#comparison-language")).to_have_value("")
+    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    page.go_forward()
+    expect(page.locator("#comparison-search")).to_have_value("Bea & co")
+    expect(page.locator("#comparison-language")).to_have_value("fi")
+
+
+def test_missing_book_url_shows_error_without_selecting_another_book(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/999")
+    expect(page.locator("#status")).to_contain_text("Book 999 was not found")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page).to_have_url("http://book-analysis.test/books/999")
+    assert not any(path.endswith("/analysis/latest") for _method, path in requests)
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Alpha — Ada").click()
+    expect(page).to_have_url("http://book-analysis.test/books/1")
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+
+
+def test_book_url_can_display_unsupported_library_book_without_analyzing(browser_page):
+    page = browser_page
+    library = LIBRARY + [
+        {"id": 3, "title": "Gamma", "author": "Gia", "language": "en", "supported": False},
+    ]
+    requests = mock_app(page, path="/books/3", library=library)
+    expect(page.locator("#book-title")).to_have_text("Gamma")
+    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+    expect(page).to_have_url("http://book-analysis.test/books/3")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+def test_invalid_filters_use_safe_defaults_and_unavailable_language_stays_selected(browser_page):
+    page = browser_page
+    mock_app(page, path="/compare?language=zz&metric=__proto__&order=invalid")
+    expect(page.locator("#comparison-language")).to_have_value("zz")
+    expect(page.locator("#comparison-metric")).to_have_value("total_words")
+    expect(page.locator("#comparison-order")).to_have_value("descending")
+    expect(page.locator("#comparison-status")).to_contain_text("No books match")
+    expect(page).to_have_url("http://book-analysis.test/compare?language=zz")
+
+
+def test_history_navigation_during_analysis_does_not_replace_another_book(browser_page):
+    page = browser_page
+    mock_app(page)
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Bea").click()
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+    page.evaluate("""() => {
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (url, options) => {
+        if (typeof url === 'string' && url.endsWith('/analyze')) {
+          return new Promise(resolve => {
+            window.finishTestAnalysis = () => resolve(new Response(JSON.stringify({
+              book: { title: 'Beta' },
+              analysis: { statistics: { total_words: 999 }, frequencies: [] },
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          });
+        }
+        if (typeof url === 'string' && url.startsWith('/api/analysis/progress/')) {
+          return Promise.resolve(new Response('{"stage":"analyzing"}', {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return originalFetch(url, options);
+      };
+    }""")
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    expect(page.locator("#analysis-progress")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+    page.evaluate("window.finishTestAnalysis()")
+    expect(page.locator("#analysis-progress")).to_be_hidden()
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    expect(page.locator("#stats")).to_contain_text("100")
+    expect(page.locator("#stats")).not_to_contain_text("999")
