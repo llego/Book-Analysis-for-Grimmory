@@ -18,3 +18,17 @@
   untracked environment files.
 - For headless LAN development, bind the web server to `0.0.0.0` and restrict
   access with the host firewall. Do not expose it publicly by default.
+
+## Testing policy
+
+- Prefer meaningful tests over high test coverage.
+- Test observable behavior rather than implementation details.
+- Prioritize business logic, database operations, API endpoints, security and critical user workflows.
+- Prefer integration tests where practical.
+- Add regression tests when fixing bugs.
+- Avoid excessive mocking and redundant tests.
+- Do not create tests for trivial functions or purely cosmetic UI changes.
+- Keep the test suite fast, simple and maintainable.
+- Run relevant existing tests after modifying functionality.
+- Do not modify tests merely to make an incorrect implementation pass.
+- Do not pursue arbitrary code coverage targets.
