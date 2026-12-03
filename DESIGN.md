@@ -56,6 +56,23 @@ per-book rates per 10,000 words; a term needs at least five occurrences in the
 selected book and a smoothed rate at least twice the peer mean. Comparison is
 available when at least three compatible peer books have been analyzed.
 
+The Compare books tab ranks saved statistics with inline comparison bars without
+reanalyzing books. It selects the latest saved run for each Grimmory book ID
+(breaking timestamp ties by run ID, as in the individual view), and offers
+search, analysis-language, metric, and sort-order controls. The API returns
+compact statistics and metadata snapshots, not full lexical payloads. Snapshots
+can include books no longer available from Grimmory; only books in the current
+library can be opened in the individual view. Unique-word counts depend on book
+length and language and are not presented as length-adjusted diversity scores.
+
+The web UI uses explicit paths for book views (`/books/{id}`) and comparison
+(`/compare`), with `/` and `/books` as entry points. Comparison search, language,
+metric, and sort order are encoded in query parameters. FastAPI serves the same
+UI at these paths; client-side navigation and browser history restore the
+corresponding view without reanalyzing a book. Links to unavailable books show
+an error instead of selecting a different book. Query strings may appear in
+browser history and proxy logs.
+
 ## Goals
 
 - Browse and select books from the configured Grimmory instance.
@@ -289,14 +306,15 @@ Grimmory's library mount.
    series, and format. Clearly identify unsupported formats.
 2. **Book detail:** show selected Grimmory metadata, last analysis status, and
    actions to analyze or open the book in Grimmory.
-3. **Analysis view:** show job progress/errors and the fork's existing results
-   (statistics, frequency, sentiment, n-grams, concordance, and other existing
-   sections) using the saved result for the selected run.
-4. **Word index:** search lemmas/forms, view counts and variants, and navigate
+3. **Analysis view:** show progress/errors and the available statistics,
+   frequency and chapter panels using the saved result for the selected run.
+4. **Compare books (implemented):** rank the latest saved statistics with inline
+   comparison bars, filters, and links back to available books.
+5. **Word index:** search lemmas/forms, view counts and variants, and navigate
    from a word to the Grimmory books in which it appears (and back).
-5. **Author comparison:** select authors and compare lemma-based MATTR with the
+6. **Author comparison:** select authors and compare lemma-based MATTR with the
    window size, language, eligible book count, and per-book scores visible.
-6. **History:** show previous runs, timestamps, analyzer/model version, and
+7. **History:** show previous runs, timestamps, analyzer/model version, and
    whether the run matches the current source file.
 
 Keep the existing static UI and FastAPI initially; this avoids introducing a

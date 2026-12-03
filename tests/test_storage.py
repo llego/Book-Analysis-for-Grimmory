@@ -248,6 +248,63 @@ def test_reanalysis_keeps_history_and_reuses_canonical_words(tmp_path):
         }
 
 
+def test_comparison_lists_latest_run_per_book_with_compact_statistics(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    assert repository.list_comparison_books() == []
+
+    first = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    latest = persist_comparison_book(repository, 1, {"word": 3}, total_words=150)
+    other = persist_comparison_book(repository, 2, {"word": 4}, language="fi", total_words=200)
+    with sessions.begin() as session:
+        session.get(AnalysisRun, first).created_at = datetime(2020, 1, 1)
+        latest_run = session.get(AnalysisRun, latest)
+        latest_run.created_at = datetime(2021, 1, 1)
+        latest_run.total_chapters = 3
+        result = session.get(AnalysisResult, (latest, "analysis"))
+        result.payload = {
+            "statistics": {
+                "total_words": 150,
+                "unique_words": 45,
+                "median_sentence_length": 12.5,
+                "estimated_reading_minutes": 1,
+            },
+            "frequencies": [{"word": "private", "count": 100}],
+        }
+        session.get(AnalysisRun, other).created_at = datetime(2022, 1, 1)
+
+    books = repository.list_comparison_books()
+    assert [book["book_id"] for book in books] == ["1", "2"]
+    assert books[0] == {
+        "book_id": "1",
+        "title": "Fixture 1",
+        "author": "Fixture Author",
+        "language": "en",
+        "created_at": "2021-01-01T00:00:00Z",
+        "statistics": {
+            "total_words": 150,
+            "total_chapters": 3,
+            "unique_words": 45,
+            "total_sentences": None,
+            "median_sentence_length": 12.5,
+            "estimated_reading_minutes": 1,
+        },
+    }
+    assert books[1]["language"] == "fi"
+    assert books[1]["statistics"]["total_words"] == 200
+
+
+def test_comparison_breaks_timestamp_ties_like_latest_analysis(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    first = persist_comparison_book(repository, 1, {"word": 1}, total_words=10)
+    second = persist_comparison_book(repository, 1, {"word": 1}, total_words=20)
+    with sessions.begin() as session:
+        for run_id in (first, second):
+            session.get(AnalysisRun, run_id).created_at = datetime(2022, 1, 1)
+        expected = session.get(AnalysisRun, max(first, second)).total_words
+
+    assert repository.list_comparison_books()[0]["statistics"]["total_words"] == expected
+
+
 def test_distinctive_lemma_stats_use_latest_compatible_peer_books(tmp_path):
     repository, sessions = make_repository(tmp_path)
     persist_comparison_book(repository, 1, {"lemon": 50, "common": 100, "rare": 4})

@@ -12,6 +12,15 @@ Grimmory library.
 - **Explore results:** view book statistics, sentence and chapter lengths, a
   word cloud, and a scrollable **Top 100 words** table. Hover over a histogram
   bar to see that lemma's occurrences per 10,000 words.
+- **Compare books:** rank the latest saved analysis of each book with inline
+  bars by word count, unique words, sentences, chapters, median sentence length,
+  or estimated reading time. Filter by title, author, or analysis language. The
+  list uses saved metadata snapshots and can include books no longer in Grimmory.
+- **Share views:** individual books have URLs such as `/books/17`. The `/compare`
+  URL includes the current search, language, metric, and sort order when set;
+  for example, `/compare?language=fi&metric=unique_words&order=ascending`.
+  Opening a link loads saved results and never starts a new analysis. URLs can
+  appear in browser history or proxy logs, including any search text.
 - **Group inflections:** rank words by lemma and show the observed forms that
   contribute to each count—for example, *go*, *went*, and *gone* under *go*.
 - **Find distinctive words:** switch the word cloud to highlight lemmas used

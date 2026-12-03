@@ -68,6 +68,9 @@ def _user_error(e: Exception) -> HTTPException:
 # ── Static / index ─────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
+@app.get("/books", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/books/{book_id:int}", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/compare", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     with open("web/static/index.html", "r", encoding="utf-8") as f:
         return f.read()
@@ -252,6 +255,25 @@ async def get_latest_saved_analysis(book_id: int):
             detail="Saved analysis storage is unavailable or not initialized.",
         ) from exc
     return result or {"persisted": False}
+
+
+@app.get("/api/analysis/books")
+async def list_comparison_books():
+    try:
+        repository = get_analysis_repository()
+        books = await asyncio.to_thread(repository.list_comparison_books)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read saved analyses for book comparison")
+        raise HTTPException(
+            status_code=503,
+            detail="Saved analysis storage is unavailable or not initialized.",
+        ) from exc
+    return {"books": books}
 
 
 @app.get("/api/books/{book_id}/distinctive-lemmas")

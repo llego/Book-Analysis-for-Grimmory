@@ -216,6 +216,51 @@ class AnalysisRepository:
                 "persisted": True,
             }
 
+    def list_comparison_books(self) -> list[dict]:
+        """Return compact statistics from the latest saved run of each book."""
+        ranked_runs = select(
+            AnalysisRun.id,
+            func.row_number().over(
+                partition_by=AnalysisRun.grimmory_book_id,
+                order_by=(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()),
+            ).label("position"),
+        ).subquery()
+        with self._sessions() as session:
+            rows = session.execute(
+                select(AnalysisRun, AnalysisResult.payload)
+                .join(ranked_runs, ranked_runs.c.id == AnalysisRun.id)
+                .join(
+                    AnalysisResult,
+                    and_(
+                        AnalysisResult.analysis_run_id == AnalysisRun.id,
+                        AnalysisResult.name == "analysis",
+                    ),
+                )
+                .where(ranked_runs.c.position == 1)
+                .order_by(AnalysisRun.title, AnalysisRun.grimmory_book_id)
+            ).all()
+            books = []
+            for run, payload in rows:
+                statistics = payload.get("statistics", {}) if isinstance(payload, dict) else {}
+                if not isinstance(statistics, dict):
+                    statistics = {}
+                books.append({
+                    "book_id": run.grimmory_book_id,
+                    "title": run.title,
+                    "author": run.author_display,
+                    "language": run.language_code,
+                    "created_at": f"{run.created_at.isoformat()}Z",
+                    "statistics": {
+                        "total_words": run.total_words,
+                        "total_chapters": run.total_chapters,
+                        "unique_words": statistics.get("unique_words"),
+                        "total_sentences": statistics.get("total_sentences"),
+                        "median_sentence_length": statistics.get("median_sentence_length"),
+                        "estimated_reading_minutes": statistics.get("estimated_reading_minutes"),
+                    },
+                })
+            return books
+
     def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
         """Compare a book's lemmas with the latest compatible peer runs."""
         with self._sessions() as session:
