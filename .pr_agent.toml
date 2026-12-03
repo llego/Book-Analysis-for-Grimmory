@@ -1,0 +1,15 @@
+# PR-Agent configuration (self-hosted, GitHub Action).
+# See https://docs.pr-agent.ai/usage-guide/configuration_reference
+# The API key lives in the repository secret OPENROUTER_KEY.
+
+[config]
+model = "openrouter/~deepseek/deepseek-flash-latest"
+fallback_models = []
+custom_model_max_tokens = 16000
+
+[pr_reviewer]
+enable_large_pr_chunking = true
+max_number_of_calls = 6
+
+[github_action_config]
+pr_actions = ['opened', 'reopened', 'ready_for_review', 'review_requested', 'synchronize']
