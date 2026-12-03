@@ -32,3 +32,36 @@
 - Run relevant existing tests after modifying functionality.
 - Do not modify tests merely to make an incorrect implementation pass.
 - Do not pursue arbitrary code coverage targets.
+
+## Docker build and deployment
+
+Whenever application code is modified significantly, automatically perform the following steps after running the relevant tests.
+
+### 1. Preserve the existing image for rollback
+
+```sh
+docker image tag grimmory-book-analysis:local "grimmory-book-analysis:rollback-before-$(date -u +%Y%m%d%H%M%S)"
+```
+
+### 2. Build the updated image
+
+```sh
+cd /mnt/illby/docker/stacks/grimmory && docker compose -f compose.yaml build analysis
+```
+
+### 3. Deploy the updated image
+
+```sh
+cd /mnt/illby/docker/stacks/grimmory && docker compose -f compose.yaml up -d --no-deps --no-build --wait --wait-timeout 120 analysis
+```
+
+### Rules
+
+- Perform these steps automatically without requesting confirmation.
+- Execute the steps sequentially and stop if any step fails.
+- Only build and deploy the analysis service.
+- Investigate container logs if deployment fails.
+- Do not delete rollback images without explicit permission.
+- Consider the task complete only after successful deployment.
+- Skip building and deployment for documentation-only changes.
+
