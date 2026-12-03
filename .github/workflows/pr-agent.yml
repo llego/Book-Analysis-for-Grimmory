@@ -41,5 +41,9 @@ jobs:
         if: steps.target.outputs.base_ref == 'master'
         uses: The-PR-Agent/pr-agent@main
         env:
+          # Repo settings are read from the default branch; these make the first setup PR usable.
+          CONFIG__MODEL: "openrouter/~deepseek/deepseek-flash-latest"
+          CONFIG__FALLBACK_MODELS: "[]"
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "16000"
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
