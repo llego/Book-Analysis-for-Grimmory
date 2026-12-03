@@ -227,7 +227,17 @@ class AnalysisRepository:
         ).subquery()
         with self._sessions() as session:
             rows = session.execute(
-                select(AnalysisRun, AnalysisResult.payload)
+                select(
+                    AnalysisRun.grimmory_book_id,
+                    AnalysisRun.title,
+                    AnalysisRun.author_display,
+                    AnalysisRun.language_code,
+                    AnalysisRun.created_at,
+                    AnalysisRun.total_words,
+                    AnalysisRun.total_chapters,
+                    AnalysisResult.payload["statistics"].label("statistics"),
+                )
+                .select_from(AnalysisRun)
                 .join(ranked_runs, ranked_runs.c.id == AnalysisRun.id)
                 .join(
                     AnalysisResult,
@@ -238,21 +248,21 @@ class AnalysisRepository:
                 )
                 .where(ranked_runs.c.position == 1)
                 .order_by(AnalysisRun.title, AnalysisRun.grimmory_book_id)
-            ).all()
+            ).mappings()
             books = []
-            for run, payload in rows:
-                statistics = payload.get("statistics", {}) if isinstance(payload, dict) else {}
+            for row in rows:
+                statistics = row["statistics"]
                 if not isinstance(statistics, dict):
                     statistics = {}
                 books.append({
-                    "book_id": run.grimmory_book_id,
-                    "title": run.title,
-                    "author": run.author_display,
-                    "language": run.language_code,
-                    "created_at": f"{run.created_at.isoformat()}Z",
+                    "book_id": row["grimmory_book_id"],
+                    "title": row["title"],
+                    "author": row["author_display"],
+                    "language": row["language_code"],
+                    "created_at": f"{row['created_at'].isoformat()}Z",
                     "statistics": {
-                        "total_words": run.total_words,
-                        "total_chapters": run.total_chapters,
+                        "total_words": row["total_words"],
+                        "total_chapters": row["total_chapters"],
                         "unique_words": statistics.get("unique_words"),
                         "total_sentences": statistics.get("total_sentences"),
                         "median_sentence_length": statistics.get("median_sentence_length"),

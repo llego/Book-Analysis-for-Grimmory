@@ -60,8 +60,10 @@ The Compare books tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
 (breaking timestamp ties by run ID, as in the individual view), and offers
 search, analysis-language, metric, and sort-order controls. The API returns
-compact statistics and metadata snapshots, not full lexical payloads. Snapshots
-can include books no longer available from Grimmory; only books in the current
+compact statistics and metadata snapshots, not full lexical payloads. The
+comparison query reads only the needed run fields and the statistics JSON
+object, avoiding full analysis payloads and metadata snapshots. Snapshots can
+include books no longer available from Grimmory; only books in the current
 library can be opened in the individual view. Unique-word counts depend on book
 length and language and are not presented as length-adjusted diversity scores.
 
