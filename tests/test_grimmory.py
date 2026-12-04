@@ -378,6 +378,15 @@ def test_list_books_rejects_malformed_entries_instead_of_dropping_them():
         client.list_books()
 
 
+def test_list_books_rejects_incomplete_paginated_responses():
+    client, _ = make_client([
+        FakeResponse(payload={"accessToken": "access"}),
+        FakeResponse(payload={"content": [book_payload()], "totalPages": 2, "last": False}),
+    ])
+    with pytest.raises(GrimmoryError, match="incomplete paginated book list"):
+        client.list_books()
+
+
 def test_expired_access_token_refreshes_and_retries_once():
     client, session = make_client([
         FakeResponse(payload={"accessToken": "old", "refreshToken": "refresh-old"}),

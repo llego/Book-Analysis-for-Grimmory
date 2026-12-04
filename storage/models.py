@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -60,6 +61,50 @@ class AnalysisResult(Base):
     )
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class LibraryAnalysisBatch(Base):
+    __tablename__ = "library_analysis_batch"
+    __table_args__ = (
+        UniqueConstraint("active_key", name="uq_library_analysis_active"),
+        Index("ix_library_analysis_created", "created_at"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # A nullable unique key permits any number of finished batches, but only
+    # one active batch, including when two requests arrive simultaneously.
+    active_key: Mapped[str | None] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    scan_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unsupported: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    already_analyzed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    message: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False, default=_utc_now_naive)
+    finished_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+
+
+class LibraryAnalysisItem(Base):
+    __tablename__ = "library_analysis_item"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "grimmory_book_id", name="uq_library_item_book"),
+        Index("ix_library_item_batch_status", "batch_id", "status", "id"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch_id: Mapped[str] = mapped_column(
+        ForeignKey("library_analysis_batch.id", ondelete="CASCADE"), nullable=False
+    )
+    grimmory_book_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(1024), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    error: Mapped[str | None] = mapped_column(String(512))
+    analysis_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("analysis_run.id", ondelete="SET NULL")
+    )
 
 
 class Author(Base):

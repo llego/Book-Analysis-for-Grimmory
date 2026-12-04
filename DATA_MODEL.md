@@ -29,6 +29,30 @@ erDiagram
         json payload
     }
 
+    LIBRARY_ANALYSIS_BATCH {
+        string id PK
+        string active_key UK
+        string mode
+        string status
+        boolean scan_completed
+        int total
+        int unsupported
+        int already_analyzed
+        string message
+        datetime created_at
+        datetime finished_at
+    }
+
+    LIBRARY_ANALYSIS_ITEM {
+        int id PK
+        string batch_id FK
+        string grimmory_book_id
+        string title
+        string status
+        string error
+        string analysis_run_id FK
+    }
+
     AUTHOR {
         int id PK
         string identity_key UK
@@ -72,6 +96,8 @@ erDiagram
     }
 
     ANALYSIS_RUN ||--o{ ANALYSIS_RESULT : contains
+    LIBRARY_ANALYSIS_BATCH ||--o{ LIBRARY_ANALYSIS_ITEM : queues
+    ANALYSIS_RUN o|--o{ LIBRARY_ANALYSIS_ITEM : saved_by
     ANALYSIS_RUN ||--o{ ANALYSIS_RUN_AUTHOR : credits
     AUTHOR ||--o{ ANALYSIS_RUN_AUTHOR : links
     ANALYSIS_RUN ||--o{ BOOK_WORD : indexes
@@ -86,6 +112,15 @@ erDiagram
 - `analysis_run` preserves each successful analysis, so reanalyzing a Grimmory
   book creates another run rather than overwriting history.
 - `analysis_result` stores named JSON result payloads for a run.
+- `library_analysis_batch` records each library scan, mode, state, and summary.
+  A nullable unique `active_key` permits only one active batch. Items represent
+  eligible books in the scan snapshot; unsupported or previously analyzed
+  exclusions are counted on the batch instead.
+- `library_analysis_item` tracks an individual book's status, safe failure
+  message, and successful run. A successful result and its item checkpoint
+  commit in the same transaction, so restart recovery does not repeat a
+  committed reanalysis. Batch and item history is retained until explicitly
+  removed; no automatic deletion is implemented.
 - `analysis_run_author` connects runs and authors. Authors use Grimmory IDs when
   available; otherwise their identity is scoped to the book.
 - `word` stores a canonical lemma per language and part of speech. Its unique
@@ -96,8 +131,6 @@ erDiagram
 - `book_word_form` connects each run/lemma pair to its observed forms and their
   counts. Its composite foreign keys require both the run/lemma link and the
   matching word/form link to exist.
-
-Queued analysis jobs are future work and are not represented in this diagram.
 
 ## Worked example: *Malma station*
 

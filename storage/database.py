@@ -11,21 +11,40 @@ from storage.config import (
     validate_analysis_database_url,
 )
 from storage.repository import AnalysisRepository
+from storage.library_jobs import LibraryJobRepository
 
 
 @lru_cache(maxsize=4)
-def _repository_for_url(database_url: str) -> AnalysisRepository:
+def _sessions_for_url(database_url: str):
     engine = create_engine(
         database_url,
         pool_pre_ping=True,
         pool_recycle=1800,
     )
-    sessions = sessionmaker(bind=engine, expire_on_commit=False)
-    return AnalysisRepository(sessions)
+    return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+@lru_cache(maxsize=4)
+def _repository_for_url(database_url: str) -> AnalysisRepository:
+    return AnalysisRepository(_sessions_for_url(database_url))
+
+
+@lru_cache(maxsize=4)
+def _library_jobs_for_url(database_url: str) -> LibraryJobRepository:
+    return LibraryJobRepository(_sessions_for_url(database_url))
 
 
 def get_analysis_repository() -> AnalysisRepository:
     """Return the repository configured for the dedicated analysis schema."""
+    return _repository_for_url(_configured_url())
+
+
+def get_library_job_repository() -> LibraryJobRepository:
+    """Return the library queue in the same dedicated companion schema."""
+    return _library_jobs_for_url(_configured_url())
+
+
+def _configured_url() -> str:
     database_url = os.environ.get("ANALYSIS_DATABASE_URL", "").strip()
     if not database_url:
         raise AnalysisDatabaseConfigurationError(
@@ -33,4 +52,4 @@ def get_analysis_repository() -> AnalysisRepository:
         )
 
     validate_analysis_database_url(database_url)
-    return _repository_for_url(database_url)
+    return database_url

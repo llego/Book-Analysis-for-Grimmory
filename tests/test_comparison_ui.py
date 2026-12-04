@@ -46,11 +46,14 @@ def ui_origin():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/books", "/compare") or path.startswith("/books/"):
+            if path in ("/", "/books", "/compare", "/library-analysis") or path.startswith("/books/"):
                 body = INDEX_HTML.encode()
                 content_type = "text/html"
             elif path == "/api/books":
                 body = json.dumps({"books": LIBRARY}).encode()
+                content_type = "application/json"
+            elif path == "/api/library-analysis":
+                body = b'{"batch": null}'
                 content_type = "application/json"
             elif path.endswith("/analysis/latest"):
                 book_id = int(path.split("/")[3])
@@ -95,7 +98,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         nonlocal comparison_requests
         path = urlsplit(route.request.url).path
         requests.append((route.request.method, path))
-        if path in ("/", "/books", "/compare") or (
+        if path in ("/", "/books", "/compare", "/library-analysis") or (
             path.startswith("/books/") and path.removeprefix("/books/").isdigit()
         ):
             route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
@@ -106,6 +109,8 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 payload["grimmory_public_url"] = public_url
             if author_ids is not None:
                 payload["grimmory_author_ids"] = author_ids
+        elif path == "/api/library-analysis":
+            payload = {"batch": None}
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -130,15 +135,13 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
     page.context.route("**/*", handle)
     page.goto(f"{origin}{path}", wait_until="domcontentloaded")
     expect(page.locator("#book-picker-trigger")).to_be_enabled()
-    if path == "/":
-        expect(page.locator("#results-section")).to_be_visible()
     return requests
 
 
 def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browser_page):
     page = browser_page
     mock_app(page)
-    analysis_tab = page.get_by_role("tab", name="Book analysis")
+    analysis_tab = page.get_by_role("tab", name="Book details")
     comparison_tab = page.get_by_role("tab", name="Compare books")
     analysis_tab.focus()
     page.keyboard.press("ArrowRight")
@@ -245,6 +248,56 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
     assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
 
 
+@pytest.mark.parametrize("path", ["/", "/books"])
+def test_entry_points_do_not_select_a_book(browser_page, path):
+    page = browser_page
+    requests = mock_app(page, path=path)
+    expect(page).to_have_url(f"http://book-analysis.test{path}")
+    expect(page.locator("#selected-book-label")).to_have_text("Select a book")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page.locator("#results-section")).to_be_hidden()
+    expect(page.get_by_role("button", name="Analyze book")).to_be_disabled()
+    assert not any(url.endswith(("/analysis/latest", "/cover")) for _method, url in requests)
+
+    page.locator("#book-search").fill("No match")
+    expect(page.locator("#status")).to_have_text("No books match the current filters.")
+    page.locator("#book-search").fill("Alpha")
+    expect(page.locator("#status")).to_have_text("Select a book to view its details.")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page).to_have_url(f"http://book-analysis.test{path}")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Alpha — Ada").click()
+    expect(page).to_have_url("http://book-analysis.test/books/1")
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    expect(page.locator("#results-section")).to_be_visible()
+
+    page.go_back()
+    expect(page).to_have_url(f"http://book-analysis.test{path}")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page.locator("#results-section")).to_be_hidden()
+    expect(page.locator("#selected-book-label")).to_have_text("Select a book")
+    page.reload()
+    expect(page.locator("#book-picker-trigger")).to_be_enabled()
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page).to_have_url(f"http://book-analysis.test{path}")
+
+
+def test_filtering_out_selected_book_does_not_select_another(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1")
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    page.locator("#book-search").fill("Beta")
+    expect(page).to_have_url("http://book-analysis.test/books")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page.locator("#results-section")).to_be_hidden()
+    expect(page.locator("#selected-book-label")).to_have_text("Select a book")
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Bea").click()
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+
+
 def test_book_url_survives_reload_and_browser_history(browser_page):
     page = browser_page
     requests = mock_app(page, path="/books/2")
@@ -297,7 +350,7 @@ def test_book_title_link_supports_public_base_path_for_unsupported_book(browser_
     expect(page.locator("#book-title a")).to_have_attribute(
         "href", "https://grimmory.example/base/book/3?tab=view"
     )
-    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Analyze book", exact=True)).to_be_disabled()
 
 
 def test_author_links_resolve_each_name_and_track_book_selection(browser_page):
@@ -309,7 +362,7 @@ def test_author_links_resolve_each_name_and_track_book_selection(browser_page):
         {"id": 2, "title": "Beta", "author": "Dee", "language": "fi", "supported": True,
          "author_records": [{"id": None, "name": "Dee"}]},
     ]
-    requests = mock_app(page, library=library, public_url="https://grimmory.example/base/",
+    requests = mock_app(page, path="/books/1", library=library, public_url="https://grimmory.example/base/",
                         author_ids={"Ada": "11", "Bea": "99", "Dee": "33"})
     authors = page.locator("#book-author")
     links = authors.locator("a")
@@ -337,7 +390,7 @@ def test_author_links_resolve_each_name_and_track_book_selection(browser_page):
 def test_author_names_are_plain_text_without_safe_public_url(browser_page, public_url):
     library = [{"id": 1, "title": "Alpha", "author": "Ada", "language": "en", "supported": True,
                 "author_records": [{"id": None, "name": "Ada"}]}]
-    mock_app(browser_page, library=library, public_url=public_url, author_ids={"Ada": "11"})
+    mock_app(browser_page, path="/books/1", library=library, public_url=public_url, author_ids={"Ada": "11"})
     expect(browser_page.locator("#book-author")).to_have_text("Ada")
     expect(browser_page.locator("#book-author a")).to_have_count(0)
 
@@ -346,7 +399,7 @@ def test_author_names_are_plain_text_for_missing_or_invalid_ids(browser_page):
     library = [{"id": 1, "title": "Alpha", "author": "Ada, Bea, Cee", "language": "en", "supported": True,
                 "author_records": [{"id": None, "name": "Ada"}, {"id": "../wrong", "name": "Bea"},
                                    {"id": None, "name": "Cee"}]}]
-    mock_app(browser_page, library=library, public_url="https://grimmory.example",
+    mock_app(browser_page, path="/books/1", library=library, public_url="https://grimmory.example",
              author_ids={"Ada": "javascript:alert(1)"})
     expect(browser_page.locator("#book-author")).to_have_text("Ada, Bea, Cee")
     expect(browser_page.locator("#book-author a")).to_have_count(0)
@@ -359,7 +412,7 @@ def test_author_names_are_plain_text_for_missing_or_invalid_ids(browser_page):
 )
 def test_book_title_is_plain_text_without_safe_public_url(browser_page, public_url):
     page = browser_page
-    mock_app(page, public_url=public_url)
+    mock_app(page, path="/books/1", public_url=public_url)
     expect(page.locator("#book-title")).to_have_text("Alpha")
     expect(page.locator("#book-title a")).to_have_count(0)
     page.locator("#book-picker-trigger").click()
@@ -405,7 +458,7 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
 def test_comparison_filter_changes_update_url_and_back_forward_restore_them(browser_page):
     page = browser_page
     mock_app(page)
-    expect(page).to_have_url("http://book-analysis.test/books/1")
+    expect(page).to_have_url("http://book-analysis.test/")
     page.get_by_role("tab", name="Compare books").click()
     expect(page).to_have_url("http://book-analysis.test/compare")
     page.locator("#comparison-metric").select_option("unique_words")
@@ -447,7 +500,7 @@ def test_book_url_can_display_unsupported_library_book_without_analyzing(browser
     ]
     requests = mock_app(page, path="/books/3", library=library)
     expect(page.locator("#book-title")).to_have_text("Gamma")
-    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Analyze book", exact=True)).to_be_disabled()
     expect(page).to_have_url("http://book-analysis.test/books/3")
     assert not any(method == "POST" for method, _path in requests)
 
@@ -465,7 +518,7 @@ def test_invalid_filters_use_safe_defaults_and_unavailable_language_stays_select
 
 def test_history_navigation_during_analysis_does_not_replace_another_book(browser_page):
     page = browser_page
-    mock_app(page)
+    mock_app(page, path="/books/1")
     page.locator("#book-picker-trigger").click()
     page.get_by_role("button", name="Beta — Bea").click()
     expect(page).to_have_url("http://book-analysis.test/books/2")
@@ -488,11 +541,11 @@ def test_history_navigation_during_analysis_does_not_replace_another_book(browse
         return originalFetch(url, options);
       };
     }""")
-    page.get_by_role("button", name="Analyze", exact=True).click()
+    page.get_by_role("button", name="Analyze book", exact=True).click()
     expect(page.locator("#analysis-progress")).to_be_visible()
     page.go_back()
     expect(page.locator("#book-title")).to_have_text("Alpha")
-    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Analyze book", exact=True)).to_be_disabled()
     page.evaluate("window.finishTestAnalysis()")
     expect(page.locator("#analysis-progress")).to_be_hidden()
     expect(page.locator("#book-title")).to_have_text("Alpha")

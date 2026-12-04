@@ -40,11 +40,27 @@
     .library-filters input { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
     .library-filters select { flex: 0 1 12rem; min-width: 9rem; color: inherit; background: #111215; }
     @media (max-width: 34rem) {
+      .tabs { gap: .6rem; }
+      .tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: .7rem 0; font-size: .9rem; line-height: 1.2; text-align: center; white-space: normal; }
       .library-filters { flex-direction: column; }
       .library-filters select { width: 100%; }
     }
     button { color: #171513; background: var(--accent); border: 0; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .48; cursor: not-allowed; }
+    .secondary-button { color: #f3f0e9; background: transparent; border: 1px solid #676166; }
+    .secondary-button:hover:not(:disabled) { border-color: var(--accent); }
+    .library-actions, .dialog-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .library-note, .library-job-text { margin: .7rem 0 0; color: var(--muted); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .library-job-text.error { color: var(--danger); }
+    .library-job progress { display: block; width: 100%; height: .55rem; margin: .7rem 0; accent-color: var(--accent); }
+    .library-job button { margin-top: .75rem; }
+    .library-failures { margin-top: .7rem; color: var(--muted); font-size: .85rem; }
+    .library-failures summary { color: var(--accent); cursor: pointer; }
+    .library-failures li { margin: .4rem 0; overflow-wrap: anywhere; }
+    dialog { width: min(32rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; color: inherit; background: var(--panel); }
+    dialog::backdrop { background: #000a; }
+    dialog p { color: var(--muted); line-height: 1.55; }
+    .dialog-actions { justify-content: flex-end; margin-top: 1.25rem; }
     .analysis-progress { height: 3px; margin: .85rem 0 0; overflow: hidden; border-radius: 99px; background: #2a2b30; }
     .analysis-progress span { display: block; width: 32%; height: 100%; border-radius: inherit; background: var(--accent); animation: analysis-progress-slide 1.25s ease-in-out infinite; }
     .analysis-progress.determinate span { width: 0; transform: none; animation: none; transition: width .2s ease-out; }
@@ -169,12 +185,12 @@
   <header>
     <p class="eyebrow">A Grimmory companion</p>
     <h1>Book Analysis</h1>
-    <p>Explore and compare text analyses from your Grimmory library.</p>
   </header>
   <main>
     <div class="tabs" role="tablist" aria-label="Book analysis views">
-      <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book analysis</a>
+      <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book details</a>
       <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
+      <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library analysis</a>
     </div>
     <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
     <section aria-labelledby="choose-heading">
@@ -193,7 +209,7 @@
           </button>
           <div id="book-picker-menu" class="book-picker-menu" role="group" aria-label="Books" hidden></div>
         </div>
-        <button id="analyze-button" type="button" disabled>Analyze</button>
+        <button id="analyze-button" type="button" disabled>Analyze book</button>
       </div>
       <div id="analysis-progress" class="analysis-progress" role="progressbar" aria-label="Book analysis in progress" aria-valuetext="Analysis in progress" hidden><span></span></div>
       <p id="status" role="status" aria-live="polite">Connecting to Grimmory…</p>
@@ -267,6 +283,39 @@
     </section>
     </div>
 
+    <div id="panel-library-analysis" role="tabpanel" aria-labelledby="tab-library-analysis" tabindex="0" hidden>
+      <section aria-labelledby="library-analysis-heading">
+        <h2 id="library-analysis-heading">Library analysis</h2>
+        <div id="library-actions" class="library-actions">
+          <button id="analyze-new-books" type="button" disabled>Analyze new books</button>
+          <button id="reanalyze-all-books" class="secondary-button" type="button" disabled>Reanalyze all books</button>
+        </div>
+        <p class="library-note">“New” means not analyzed yet. Uses the entire library, regardless of search and language filters.</p>
+        <div id="library-job" class="library-job" hidden>
+          <p id="library-job-current" class="library-job-text"></p>
+          <progress id="library-job-progress" max="100" aria-label="Library analysis progress"></progress>
+          <p id="library-job-counts" class="library-job-text"></p>
+          <p id="library-job-note" class="library-job-text">You can leave this page; analysis will continue.</p>
+          <button id="library-job-cancel" class="secondary-button" type="button">Cancel remaining</button>
+        </div>
+        <p id="library-job-status" class="library-job-text" role="status" aria-live="polite"></p>
+        <details id="library-job-failures" class="library-failures" hidden>
+          <summary>View failures</summary>
+          <ul id="library-job-failure-list"></ul>
+          <p id="library-job-failure-error" class="library-job-text error" hidden></p>
+          <button id="library-job-more-failures" class="secondary-button" type="button" hidden>Show more</button>
+        </details>
+        <dialog id="reanalyze-dialog" aria-labelledby="reanalyze-dialog-title">
+          <h2 id="reanalyze-dialog-title">Reanalyze all books?</h2>
+          <p>All supported books will be analyzed, including books already analyzed. Previous results stay saved. This may take a long time and use more database space.</p>
+          <div class="dialog-actions">
+            <button id="reanalyze-dialog-cancel" class="secondary-button" type="button">Cancel</button>
+            <button id="reanalyze-dialog-confirm" type="button">Reanalyze all books</button>
+          </div>
+        </dialog>
+      </section>
+    </div>
+
     <div id="panel-comparison" role="tabpanel" aria-labelledby="tab-comparison" tabindex="0" hidden>
       <section aria-label="Comparison filters">
         <div class="comparison-controls">
@@ -311,6 +360,21 @@
     const bookSearch = document.getElementById("book-search");
     const languageFilter = document.getElementById("language-filter");
     const analyzeButton = document.getElementById("analyze-button");
+    const libraryActions = document.getElementById("library-actions");
+    const analyzeNewBooks = document.getElementById("analyze-new-books");
+    const reanalyzeAllBooks = document.getElementById("reanalyze-all-books");
+    const libraryJob = document.getElementById("library-job");
+    const libraryJobCurrent = document.getElementById("library-job-current");
+    const libraryJobProgress = document.getElementById("library-job-progress");
+    const libraryJobCounts = document.getElementById("library-job-counts");
+    const libraryJobNote = document.getElementById("library-job-note");
+    const libraryJobCancel = document.getElementById("library-job-cancel");
+    const libraryJobStatus = document.getElementById("library-job-status");
+    const libraryFailures = document.getElementById("library-job-failures");
+    const libraryFailureList = document.getElementById("library-job-failure-list");
+    const libraryFailureError = document.getElementById("library-job-failure-error");
+    const libraryMoreFailures = document.getElementById("library-job-more-failures");
+    const reanalyzeDialog = document.getElementById("reanalyze-dialog");
     const status = document.getElementById("status");
     const bookSection = document.getElementById("book-section");
     const resultsSection = document.getElementById("results-section");
@@ -350,6 +414,10 @@
     let activeAnalysisBook = null;
     let lastAnalysisUrl = "/books";
     let lastComparisonUrl = "/compare";
+    let libraryBatch = null;
+    let libraryPollTimer = null;
+    let libraryRequestVersion = 0;
+    let libraryFailureOffset = 0;
     const unspecifiedLanguage = "__unspecified__";
 
     async function api(url, options) {
@@ -366,6 +434,7 @@
     function routeFromLocation() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
       if (path === "/compare") return { view: "comparison" };
+      if (path === "/library-analysis") return { view: "library-analysis" };
       const match = /^\/books\/(\d+)$/.exec(path);
       return { view: "analysis", bookId: match ? match[1].replace(/^0+(?=\d)/, "") : null };
     }
@@ -418,6 +487,11 @@
         updateTabLinks();
         activateTab(tab, focus);
         if (alreadySelected) renderComparison();
+        return;
+      }
+      if (route.view === "library-analysis") {
+        updateTabLinks();
+        activateTab(document.getElementById("tab-library-analysis"), focus);
         return;
       }
       lastAnalysisUrl = route.bookId ? bookUrl(route.bookId) : "/books";
@@ -708,7 +782,7 @@
       description.hidden = !book.description;
 
       analyzeButton.disabled = !analysisProgress.hidden || !book.supported || book.encrypted === true;
-      analyzeButton.textContent = "Analyze";
+      analyzeButton.textContent = "Analyze book";
       showStatus(activeAnalysisBook
         ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
         : book.supported ? "" : "This book is listed in Grimmory but is not an EPUB.");
@@ -1376,7 +1450,7 @@
       return matchesQuery && matchesLanguage;
     }
 
-    function renderBookOptions({ preferredId = selectedBookId, allowFallback = true } = {}) {
+    function renderBookOptions({ preferredId = selectedBookId } = {}) {
       const selectedId = selectedBookId;
       const availableBooks = epubBooks();
       const matchingBooks = availableBooks
@@ -1406,8 +1480,7 @@
         return;
       }
 
-      const selectedBook = matchingBooks.find((book) => String(book.id) === String(preferredId))
-        || (allowFallback ? matchingBooks[0] : null);
+      const selectedBook = matchingBooks.find((book) => String(book.id) === String(preferredId)) || null;
       for (const book of matchingBooks) {
         const option = document.createElement("button");
         option.type = "button";
@@ -1426,6 +1499,9 @@
         renderBook(null);
         selectedBookLabel.textContent = "Select a book";
         bookPickerTrigger.disabled = !analysisProgress.hidden;
+        showStatus(activeAnalysisBook
+          ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
+          : "Select a book to view its details.");
         return;
       }
       renderBook(selectedBook);
@@ -1442,7 +1518,7 @@
           languageFilter.value = "";
         }
         const previousId = selectedBookId;
-        renderBookOptions({ preferredId: bookId, allowFallback: false });
+        renderBookOptions({ preferredId: bookId });
         if (!book) {
           showStatus(`Book ${bookId} was not found or is no longer available in Grimmory.`, true);
         } else if (!book.supported) {
@@ -1452,12 +1528,7 @@
         return;
       }
 
-      renderBookOptions();
-      if (selectedBookId !== null) {
-        lastAnalysisUrl = bookUrl(selectedBookId);
-        writeLocation(lastAnalysisUrl, true);
-        updateTabLinks();
-      }
+      renderBookOptions({ preferredId: null });
     }
 
     async function loadLibrary() {
@@ -1475,10 +1546,6 @@
           applyRoute();
         } else {
           renderBookOptions();
-          if (lastAnalysisUrl === "/books" && selectedBookId !== null) {
-            lastAnalysisUrl = bookUrl(selectedBookId);
-            updateTabLinks();
-          }
         }
         if (!books.length && !routeFromLocation().bookId) {
           selectedBookLabel.textContent = "No books found";
@@ -1497,9 +1564,187 @@
     function libraryFilterChanged() {
       renderBookOptions();
       lastAnalysisUrl = selectedBookId === null ? "/books" : bookUrl(selectedBookId);
-      writeLocation(lastAnalysisUrl, true);
+      const route = routeFromLocation();
+      if (route.view === "analysis" && (selectedBookId !== null || route.bookId !== null)) {
+        writeLocation(lastAnalysisUrl, true);
+      }
       updateTabLinks();
     }
+
+    function libraryBatchIsActive(batch) {
+      return !!batch && ["queued", "scanning", "running", "waiting", "cancelling"].includes(batch.status);
+    }
+
+    function scheduleLibraryRefresh(delay) {
+      clearTimeout(libraryPollTimer);
+      libraryPollTimer = setTimeout(() => { void refreshLibraryAnalysis(); }, delay);
+    }
+
+    function renderLibraryAnalysis(batch) {
+      const previous = libraryBatch;
+      libraryBatch = batch;
+      if (previous?.id !== batch?.id) {
+        libraryFailures.open = false;
+        libraryFailureList.replaceChildren();
+        libraryFailureOffset = 0;
+        libraryFailureError.hidden = true;
+      }
+      const active = libraryBatchIsActive(batch);
+      libraryActions.hidden = active;
+      libraryJob.hidden = !active;
+      analyzeNewBooks.disabled = false;
+      reanalyzeAllBooks.disabled = false;
+      libraryJobStatus.classList.remove("error");
+      libraryJobStatus.textContent = "";
+
+      if (active) {
+        const scanning = !batch.scan_completed;
+        libraryJobCurrent.textContent = batch.status === "waiting"
+          ? batch.message || "Waiting to retry…"
+          : batch.current ? `Analyzing: ${batch.current.title}` : scanning
+            ? "Checking the Grimmory library…" : "Preparing the next book…";
+        if (scanning) {
+          libraryJobProgress.removeAttribute("value");
+          libraryJobProgress.removeAttribute("aria-valuetext");
+          libraryJobCounts.textContent = "";
+        } else {
+          libraryJobProgress.max = Math.max(batch.total, 1);
+          libraryJobProgress.value = batch.processed;
+          libraryJobProgress.setAttribute("aria-valuetext", `${batch.processed} of ${batch.total} books processed`);
+          libraryJobCounts.textContent = `${batch.processed} of ${batch.total} processed · ${batch.succeeded} analyzed · ${batch.failed} failed${batch.skipped ? ` · ${batch.skipped} skipped` : ""}`;
+        }
+        const cancelling = batch.status === "cancelling";
+        libraryJobNote.textContent = cancelling
+          ? "Stopping after the current book. Completed results will be kept."
+          : "You can leave this page; analysis will continue.";
+        libraryJobCancel.disabled = cancelling;
+      } else if (batch) {
+        const unsupported = batch.unsupported ? ` ${batch.unsupported} non-EPUB ${batch.unsupported === 1 ? "book was" : "books were"} skipped.` : "";
+        if (batch.status === "failed") {
+          libraryJobStatus.textContent = batch.message || "Library analysis could not be completed.";
+          libraryJobStatus.classList.add("error");
+        } else if (batch.status === "completed" && batch.total === 0 && batch.mode === "new") {
+          libraryJobStatus.textContent = `No unanalyzed EPUB books found.${unsupported}`;
+        } else if (batch.status === "completed" && batch.total === 0) {
+          libraryJobStatus.textContent = `No EPUB books found to analyze.${unsupported}`;
+        } else {
+          const label = batch.status === "cancelled" ? "Library analysis cancelled" : "Library analysis complete";
+          libraryJobStatus.textContent = `${label}: ${batch.succeeded} analyzed · ${batch.failed} failed${batch.skipped ? ` · ${batch.skipped} skipped` : ""}.${unsupported}`;
+        }
+      }
+
+      libraryFailures.hidden = !batch || !batch.failed;
+      libraryMoreFailures.hidden = !batch || libraryFailureOffset >= batch.failed;
+      if (!libraryFailures.hidden && libraryFailures.open && libraryFailureOffset === 0) {
+        void loadLibraryFailures();
+      }
+      if (previous && batch && previous.id === batch.id && batch.succeeded > previous.succeeded) {
+        const selected = books.find((book) => String(book.id) === selectedBookId);
+        if (selected && !activeAnalysisBook) void loadSavedAnalysis(selected);
+        if (!comparisonPanel.hidden) void loadComparisonBooks();
+      }
+    }
+
+    async function refreshLibraryAnalysis() {
+      const version = ++libraryRequestVersion;
+      try {
+        const result = await api("/api/library-analysis");
+        if (version !== libraryRequestVersion) return;
+        renderLibraryAnalysis(result.batch);
+      } catch (error) {
+        if (version !== libraryRequestVersion) return;
+        analyzeNewBooks.disabled = true;
+        reanalyzeAllBooks.disabled = true;
+        libraryJobStatus.textContent = `Could not load library analysis: ${error.message}`;
+        libraryJobStatus.classList.add("error");
+      } finally {
+        if (version === libraryRequestVersion) scheduleLibraryRefresh(libraryBatchIsActive(libraryBatch) ? 2000 : 15000);
+      }
+    }
+
+    async function startLibraryAnalysis(mode) {
+      clearTimeout(libraryPollTimer);
+      const version = ++libraryRequestVersion;
+      analyzeNewBooks.disabled = true;
+      reanalyzeAllBooks.disabled = true;
+      libraryJobStatus.classList.remove("error");
+      libraryJobStatus.textContent = "Starting library analysis…";
+      try {
+        const result = await api("/api/library-analysis", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: JSON.stringify({ mode }),
+        });
+        if (version === libraryRequestVersion) renderLibraryAnalysis(result.batch);
+      } catch (error) {
+        if (version !== libraryRequestVersion) return;
+        libraryJobStatus.textContent = `Could not start library analysis: ${error.message}`;
+        libraryJobStatus.classList.add("error");
+      } finally {
+        if (version === libraryRequestVersion) scheduleLibraryRefresh(1000);
+      }
+    }
+
+    async function cancelLibraryAnalysis() {
+      if (!libraryBatchIsActive(libraryBatch)) return;
+      clearTimeout(libraryPollTimer);
+      const version = ++libraryRequestVersion;
+      libraryJobCancel.disabled = true;
+      try {
+        const result = await api(`/api/library-analysis/${encodeURIComponent(libraryBatch.id)}/cancel`, {
+          method: "POST", headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        if (version === libraryRequestVersion) renderLibraryAnalysis(result.batch);
+      } catch (error) {
+        if (version !== libraryRequestVersion) return;
+        libraryJobStatus.textContent = `Could not cancel library analysis: ${error.message}`;
+        libraryJobStatus.classList.add("error");
+        libraryJobCancel.disabled = false;
+      } finally {
+        if (version === libraryRequestVersion) scheduleLibraryRefresh(1000);
+      }
+    }
+
+    async function loadLibraryFailures() {
+      if (!libraryBatch || libraryMoreFailures.disabled) return;
+      const batchId = libraryBatch.id;
+      libraryMoreFailures.disabled = true;
+      libraryFailureError.hidden = true;
+      try {
+        const result = await api(`/api/library-analysis/${encodeURIComponent(batchId)}/failures?offset=${libraryFailureOffset}`);
+        if (libraryBatch?.id !== batchId) return;
+        for (const failure of result.failures) {
+          const item = document.createElement("li");
+          item.textContent = `${failure.title}: ${failure.error || "Book analysis failed."}`;
+          libraryFailureList.append(item);
+        }
+        libraryFailureOffset += result.failures.length;
+        libraryMoreFailures.hidden = libraryFailureOffset >= libraryBatch.failed;
+      } catch (error) {
+        if (libraryBatch?.id !== batchId) return;
+        libraryFailureError.textContent = `Could not load failures: ${error.message}`;
+        libraryFailureError.hidden = false;
+        libraryMoreFailures.hidden = false;
+      } finally {
+        libraryMoreFailures.disabled = false;
+      }
+    }
+
+    analyzeNewBooks.addEventListener("click", () => { void startLibraryAnalysis("new"); });
+    reanalyzeAllBooks.addEventListener("click", () => {
+      reanalyzeDialog.showModal();
+      document.getElementById("reanalyze-dialog-cancel").focus();
+    });
+    document.getElementById("reanalyze-dialog-cancel").addEventListener("click", () => reanalyzeDialog.close());
+    document.getElementById("reanalyze-dialog-confirm").addEventListener("click", () => {
+      reanalyzeDialog.close();
+      void startLibraryAnalysis("all");
+    });
+    libraryJobCancel.addEventListener("click", () => { void cancelLibraryAnalysis(); });
+    libraryFailures.addEventListener("toggle", () => {
+      if (libraryFailures.open && libraryFailureOffset === 0) void loadLibraryFailures();
+    });
+    libraryMoreFailures.addEventListener("click", () => { void loadLibraryFailures(); });
 
     bookSearch.addEventListener("input", libraryFilterChanged);
     languageFilter.addEventListener("change", libraryFilterChanged);
@@ -1623,6 +1868,7 @@
 
     applyRoute();
     loadLibrary();
+    void refreshLibraryAnalysis();
   </script>
 </body>
 </html>
