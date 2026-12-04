@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from threading import Event, get_ident
 from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from integrations.grimmory import GrimmoryError, normalize_book
 from storage.library_jobs import ActiveLibraryAnalysisError, LibraryJobRepository
@@ -291,6 +293,59 @@ def test_active_batch_is_unique_and_can_be_cancelled_during_scan(tmp_path):
     assert jobs.get(batch_id)["status"] == "cancelled"
     assert jobs.get(batch_id)["total"] == 0
     assert jobs.start("all") != batch_id
+
+
+@pytest.mark.parametrize("transition", ["resume_scan", "resume_analysis", "fail_scan"])
+def test_cancellation_wins_when_worker_transition_is_delayed(tmp_path, transition):
+    _repository, sessions = make_repository(tmp_path)
+    jobs = LibraryJobRepository(sessions)
+    batch_id = jobs.start("new")
+    jobs.begin_scan(batch_id)
+    if transition == "resume_analysis":
+        jobs.save_snapshot(batch_id, books()[:1])
+    if transition.startswith("resume"):
+        jobs.wait_for_dependency(batch_id, None, "Waiting to retry.")
+
+    update_ready = Event()
+    continue_worker = Event()
+    worker_thread = []
+    engine = sessions.kw["bind"]
+
+    # Let cancellation commit just before the worker writes. A stale
+    # read-then-write would otherwise restore the old state afterward.
+    def delay_worker_update(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if worker_thread and get_ident() == worker_thread[0] and statement.lower().startswith(
+            "update library_analysis_batch"
+        ):
+            update_ready.set()
+            if not continue_worker.wait(timeout=5):
+                raise TimeoutError("Cancellation did not complete in time")
+
+    def transition_batch():
+        worker_thread.append(get_ident())
+        if transition.startswith("resume"):
+            jobs.resume_waiting(batch_id)
+        else:
+            jobs.fail_batch(batch_id, "The scan failed.")
+
+    event.listen(engine, "before_cursor_execute", delay_worker_update)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            worker = pool.submit(transition_batch)
+            try:
+                assert update_ready.wait(timeout=5)
+                assert jobs.cancel(batch_id)
+            finally:
+                continue_worker.set()
+            worker.result(timeout=5)
+    finally:
+        event.remove(engine, "before_cursor_execute", delay_worker_update)
+
+    result = jobs.get(batch_id)
+    assert result["status"] == "cancelling"
+    assert result["message"] is None
+    jobs.finish_cancellation(batch_id)
+    assert jobs.get(batch_id)["status"] == "cancelled"
 
 
 def test_library_routes_require_request_marker_and_hide_storage_errors(tmp_path, monkeypatch):

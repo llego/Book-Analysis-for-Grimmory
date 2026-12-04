@@ -57,6 +57,9 @@ def test_new_action_progress_survives_reload_and_cancel(browser_page):
     new.click()
     expect(page.locator("#library-job-current")).to_have_text("Analyzing: Beta")
     expect(page.locator("#library-job-counts")).to_contain_text("1 of 3 processed")
+    expect(page.locator("#library-actions")).to_be_hidden()
+    expect(page.locator("#analyze-new-books")).to_be_hidden()
+    expect(page.locator("#reanalyze-all-books")).to_be_hidden()
     assert ("POST", "/api/library-analysis", {"mode": "new"}, "XMLHttpRequest") in requests
     page.get_by_role("tab", name="Book details").click()
     expect(page.locator("#library-job")).to_be_hidden()

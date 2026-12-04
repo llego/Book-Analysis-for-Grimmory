@@ -2,7 +2,7 @@
 
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -251,17 +251,25 @@ class LibraryJobRepository:
 
     def resume_waiting(self, batch_id: str) -> None:
         with self._sessions.begin() as session:
-            batch = session.get(LibraryAnalysisBatch, batch_id)
-            if batch is not None and batch.status == "waiting":
-                batch.status = "running" if batch.scan_completed else "queued"
-                batch.message = None
+            # Test the state in the UPDATE itself so a concurrent cancellation
+            # cannot be overwritten after an earlier read of the batch.
+            session.execute(update(LibraryAnalysisBatch).where(
+                LibraryAnalysisBatch.id == batch_id,
+                LibraryAnalysisBatch.status == "waiting",
+            ).values(
+                status=case((LibraryAnalysisBatch.scan_completed.is_(True), "running"), else_="queued"),
+                message=None,
+            ))
 
     def fail_batch(self, batch_id: str, message: str) -> None:
         with self._sessions.begin() as session:
-            batch = session.get(LibraryAnalysisBatch, batch_id)
-            if batch is not None and batch.active_key is not None and batch.status != "cancelling":
-                batch.message = message[:512]
-                self._finish(batch, "failed")
+            session.execute(update(LibraryAnalysisBatch).where(
+                LibraryAnalysisBatch.id == batch_id,
+                LibraryAnalysisBatch.active_key.is_not(None),
+                LibraryAnalysisBatch.status != "cancelling",
+            ).values(
+                status="failed", active_key=None, finished_at=_utc_now_naive(), message=message[:512],
+            ))
 
     def cancel(self, batch_id: str) -> bool:
         with self._sessions.begin() as session:
