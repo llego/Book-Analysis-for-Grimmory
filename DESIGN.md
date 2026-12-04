@@ -247,8 +247,11 @@ should have clear boundaries:
    use the library visible to the configured Grimmory account.
 2. The library endpoint persists a batch and returns immediately. The worker
    snapshots Grimmory's current list. It counts non-EPUB primary files as
-   unsupported and, in `new` mode, excludes book IDs with a saved analysis.
-   Books added after this snapshot are considered on the next scan.
+   unsupported. In `new` mode, it excludes book IDs with a saved analysis and
+   retries failures without one; it does not detect changed files or analyzer
+   versions. The `all` mode reanalyzes supported books and keeps previous runs,
+   which can increase database use. Books added after the snapshot are
+   considered on the next scan.
 3. One worker downloads, validates, parses, and analyzes each queued EPUB. It
    stores each result and its successful item checkpoint in one transaction.
    Individual failures are recorded without stopping the other books; temporary
@@ -264,6 +267,11 @@ There is one active library batch and one worker in a single Uvicorn process;
 individual analyses share the worker's in-process lock. Do not run multiple
 replicas or Uvicorn worker processes with this queue. No Redis/Celery is needed.
 Batch and item history is retained; there is no automatic history cleanup.
+
+API clients can start a batch with `POST /api/library-analysis` and a `mode` of
+`new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
+cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header. See
+the app's API documentation for endpoint details.
 
 ### Data model
 

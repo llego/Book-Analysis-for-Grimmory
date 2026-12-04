@@ -12,17 +12,7 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-### Analyze a library
-
-In the **Library analysis** tab, choose **Analyze new books** to analyze EPUB books without a successfully saved analysis, including previously failed books. Choose **Reanalyze all books** to analyze every supported book, including those already analyzed. Reanalysis keeps older results and can take considerable time and database space. Both actions use the entire library visible to the configured Grimmory account, regardless of the UI's search and language filters. Non-EPUB primary files are skipped; encrypted, invalid, or otherwise unreadable EPUBs are reported as failures.
-
-A background worker processes one book at a time. Progress and failures remain available after closing the page, completed results are saved as they finish, and **Cancel remaining** stops after the current book. If the service restarts, queued books resume and an interrupted book is retried. Temporary Grimmory or database outages are retried; the service must be running for work to continue. Books added after a scan starts are picked up the next time it runs.
-
-“New” means there is no saved analysis for that Grimmory book ID; it does not detect changes to an already analyzed EPUB or a newer analyzer version. Use explicit reanalysis for those cases. A failed reanalysis does not remove a previous result. Batch summaries and per-book failure information remain in the companion database; there is currently no automatic history deletion.
-
-The worker and individual-book analyses share a single-process lock. Run exactly one application instance with one Uvicorn worker; multiple replicas or Uvicorn workers are not supported for this queue. The included Compose configuration uses one process.
-
-For API clients, `POST /api/library-analysis` accepts `{"mode":"new"}` or `{"mode":"all"}`; `GET /api/library-analysis` returns the latest status. Starting or cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header to prevent cross-origin browser forms from triggering these actions. See the app's API documentation for the cancellation and failure-detail endpoints.
+The **Library analysis** tab can analyze new books or reanalyze the entire library in the background. See [DESIGN.md](DESIGN.md#analysis-flow) for details.
 
 Author comparisons using MATTR (moving-average type–token ratio) for length-adjusted vocabulary diversity are planned but not yet available.
 
