@@ -30,7 +30,7 @@
     .tab { display: block; flex: 0 0 auto; min-height: 3rem; padding: .8rem 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; font-weight: 600; white-space: nowrap; text-decoration: none; }
     .tab:hover, .tab[aria-selected="true"] { color: var(--accent); }
     .tab[aria-selected="true"] { border-bottom-color: var(--accent); }
-    .tab:focus-visible, .ranking-book:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .tab:focus-visible, .ranking-book:focus-visible, .ranking-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     section { margin: 1rem 0; padding: clamp(1.1rem, 4vw, 1.7rem); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     h2 { margin: 0 0 1.15rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 500; }
     .picker { display: flex; flex-wrap: wrap; gap: .7rem; }
@@ -66,6 +66,9 @@
     .book-cover { display: block; width: clamp(5.5rem, 16vw, 8rem); aspect-ratio: 2 / 3; flex: 0 0 auto; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #141518; box-shadow: 0 8px 18px #0006; }
     @media (max-width: 34rem) { .book-title-layout { gap: .85rem; } .book-cover { width: 5.25rem; } }
     .book-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.7rem, 5vw, 2.3rem); font-weight: 500; }
+    .book-title a, .book-author a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .15em; }
+    .book-title a:hover, .book-author a:hover { color: var(--accent); text-decoration-color: currentColor; }
+    .book-title a:focus-visible, .book-author a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .book-author { margin: .4rem 0 0; color: var(--muted); }
     .badge { display: inline-flex; align-items: center; min-height: 1.7rem; padding: .25rem .55rem; border: 1px solid #4d493f; border-radius: 99px; color: var(--accent); font-size: .76rem; }
     .badge.unsupported { color: var(--muted); border-color: var(--line); }
@@ -141,6 +144,8 @@
     .ranking-table th:nth-child(2), .ranking-table td:nth-child(2) { width: 40%; color: inherit; }
     .ranking-book { display: inline-block; padding: .2rem 0; color: var(--accent); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
     .ranking-book:hover { text-decoration: underline; }
+    .ranking-sort { display: inline-grid; place-items: center; width: 2rem; min-height: 2rem; margin-left: .4rem; padding: 0; border: 1px solid #49484b; border-radius: 5px; color: var(--accent); background: #25262b; font-size: 1rem; line-height: 1; vertical-align: middle; }
+    .ranking-sort:hover { border-color: var(--accent); }
     .ranking-author { display: block; margin-top: .2rem; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
     .ranking-visual { display: flex; align-items: center; gap: .75rem; }
     .ranking-visual .bar-track { flex: 1 1 auto; min-width: 0; }
@@ -263,9 +268,7 @@
     </div>
 
     <div id="panel-comparison" role="tabpanel" aria-labelledby="tab-comparison" tabindex="0" hidden>
-      <section aria-labelledby="comparison-heading">
-        <h2 id="comparison-heading">Compare books</h2>
-        <p class="chart-caption">Rank the latest saved analysis of each book. No books are reanalyzed.</p>
+      <section aria-label="Comparison filters">
         <div class="comparison-controls">
           <label for="comparison-search">Search title or author
             <input id="comparison-search" type="search" placeholder="Search analyzed books…" disabled>
@@ -283,16 +286,9 @@
               <option value="estimated_reading_minutes">Estimated reading time</option>
             </select>
           </label>
-          <label for="comparison-order">Order
-            <select id="comparison-order" disabled>
-              <option value="descending">Highest first</option>
-              <option value="ascending">Lowest first</option>
-            </select>
-          </label>
         </div>
         <p id="comparison-status" class="comparison-status" role="status" aria-live="polite">Open this tab to load saved analyses.</p>
         <button id="comparison-retry" class="comparison-retry" type="button" hidden>Try again</button>
-        <p class="ranking-note">Language reflects the saved analysis; missing language metadata defaults to English. Saved snapshots can include books no longer in Grimmory.</p>
       </section>
 
       <section id="ranking-section" aria-labelledby="ranking-heading" hidden>
@@ -328,11 +324,10 @@
     const comparisonSearch = document.getElementById("comparison-search");
     const comparisonLanguage = document.getElementById("comparison-language");
     const comparisonMetric = document.getElementById("comparison-metric");
-    const comparisonOrder = document.getElementById("comparison-order");
     const comparisonStatus = document.getElementById("comparison-status");
     const comparisonRetry = document.getElementById("comparison-retry");
     const rankingSection = document.getElementById("ranking-section");
-    const comparisonControls = [comparisonSearch, comparisonLanguage, comparisonMetric, comparisonOrder];
+    const comparisonControls = [comparisonSearch, comparisonLanguage, comparisonMetric];
     const comparisonMetrics = {
       total_words: { label: "Words", unit: "words" },
       unique_words: { label: "Unique words", unit: "unique words" },
@@ -342,11 +337,14 @@
       estimated_reading_minutes: { label: "Estimated reading time", unit: "hours" },
     };
     let books = [];
+    let grimmoryPublicUrl = null;
+    let grimmoryAuthorIds = {};
     let selectedBookId = null;
     let currentAnalysisView = null;
     let comparisonBooks = null;
     let comparisonLoading = false;
     let comparisonLoadVersion = 0;
+    let comparisonOrder = "descending";
     let libraryLoaded = false;
     let savedAnalysisLoadVersion = 0;
     let activeAnalysisBook = null;
@@ -394,7 +392,7 @@
       if (comparisonSearch.value) params.set("q", comparisonSearch.value);
       if (comparisonLanguage.value) params.set("language", comparisonLanguage.value);
       if (comparisonMetric.value !== "total_words") params.set("metric", comparisonMetric.value);
-      if (comparisonOrder.value !== "descending") params.set("order", comparisonOrder.value);
+      if (comparisonOrder !== "descending") params.set("order", comparisonOrder);
       const query = params.toString();
       return `/compare${query ? `?${query}` : ""}`;
     }
@@ -406,7 +404,7 @@
       const metric = params.get("metric");
       comparisonMetric.value = Object.hasOwn(comparisonMetrics, metric) ? metric : "total_words";
       const order = params.get("order");
-      comparisonOrder.value = order === "ascending" ? order : "descending";
+      comparisonOrder = order === "ascending" ? order : "descending";
       lastComparisonUrl = comparisonUrl();
       writeLocation(lastComparisonUrl, true);
     }
@@ -577,6 +575,59 @@
       bookPickerTrigger.setAttribute("aria-expanded", String(open));
     }
 
+    function grimmoryLinkUrl(kind, id) {
+      if (!grimmoryPublicUrl || id === null || id === undefined) return null;
+      if (kind === "author" && !/^[1-9][0-9]*$/.test(String(id))) return null;
+      try {
+        const url = new URL(grimmoryPublicUrl);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+        url.pathname = `${url.pathname.replace(/\/+$/, "")}/${kind}/${encodeURIComponent(String(id))}`;
+        if (kind === "book") url.search = "?tab=view";
+        return url.href;
+      } catch (_error) {
+        return null;
+      }
+    }
+
+    function createGrimmoryLink(label, destination) {
+      const link = document.createElement("a");
+      link.href = destination;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.setAttribute("aria-label", `Open ${label} in Grimmory (opens in a new tab)`);
+      link.textContent = label;
+      return link;
+    }
+
+    function renderBookTitle(book) {
+      const title = book.title || "Untitled";
+      const heading = document.getElementById("book-title");
+      const destination = grimmoryLinkUrl("book", book.id);
+      if (!destination) {
+        heading.textContent = title;
+        return;
+      }
+      heading.replaceChildren(createGrimmoryLink(title, destination));
+    }
+
+    function renderBookAuthors(book) {
+      const container = document.getElementById("book-author");
+      const authors = Array.isArray(book.author_records)
+        ? book.author_records.filter((author) => typeof author?.name === "string" && author.name)
+        : [];
+      if (!authors.length) {
+        container.textContent = book.author || "Unknown author";
+        return;
+      }
+      container.replaceChildren();
+      authors.forEach((author, index) => {
+        if (index) container.append(document.createTextNode(", "));
+        const id = author.id ?? (Object.hasOwn(grimmoryAuthorIds, author.name) ? grimmoryAuthorIds[author.name] : null);
+        const destination = grimmoryLinkUrl("author", id);
+        container.append(destination ? createGrimmoryLink(author.name, destination) : document.createTextNode(author.name));
+      });
+    }
+
     function renderBook(book) {
       const sameBook = book && selectedBookId === String(book.id);
       bookSection.hidden = !book;
@@ -601,8 +652,8 @@
         option.setAttribute("aria-pressed", String(option.dataset.bookId === selectedBookId));
       }
 
-      document.getElementById("book-title").textContent = book.title || "Untitled";
-      document.getElementById("book-author").textContent = book.author || "Unknown author";
+      renderBookTitle(book);
+      renderBookAuthors(book);
       const cover = document.getElementById("book-cover");
       const bookId = String(book.id);
       if (cover.dataset.bookId !== bookId) {
@@ -798,14 +849,14 @@
         return;
       }
 
-      const direction = comparisonOrder.value === "ascending" ? 1 : -1;
+      const direction = comparisonOrder === "ascending" ? 1 : -1;
       rows.sort((left, right) => (
         direction * (left.statistics[metric] - right.statistics[metric])
         || left.title.localeCompare(right.title, undefined, { sensitivity: "base", numeric: true })
         || String(left.book_id).localeCompare(String(right.book_id), undefined, { numeric: true })
       ));
       const metricLabel = comparisonMetrics[metric].label;
-      document.getElementById("ranking-caption").textContent = `${metricLabel} · ${comparisonOrder.value === "ascending" ? "lowest" : "highest"} first · latest saved analysis per book`;
+      document.getElementById("ranking-caption").textContent = `${metricLabel} · ${comparisonOrder === "ascending" ? "lowest" : "highest"} first · latest saved analysis per book`;
       const rankingNote = document.getElementById("ranking-note");
       rankingNote.textContent = "Unique word counts depend on book length and language; they are not a length-adjusted measure of vocabulary diversity.";
       rankingNote.hidden = metric !== "unique_words";
@@ -813,12 +864,32 @@
       const table = document.createElement("table");
       table.className = "ranking-table";
       const head = table.createTHead().insertRow();
-      for (const title of ["Rank", "Book and author", metricLabel]) {
+      for (const title of ["Rank", "Book and author"]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = title;
         head.append(cell);
       }
+      const metricHeader = document.createElement("th");
+      metricHeader.scope = "col";
+      metricHeader.setAttribute("aria-sort", comparisonOrder);
+      metricHeader.append(document.createTextNode(metricLabel));
+      const sortButton = document.createElement("button");
+      sortButton.id = "ranking-sort";
+      sortButton.type = "button";
+      sortButton.className = "ranking-sort";
+      const currentOrder = comparisonOrder === "ascending" ? "lowest" : "highest";
+      const nextOrder = comparisonOrder === "ascending" ? "highest" : "lowest";
+      sortButton.setAttribute("aria-label", `Sort by ${metricLabel}: ${currentOrder} first; switch to ${nextOrder} first`);
+      sortButton.title = `Currently ${currentOrder} first; switch to ${nextOrder} first`;
+      sortButton.textContent = comparisonOrder === "ascending" ? "↑" : "↓";
+      sortButton.addEventListener("click", () => {
+        comparisonOrder = comparisonOrder === "ascending" ? "descending" : "ascending";
+        updateComparisonUrl();
+        document.getElementById("ranking-sort")?.focus({ preventScroll: true });
+      });
+      metricHeader.append(sortButton);
+      head.append(metricHeader);
       const body = table.createTBody();
       const maximum = rows.reduce((largest, book) => Math.max(largest, book.statistics[metric]), 0);
       let rank = 0;
@@ -1393,6 +1464,9 @@
       try {
         const result = await api("/api/books");
         books = result.books || [];
+        grimmoryPublicUrl = typeof result.grimmory_public_url === "string" ? result.grimmory_public_url : null;
+        grimmoryAuthorIds = result.grimmory_author_ids && typeof result.grimmory_author_ids === "object" && !Array.isArray(result.grimmory_author_ids)
+          ? result.grimmory_author_ids : {};
         libraryLoaded = true;
         renderComparison();
         bookSearch.disabled = epubBooks().length === 0;
@@ -1479,7 +1553,6 @@
     comparisonSearch.addEventListener("input", () => updateComparisonUrl(true));
     comparisonLanguage.addEventListener("change", () => updateComparisonUrl());
     comparisonMetric.addEventListener("change", () => updateComparisonUrl());
-    comparisonOrder.addEventListener("change", () => updateComparisonUrl());
     comparisonRetry.addEventListener("click", () => { void loadComparisonBooks(); });
     window.addEventListener("popstate", () => applyRoute());
 

@@ -9,7 +9,12 @@ import pytest
 from fastapi import HTTPException
 
 from analyzer.book_parser import BookParser
-from integrations.grimmory import GrimmoryClient, GrimmoryError, normalize_book
+from integrations.grimmory import (
+    GrimmoryClient,
+    GrimmoryError,
+    get_public_grimmory_url,
+    normalize_book,
+)
 
 
 class FakeResponse:
@@ -113,6 +118,41 @@ def make_client(responses, *, max_download_bytes=2_000_000, max_cover_bytes=20 *
         max_cover_bytes=max_cover_bytes,
     )
     return client, session
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("  https://grimmory.example/  ", "https://grimmory.example"),
+        ("http://localhost:6060/grimmory///", "http://localhost:6060/grimmory"),
+        ("https://[::1]:8443", "https://[::1]:8443"),
+        ("grimmory.example", None),
+        ("//grimmory.example", None),
+        ("javascript:alert(1)", None),
+        ("ftp://grimmory.example", None),
+        ("https://user:password@grimmory.example", None),
+        ("https://@grimmory.example", None),
+        ("https://grimmory.example/?token=secret", None),
+        ("https://grimmory.example/#fragment", None),
+        ("https://grimmory.example:invalid", None),
+        ("https://grimmory.example:65536", None),
+        ("https://[broken", None),
+        ("https://grimmory.example\\@evil.example", None),
+        ("https://grimmory.example/embedded\nnewline", None),
+        ("https://grimmory.example/bad path", None),
+    ],
+)
+def test_public_grimmory_url_validation(monkeypatch, configured, expected):
+    # Never substitute the internal URL when a public URL was not configured.
+    monkeypatch.setenv("GRIMMORY_BASE_URL", "http://grimmory:6060")
+    if configured is None:
+        monkeypatch.delenv("GRIMMORY_PUBLIC_URL", raising=False)
+    else:
+        monkeypatch.setenv("GRIMMORY_PUBLIC_URL", configured)
+
+    assert get_public_grimmory_url() == expected
 
 
 def test_normalize_book_maps_metadata_and_epub_support():
@@ -246,6 +286,86 @@ def test_list_books_logs_in_then_requests_full_metadata():
     assert session.calls[0][2]["json"] == {"username": "reader", "password": "secret"}
     assert session.calls[1][2]["params"] == {"withDescription": "true", "stripForListView": "false"}
     assert session.calls[1][2]["headers"]["Authorization"] == "Bearer access"
+
+
+def test_author_link_targets_require_unique_exact_names_and_valid_ids():
+    response = FakeResponse(payload=[
+        {"id": 17, "name": "Ada Example"},
+        {"id": "18", "name": "Bea Example"},
+        {"id": 19, "name": "Duplicate"},
+        {"id": 20, "name": "Duplicate"},
+        {"id": 21, "name": "Duplicate"},
+        {"id": None, "name": "Ambiguous invalid"},
+        {"id": 22, "name": "Ambiguous invalid"},
+        {"id": "../other", "name": "Bad ID"},
+        {"id": True, "name": "Boolean ID"},
+        {"id": 0, "name": "Zero ID"},
+        {"id": 23, "name": "  "},
+        {"id": 24, "name": None},
+        "not an author",
+    ])
+    client, session = make_client([FakeResponse(payload={"accessToken": "access"}), response])
+
+    assert client.list_author_link_targets() == {"Ada Example": "17", "Bea Example": "18"}
+    assert session.calls[1][0:2] == ("GET", "http://grimmory.test/api/v1/authors")
+    assert response.closed is True
+
+
+@pytest.mark.parametrize("payload", [{"authors": []}, ValueError("bad JSON")])
+def test_author_link_targets_reject_invalid_directory_responses(payload):
+    response = FakeResponse(payload=payload)
+    client, _ = make_client([FakeResponse(payload={"accessToken": "access"}), response])
+
+    with pytest.raises(GrimmoryError, match="author list"):
+        client.list_author_link_targets()
+    assert response.closed is True
+
+
+def test_book_listing_resolves_navigation_targets_without_changing_author_records(monkeypatch):
+    from web import server
+
+    monkeypatch.setenv("GRIMMORY_PUBLIC_URL", "https://grimmory.example")
+    client, session = make_client([
+        FakeResponse(payload={"accessToken": "access"}),
+        FakeResponse(payload=[book_payload()]),
+        FakeResponse(payload=[
+            {"id": 17, "name": "Ada Example"},
+            {"id": 999, "name": "Bea Example"},
+            {"id": 88, "name": "Unrelated author"},
+        ]),
+    ])
+
+    result = asyncio.run(server.list_grimmory_books(client=client))
+
+    assert result["grimmory_author_ids"] == {"Ada Example": "17"}
+    assert result["books"][0]["author_records"] == [
+        {"id": None, "name": "Ada Example"},
+        {"id": "52", "name": "Bea Example"},
+    ]
+    assert [call[1].rsplit("/", 1)[-1] for call in session.calls] == ["login", "books", "authors"]
+
+
+@pytest.mark.parametrize("public_url", ["", "https://grimmory.example"])
+def test_book_listing_survives_author_directory_errors(monkeypatch, public_url):
+    from web import server
+
+    class FakeGrimmory:
+        author_requests = 0
+
+        def list_books(self):
+            return [normalize_book(book_payload())]
+
+        def list_author_link_targets(self):
+            self.author_requests += 1
+            raise GrimmoryError("directory unavailable")
+
+    monkeypatch.setenv("GRIMMORY_PUBLIC_URL", public_url)
+    fake = FakeGrimmory()
+    result = asyncio.run(server.list_grimmory_books(client=fake))
+
+    assert result["books"][0]["id"] == 17
+    assert result["grimmory_author_ids"] == {}
+    assert fake.author_requests == bool(public_url)
 
 
 def test_list_books_rejects_malformed_entries_instead_of_dropping_them():
@@ -390,8 +510,10 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
     }
 
 
-def test_book_listing_and_detail_routes_delegate_to_grimmory():
+def test_book_listing_and_detail_routes_delegate_to_grimmory(monkeypatch):
     from web import server
+
+    monkeypatch.delenv("GRIMMORY_PUBLIC_URL", raising=False)
 
     class FakeGrimmory:
         def list_books(self):

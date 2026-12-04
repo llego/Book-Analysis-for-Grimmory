@@ -86,7 +86,7 @@ def ui_origin():
 
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
-             origin="http://book-analysis.test"):
+             origin="http://book-analysis.test", public_url=None, author_ids=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -102,6 +102,10 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             return
         if path == "/api/books":
             payload = {"books": library}
+            if public_url is not None:
+                payload["grimmory_public_url"] = public_url
+            if author_ids is not None:
+                payload["grimmory_author_ids"] = author_ids
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -145,6 +149,13 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
 
     rows = page.locator("#ranking-table tbody tr")
     expect(rows).to_have_count(3)
+    sort_header = page.locator("#ranking-table th[aria-sort]")
+    sort_button = page.locator("#ranking-sort")
+    expect(sort_header).to_have_attribute("aria-sort", "descending")
+    expect(sort_button).to_have_text("↓")
+    expect(sort_button).to_have_attribute(
+        "aria-label", "Sort by Words: highest first; switch to lowest first"
+    )
     assert rows.locator("td:first-child").all_text_contents() == ["1", "1", "3"]
     assert "Beta" in rows.nth(0).inner_text()
     expect(rows.nth(0).locator(".ranking-author")).to_have_text("Bea")
@@ -159,12 +170,25 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
     expect(rows).to_have_count(2)
     expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
     expect(page.locator("#ranking-note")).to_be_visible()
-    page.locator("#comparison-order").select_option("ascending")
+    sort_button.focus()
+    page.keyboard.press("Enter")
+    expect(sort_button).to_be_focused()
+    expect(sort_header).to_have_attribute("aria-sort", "ascending")
+    expect(sort_button).to_have_text("↑")
+    expect(sort_button).to_have_attribute(
+        "aria-label", "Sort by Unique words: lowest first; switch to highest first"
+    )
+    assert page.evaluate("new URLSearchParams(location.search).get('order')") == "ascending"
     assert "Alpha" in rows.nth(0).inner_text()
     widths = rows.locator(".bar-fill").evaluate_all(
         "bars => bars.map(bar => parseFloat(bar.style.width))"
     )
     assert widths == pytest.approx([35 / 60 * 100, 100])
+    sort_button.click()
+    expect(sort_header).to_have_attribute("aria-sort", "descending")
+    assert page.evaluate("new URLSearchParams(location.search).get('order')") is None
+    assert "Beta" in rows.nth(0).inner_text()
+    sort_button.click()
     page.locator("#comparison-language").select_option("fi")
     page.locator("#comparison-search").fill("bea")
     expect(rows).to_have_count(1)
@@ -203,6 +227,7 @@ def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browse
     expect(page.locator("#ranking-table tbody tr").first.locator("td:last-child")).to_be_visible()
     expect(page.locator("#ranking-table .ranking-author").first).to_be_visible()
     expect(page.locator("#ranking-table .bar-track").first).to_be_visible()
+    expect(page.locator("#ranking-sort")).to_be_visible()
     assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
 
 
@@ -241,6 +266,108 @@ def test_book_url_survives_reload_and_browser_history(browser_page):
     assert not any(method == "POST" for method, _path in requests)
 
 
+def test_book_title_links_to_grimmory_and_tracks_selection(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/2", public_url="https://grimmory.cri.su/")
+    title_link = page.locator("#book-title a")
+    expect(title_link).to_have_text("Beta")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    expect(title_link).to_have_attribute("target", "_blank")
+    expect(title_link).to_have_attribute("rel", "noopener noreferrer")
+    expect(title_link).to_have_attribute("aria-label", "Open Beta in Grimmory (opens in a new tab)")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Alpha — Ada").click()
+    expect(title_link).to_have_text("Alpha")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/1?tab=view")
+    page.go_back()
+    expect(title_link).to_have_text("Beta")
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    page.reload()
+    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+def test_book_title_link_supports_public_base_path_for_unsupported_book(browser_page):
+    page = browser_page
+    library = LIBRARY + [
+        {"id": 3, "title": "Gamma", "author": "Gia", "language": "en", "supported": False},
+    ]
+    mock_app(page, path="/books/3", library=library, public_url="https://grimmory.example/base/")
+    expect(page.locator("#book-title a")).to_have_attribute(
+        "href", "https://grimmory.example/base/book/3?tab=view"
+    )
+    expect(page.get_by_role("button", name="Analyze", exact=True)).to_be_disabled()
+
+
+def test_author_links_resolve_each_name_and_track_book_selection(browser_page):
+    page = browser_page
+    library = [
+        {"id": 1, "title": "Alpha", "author": "Ada, Bea, Cee", "language": "en", "supported": True,
+         "author_records": [{"id": None, "name": "Ada"}, {"id": "22", "name": "Bea"},
+                            {"id": None, "name": "Cee"}]},
+        {"id": 2, "title": "Beta", "author": "Dee", "language": "fi", "supported": True,
+         "author_records": [{"id": None, "name": "Dee"}]},
+    ]
+    requests = mock_app(page, library=library, public_url="https://grimmory.example/base/",
+                        author_ids={"Ada": "11", "Bea": "99", "Dee": "33"})
+    authors = page.locator("#book-author")
+    links = authors.locator("a")
+    expect(authors).to_have_text("Ada, Bea, Cee")
+    expect(links).to_have_count(2)
+    expect(links.nth(0)).to_have_attribute("href", "https://grimmory.example/base/author/11")
+    expect(links.nth(1)).to_have_attribute("href", "https://grimmory.example/base/author/22")
+    expect(links.nth(0)).to_have_attribute("target", "_blank")
+    expect(links.nth(0)).to_have_attribute("rel", "noopener noreferrer")
+    expect(links.nth(0)).to_have_attribute("aria-label", "Open Ada in Grimmory (opens in a new tab)")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Dee").click()
+    expect(authors).to_have_text("Dee")
+    expect(links).to_have_count(1)
+    expect(links.first).to_have_attribute("href", "https://grimmory.example/base/author/33")
+    page.go_back()
+    expect(authors).to_have_text("Ada, Bea, Cee")
+    page.reload()
+    expect(links.first).to_have_attribute("href", "https://grimmory.example/base/author/11")
+    assert not any(method == "POST" for method, _path in requests)
+
+
+@pytest.mark.parametrize("public_url", [None, "javascript:alert(1)", "https://user:secret@grimmory.example"])
+def test_author_names_are_plain_text_without_safe_public_url(browser_page, public_url):
+    library = [{"id": 1, "title": "Alpha", "author": "Ada", "language": "en", "supported": True,
+                "author_records": [{"id": None, "name": "Ada"}]}]
+    mock_app(browser_page, library=library, public_url=public_url, author_ids={"Ada": "11"})
+    expect(browser_page.locator("#book-author")).to_have_text("Ada")
+    expect(browser_page.locator("#book-author a")).to_have_count(0)
+
+
+def test_author_names_are_plain_text_for_missing_or_invalid_ids(browser_page):
+    library = [{"id": 1, "title": "Alpha", "author": "Ada, Bea, Cee", "language": "en", "supported": True,
+                "author_records": [{"id": None, "name": "Ada"}, {"id": "../wrong", "name": "Bea"},
+                                   {"id": None, "name": "Cee"}]}]
+    mock_app(browser_page, library=library, public_url="https://grimmory.example",
+             author_ids={"Ada": "javascript:alert(1)"})
+    expect(browser_page.locator("#book-author")).to_have_text("Ada, Bea, Cee")
+    expect(browser_page.locator("#book-author a")).to_have_count(0)
+
+
+@pytest.mark.parametrize(
+    "public_url",
+    [None, "", "javascript:alert(1)", "ftp://grimmory.example", "https://user:secret@grimmory.example",
+     "https://grimmory.example/?token=secret", "https://grimmory.example/#fragment"],
+)
+def test_book_title_is_plain_text_without_safe_public_url(browser_page, public_url):
+    page = browser_page
+    mock_app(page, public_url=public_url)
+    expect(page.locator("#book-title")).to_have_text("Alpha")
+    expect(page.locator("#book-title a")).to_have_count(0)
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Bea").click()
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    expect(page.locator("#book-title a")).to_have_count(0)
+
+
 def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(browser_page, ui_origin):
     page = browser_page
     path = "/compare?q=bea&language=fi&metric=unique_words&order=ascending"
@@ -249,7 +376,7 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
     expect(page.locator("#comparison-search")).to_have_value("bea")
     expect(page.locator("#comparison-language")).to_have_value("fi")
     expect(page.locator("#comparison-metric")).to_have_value("unique_words")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
 
     page.reload()
@@ -270,7 +397,7 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
     expect(page.locator("#comparison-search")).to_have_value("bea")
     expect(page.locator("#comparison-language")).to_have_value("fi")
     expect(page.locator("#comparison-metric")).to_have_value("unique_words")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
     assert not any(method == "POST" for method, _path in requests)
 
@@ -282,7 +409,7 @@ def test_comparison_filter_changes_update_url_and_back_forward_restore_them(brow
     page.get_by_role("tab", name="Compare books").click()
     expect(page).to_have_url("http://book-analysis.test/compare")
     page.locator("#comparison-metric").select_option("unique_words")
-    page.locator("#comparison-order").select_option("ascending")
+    page.locator("#ranking-sort").click()
     page.locator("#comparison-language").select_option("fi")
     page.locator("#comparison-search").fill("Bea & co")
     expect(page).to_have_url("http://book-analysis.test/compare?q=Bea+%26+co&language=fi&metric=unique_words&order=ascending")
@@ -293,7 +420,7 @@ def test_comparison_filter_changes_update_url_and_back_forward_restore_them(brow
     page.go_back()
     expect(page.locator("#comparison-search")).to_have_value("")
     expect(page.locator("#comparison-language")).to_have_value("")
-    expect(page.locator("#comparison-order")).to_have_value("ascending")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     page.go_forward()
     expect(page.locator("#comparison-search")).to_have_value("Bea & co")
     expect(page.locator("#comparison-language")).to_have_value("fi")
@@ -330,9 +457,10 @@ def test_invalid_filters_use_safe_defaults_and_unavailable_language_stays_select
     mock_app(page, path="/compare?language=zz&metric=__proto__&order=invalid")
     expect(page.locator("#comparison-language")).to_have_value("zz")
     expect(page.locator("#comparison-metric")).to_have_value("total_words")
-    expect(page.locator("#comparison-order")).to_have_value("descending")
     expect(page.locator("#comparison-status")).to_contain_text("No books match")
     expect(page).to_have_url("http://book-analysis.test/compare?language=zz")
+    page.locator("#comparison-language").select_option("")
+    expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "descending")
 
 
 def test_history_navigation_during_analysis_does_not_replace_another_book(browser_page):

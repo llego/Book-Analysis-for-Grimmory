@@ -6,7 +6,7 @@ import re
 import threading
 from pathlib import PurePath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -18,6 +18,29 @@ class GrimmoryError(Exception):
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+
+
+def get_public_grimmory_url() -> str | None:
+    """Return a safe browser-facing URL, independent of the internal API URL."""
+    value = os.getenv("GRIMMORY_PUBLIC_URL", "").strip()
+    if not value or "\\" in value or any(char.isspace() or ord(char) < 32 for char in value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            return None
+        # Access validates the port, including invalid or out-of-range values.
+        _ = parsed.port
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+    except ValueError:
+        return None
 
 
 def _author_records(value: Any) -> list[dict[str, str | None]]:
@@ -325,6 +348,37 @@ class GrimmoryClient:
             raise GrimmoryError("Grimmory returned invalid JSON for the book list.") from exc
         finally:
             response.close()
+
+    def list_author_link_targets(self) -> dict[str, str]:
+        """Resolve unique exact names for links without assigning author identities."""
+        response = self._request("GET", "/api/v1/authors")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise GrimmoryError("Grimmory returned invalid JSON for the author list.") from exc
+        finally:
+            response.close()
+        if not isinstance(payload, list):
+            raise GrimmoryError("Grimmory returned an unexpected author list.")
+
+        targets = {}
+        seen = set()
+        for author in payload:
+            if not isinstance(author, dict) or not isinstance(author.get("name"), str):
+                continue
+            name = author["name"].strip()
+            if not name:
+                continue
+            if name in seen:
+                targets.pop(name, None)
+                continue
+            seen.add(name)
+            author_id = author.get("id")
+            if isinstance(author_id, (int, str)) and not isinstance(author_id, bool):
+                author_id = str(author_id)
+                if re.fullmatch(r"[1-9][0-9]*", author_id):
+                    targets[name] = author_id
+        return targets
 
     def get_book(self, book_id: int) -> dict[str, Any]:
         response = self._request(

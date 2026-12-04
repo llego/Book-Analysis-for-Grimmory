@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
-from integrations.grimmory import GrimmoryClient, GrimmoryError
+from integrations.grimmory import GrimmoryClient, GrimmoryError, get_public_grimmory_url
 from web.analysis_progress import AnalysisProgressStore
 from storage.database import (
     AnalysisDatabaseConfigurationError,
@@ -81,7 +81,21 @@ async def serve_index():
 @app.get("/api/books")
 async def list_grimmory_books(client: GrimmoryClient = Depends(get_grimmory_client)):
     books = await asyncio.to_thread(client.list_books)
-    return {"books": books}
+    public_url = get_public_grimmory_url()
+    author_ids = {}
+    missing_author_names = {
+        author["name"]
+        for book in books
+        for author in book.get("author_records", [])
+        if author.get("id") is None
+    }
+    if public_url and missing_author_names:
+        try:
+            targets = await asyncio.to_thread(client.list_author_link_targets)
+            author_ids = {name: author_id for name, author_id in targets.items() if name in missing_author_names}
+        except GrimmoryError:
+            logger.warning("Could not retrieve Grimmory authors for links; displaying plain names.")
+    return {"books": books, "grimmory_public_url": public_url, "grimmory_author_ids": author_ids}
 
 
 @app.get("/api/books/{book_id}")
