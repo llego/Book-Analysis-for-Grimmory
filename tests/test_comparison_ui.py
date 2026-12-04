@@ -268,10 +268,10 @@ def test_book_url_survives_reload_and_browser_history(browser_page):
 
 def test_book_title_links_to_grimmory_and_tracks_selection(browser_page):
     page = browser_page
-    requests = mock_app(page, path="/books/2", public_url="https://grimmory.cri.su/")
+    requests = mock_app(page, path="/books/2", public_url="https://grimmory.example.com/")
     title_link = page.locator("#book-title a")
     expect(title_link).to_have_text("Beta")
-    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    expect(title_link).to_have_attribute("href", "https://grimmory.example.com/book/2?tab=view")
     expect(title_link).to_have_attribute("target", "_blank")
     expect(title_link).to_have_attribute("rel", "noopener noreferrer")
     expect(title_link).to_have_attribute("aria-label", "Open Beta in Grimmory (opens in a new tab)")
@@ -279,12 +279,12 @@ def test_book_title_links_to_grimmory_and_tracks_selection(browser_page):
     page.locator("#book-picker-trigger").click()
     page.get_by_role("button", name="Alpha — Ada").click()
     expect(title_link).to_have_text("Alpha")
-    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/1?tab=view")
+    expect(title_link).to_have_attribute("href", "https://grimmory.example.com/book/1?tab=view")
     page.go_back()
     expect(title_link).to_have_text("Beta")
-    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    expect(title_link).to_have_attribute("href", "https://grimmory.example.com/book/2?tab=view")
     page.reload()
-    expect(title_link).to_have_attribute("href", "https://grimmory.cri.su/book/2?tab=view")
+    expect(title_link).to_have_attribute("href", "https://grimmory.example.com/book/2?tab=view")
     assert not any(method == "POST" for method, _path in requests)
 
 

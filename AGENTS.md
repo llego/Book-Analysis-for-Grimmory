@@ -3,8 +3,9 @@
 ## Workflow
 
 - Before implementation work, read `README.md` and `DESIGN.md`.
-- Use `nix develop` for the development environment and `uv` for Python
-  dependencies. Run tests with `uv run pytest tests/ -v`.
+- Use the separate Docker development stack for running the app. Use
+  `nix develop` and `uv` for Python dependencies and tests; run tests with
+  `uv run pytest tests/ -v`.
 - Keep Grimmory API integration separate from the analysis engine.
 - Keep `DESIGN.md` aligned with durable architecture decisions.
 
@@ -33,9 +34,24 @@
 - Do not modify tests merely to make an incorrect implementation pass.
 - Do not pursue arbitrary code coverage targets.
 
-## Docker build and deployment
+## Docker development
 
-Whenever application code is modified significantly, automatically perform the following steps after running the relevant tests.
+- Use `compose.dev.yaml` with the untracked `.env.dev` for the development app
+  and its separate MariaDB instance. Never point it at production analysis data.
+- Start or rebuild the stack when needed with
+  `docker compose --env-file .env.dev -f compose.dev.yaml up -d --build --wait`.
+  Changes in mounted Python packages reload automatically; do not rebuild or
+  restart production for ordinary development. Restart `analysis-dev` after
+  migration changes and rebuild after dependency or unmounted-file changes.
+- Keep the development port restricted to trusted clients. Never delete its
+  database volume without explicit permission.
+
+## Production deployment
+
+Only build or deploy the production analysis service when explicitly requested.
+When requested, run the following steps sequentially after the relevant tests,
+from the Grimmory Compose stack directory specified in local machine instructions.
+If the directory is unknown, ask rather than guessing.
 
 ### 1. Preserve the existing image for rollback
 
@@ -46,22 +62,20 @@ docker image tag grimmory-book-analysis:local "grimmory-book-analysis:rollback-b
 ### 2. Build the updated image
 
 ```sh
-cd /mnt/illby/docker/stacks/grimmory && docker compose -f compose.yaml build analysis
+docker compose -f compose.yaml build analysis
 ```
 
 ### 3. Deploy the updated image
 
 ```sh
-cd /mnt/illby/docker/stacks/grimmory && docker compose -f compose.yaml up -d --no-deps --no-build --wait --wait-timeout 120 analysis
+docker compose -f compose.yaml up -d --no-deps --no-build --wait --wait-timeout 120 analysis
 ```
 
 ### Rules
 
-- Perform these steps automatically without requesting confirmation.
 - Execute the steps sequentially and stop if any step fails.
 - Only build and deploy the analysis service.
 - Investigate container logs if deployment fails.
 - Do not delete rollback images without explicit permission.
-- Consider the task complete only after successful deployment.
-- Skip building and deployment for documentation-only changes.
-
+- When production deployment is requested, consider the task complete only
+  after successful deployment.

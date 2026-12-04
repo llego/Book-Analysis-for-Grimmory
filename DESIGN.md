@@ -8,9 +8,8 @@
 
 Build a self-hosted companion to Grimmory that lets a user choose a book in their
 Grimmory library, run the analysis capabilities in this repository, and view
-those results alongside Grimmory's book metadata. The companion runs as another
-service in `/mnt/illby/docker/stacks/grimmory` and keeps its own persistent
-analysis data.
+those results alongside Grimmory's book metadata. The companion runs as a
+separate service and keeps its own persistent analysis data.
 
 ### Current implementation
 
@@ -333,8 +332,7 @@ analysis data. Remove wildcard CORS for the single-origin deployment.
 
 ## Deployment and configuration
 
-Add an `analysis` service to the existing Compose project in
-`/mnt/illby/docker/stacks/grimmory`. It should:
+Add an `analysis` service to the existing Grimmory Compose project. It should:
 
 - Join the same internal Compose network as `grimmory` and `mariadb`.
 - Connect to Grimmory by its Compose service name, not a public URL.
@@ -351,12 +349,9 @@ Add an `analysis` service to the existing Compose project in
 - The admin URL is present in the analysis container's Docker configuration
   metadata, where Docker administrators can inspect it. The entrypoint unsets
   it before starting Uvicorn, so the web-server process does not inherit it.
-- Listen on the container interface and publish the UI through VPS Traefik at
-  `https://book-analysis.vpn.cri.su`. Use Traefik-Kop and the
-  `tailnet-only@file` middleware so the route is available only to Tailnet
-  clients. Bind the host port only to crisuflix's Tailnet IP; do not add a LAN
-  firewall opening or expose the app publicly. Direct Tailnet access is also
-  available at `http://crisuflix.tailnet.cri.su:8455/`.
+- Listen on the container interface and bind the published UI port to loopback
+  by default. For remote access, use a private interface and restrict access to
+  trusted clients with a firewall or private VPN; do not expose the app publicly.
 
 Configuration should include the Grimmory base URL and API user credentials,
 the analysis database URL, a separate bootstrap-admin URL used at container
@@ -367,23 +362,20 @@ real tokens, passwords, library paths, or database dumps.
 
 ## Development environment
 
-Use a `flake.nix` development shell for `nix develop`, providing the Python
-version pinned in `.python-version` (currently 3.13), `uv`, and the system tools
-needed to build/test the existing scientific Python
-dependencies and language models. Keep `uv` and the checked-in `uv.lock` as the
-source of truth for Python packages; Nix supplies the interpreter/tooling and
-reproducible system environment. Development should cover dependency sync,
-tests, model provisioning, and local server startup without requiring Docker.
-Because development runs on a headless server, the app must be startable with
-`--host 0.0.0.0` and a configurable port (for example,
-`uv run main.py --server --host 0.0.0.0 --port 8455`). The developer can then
-open `http://crisuflix.tailnet.cri.su:8455/` over the Tailnet. Do not bind the
-host port only to loopback; a separate LAN firewall opening is not required for
-the current Tailnet access path.
+Run the development app with `compose.dev.yaml`: a separate reload-enabled
+companion uses a dedicated MariaDB container and persistent volume, while
+accessing Grimmory only through its read-only API. Mount source directories
+read-only and keep development credentials in an untracked `.env.dev`. The
+database has no published host port, and the UI binds to loopback by default;
+remote access must use a private interface restricted to trusted clients. Never
+point development at the deployed analysis database or expose the UI publicly.
 
-Configure required linguistic models in known data paths and avoid an
-undocumented network download during normal startup; provision pinned models
-explicitly for development and the container image/runtime.
+Use the `flake.nix` development shell and `uv` for host-side tests. The shell
+provides the Python version pinned in `.python-version` and tooling; `uv.lock`
+remains the source of truth for Python packages. Provision linguistic resources
+in the application image. Changes in mounted Python packages reload in the
+development container; dependency and other unmounted-file changes require an
+image rebuild, and migration changes require a restart to run bootstrap.
 
 For deployment, build a versioned container image from the same Python project
 and use the same locked application dependencies. Keep dev-only tooling out of
@@ -424,7 +416,7 @@ the runtime image.
    index and comparison endpoints are implemented.
 7. [x] Add the companion and one-shot database bootstrap services to the stack
    Compose file, with an app-only DB URL and an initializer-only admin secret.
-   Tailnet firewall setup, backup/restore notes, and operational deployment
+   Private-network firewall setup, backup/restore notes, and operational deployment
    verification remain.
 
 ## References

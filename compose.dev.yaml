@@ -1,0 +1,82 @@
+name: grimmory-book-analysis-dev
+
+services:
+  mariadb-dev:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ANALYSIS_DEV_DB_ROOT_PASSWORD:?Set ANALYSIS_DEV_DB_ROOT_PASSWORD}
+      MARIADB_ROOT_HOST: "%"
+    volumes:
+      - analysis-dev-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  analysis-dev:
+    image: grimmory-book-analysis:dev
+    user: "${ANALYSIS_DEV_UID:-1000}:${ANALYSIS_DEV_GID:-1000}"
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ANALYSIS_DATABASE_URL: mysql+pymysql://analysis_app:${ANALYSIS_DEV_DB_PASSWORD:?Set ANALYSIS_DEV_DB_PASSWORD}@mariadb-dev:3306/grimmory_book_analysis?charset=utf8mb4
+      ANALYSIS_DB_ADMIN_URL: mysql+pymysql://root:${ANALYSIS_DEV_DB_ROOT_PASSWORD:?Set ANALYSIS_DEV_DB_ROOT_PASSWORD}@mariadb-dev:3306/mysql
+      GRIMMORY_BASE_URL: ${GRIMMORY_DEV_BASE_URL:?Set GRIMMORY_DEV_BASE_URL}
+      GRIMMORY_USERNAME: ${GRIMMORY_DEV_USERNAME:?Set GRIMMORY_DEV_USERNAME}
+      GRIMMORY_PASSWORD: ${GRIMMORY_DEV_PASSWORD:?Set GRIMMORY_DEV_PASSWORD}
+      GRIMMORY_PUBLIC_URL: ${GRIMMORY_DEV_PUBLIC_URL:-}
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      mariadb-dev:
+        condition: service_healthy
+    ports:
+      - target: 8455
+        published: ${ANALYSIS_DEV_PORT:-8456}
+        host_ip: ${ANALYSIS_DEV_BIND_ADDRESS:-127.0.0.1}
+        protocol: tcp
+    volumes:
+      - ./analyzer:/app/analyzer:ro
+      - ./integrations:/app/integrations:ro
+      - ./storage:/app/storage:ro
+      - ./web:/app/web:ro
+      - ./migrations:/app/migrations:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+    command:
+      - python
+      - -m
+      - uvicorn
+      - web.server:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8455"
+      - --reload
+      - --reload-dir
+      - /app/analyzer
+      - --reload-dir
+      - /app/integrations
+      - --reload-dir
+      - /app/storage
+      - --reload-dir
+      - /app/web
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(('127.0.0.1', 8455), timeout=2).close()
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  analysis-dev-db:
