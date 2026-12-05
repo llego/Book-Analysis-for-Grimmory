@@ -358,10 +358,10 @@ usage or reclaimable space. Summary book and token totals use retained complete
 runs; lemma and form totals count stored vocabulary, including stopwords. The
 per-table row counts remain MariaDB estimates, so they need not match the exact
 vocabulary totals. Statistics refresh on tab entry, manually, and after a batch
-finishes, not on each progress poll. The Library tab also shows analyzed-book,
-lemma, word-form, and token totals by analysis language with exact grouped
-counts; the summary total is the sum of those groups, and missing or unsupported
-language metadata uses the normal English fallback. Table previews fetch up to three primary-key-ordered rows
+finishes, not on each progress poll. The Library tab's Summary section also shows analyzed-book, lemma, word-form,
+and token totals by analysis language with exact grouped counts; the summary
+total is the sum of those groups, and missing or unsupported language metadata
+uses the normal English fallback. Table previews fetch up to three primary-key-ordered rows
 on demand, limit long values at the database, and render them as text. They may
 contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG

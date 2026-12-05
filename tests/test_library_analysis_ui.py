@@ -272,6 +272,7 @@ def test_database_overview_previews_sorting_and_private_content(browser_page):
     assert sum(path.endswith("/overview") for path in requests) == 2
 
     page.get_by_role("tab", name="Library").click()
+    expect(page.locator("#library-language-heading")).to_have_text("Summary")
     expect(page.locator("#library-language-status")).to_have_text("Language totals loaded.")
     language_cards = page.locator("#database-language-summary .stat")
     expect(language_cards).to_have_count(4)

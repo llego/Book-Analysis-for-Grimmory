@@ -13,7 +13,7 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-The **Library** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. It also shows vocabulary counts by analysis language and Zipf word-distribution charts split by analysis language.
+The **Library** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. Its **Summary** section shows vocabulary counts by analysis language, followed by Zipf word-distribution charts split by analysis language.
 
 The **Database** tab shows estimated companion database sizes and row counts, table previews, and a data-model diagram.
 
