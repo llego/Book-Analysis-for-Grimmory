@@ -1860,17 +1860,25 @@
       return distinctiveRebuild?.status === "running";
     }
 
+    function updateLibraryActionAvailability() {
+      const busy = libraryBatchIsActive(libraryBatch) || distinctiveRebuildIsRunning();
+      analyzeNewBooks.disabled = busy;
+      reanalyzeAllBooks.disabled = busy;
+      rebuildDistinctiveButton.disabled = busy || Boolean(activeAnalysisBook);
+    }
+
     function renderDistinctiveRebuild(state) {
       const previousStatus = distinctiveRebuild?.status;
       distinctiveRebuild = state;
       const running = state?.status === "running";
-      rebuildDistinctiveButton.disabled = running
-        || libraryBatchIsActive(libraryBatch)
-        || Boolean(activeAnalysisBook);
-      analyzeNewBooks.disabled = running || libraryBatchIsActive(libraryBatch);
-      reanalyzeAllBooks.disabled = running || libraryBatchIsActive(libraryBatch);
+      updateLibraryActionAvailability();
       rebuildDistinctiveButton.textContent = running ? "Rebuilding…" : "Rebuild distinctive word data";
       distinctiveRebuildProgress.hidden = !running;
+      if (!running) {
+        distinctiveRebuildProgress.removeAttribute("value");
+        distinctiveRebuildProgress.removeAttribute("aria-valuetext");
+        distinctiveRebuildProgress.max = 100;
+      }
       distinctiveRebuildStatus.classList.remove("error");
       if (running) {
         const total = Number.isFinite(state.total) ? state.total : null;
@@ -1972,8 +1980,7 @@
       }
       libraryActions.hidden = active;
       libraryJob.hidden = !active;
-      analyzeNewBooks.disabled = distinctiveRebuildIsRunning();
-      reanalyzeAllBooks.disabled = distinctiveRebuildIsRunning();
+      updateLibraryActionAvailability();
       libraryJobStatus.classList.remove("error");
       libraryJobStatus.textContent = "";
 

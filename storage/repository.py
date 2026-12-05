@@ -97,7 +97,11 @@ class AnalysisRepository:
             bind = self._sessions.kw.get("bind")
             lock_connection = None
             acquired = False
-            if bind is not None and bind.dialect.name in {"mysql", "mariadb"}:
+            if (
+                bind is not None
+                and hasattr(bind, "connect")
+                and bind.dialect.name in {"mysql", "mariadb"}
+            ):
                 lock_connection = bind.connect()
                 acquired = _acquire_write_lock(lock_connection)
             try:

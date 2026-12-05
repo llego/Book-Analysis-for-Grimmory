@@ -118,3 +118,19 @@ def test_rebuild_cannot_start_twice(monkeypatch):
         asyncio.run(server.start_distinctive_rebuild("XMLHttpRequest"))
     assert error.value.status_code == 409
     assert "already being rebuilt" in error.value.detail
+
+
+def test_rebuild_is_rejected_while_an_analysis_holds_the_execution_lock(monkeypatch):
+    configure(monkeypatch)
+
+    async def scenario():
+        await server.analysis_execution_lock.acquire()
+        try:
+            await server.start_distinctive_rebuild("XMLHttpRequest")
+        finally:
+            server.analysis_execution_lock.release()
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(scenario())
+    assert error.value.status_code == 409
+    assert "A book analysis is running" in error.value.detail

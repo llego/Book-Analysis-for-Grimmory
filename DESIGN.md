@@ -311,7 +311,9 @@ shows the ER model; `DATA_MODEL.md` is its source. The tab also has a
 “Rebuild distinctive word data” action. It recomputes shared baselines from
 saved analyses in the background, reports book progress, and does not read or
 reanalyze EPUBs. It is unavailable while a library batch or individual analysis
-is running.
+is running. Rebuild status is kept in the web process, so the single-Uvicorn-
+process deployment constraint that applies to the library worker also applies
+to this action; do not run multiple workers or replicas.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or

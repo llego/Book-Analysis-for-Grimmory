@@ -172,6 +172,8 @@ def test_distinctive_rebuild_button_reports_progress_and_completion(browser_page
     expect(progress).to_be_visible()
     expect(page.locator("#distinctive-rebuild-status")).to_contain_text("rebuilt from 3 saved books")
     expect(button).to_be_enabled()
+    expect(progress).to_be_hidden()
+    assert page.locator("#distinctive-rebuild-progress").get_attribute("value") is None
     assert ("POST", "XMLHttpRequest") in requests
     assert polls >= 2
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")

@@ -1,4 +1,8 @@
-"""In-process status for rebuilding shared distinctive-word baselines."""
+"""In-process status for rebuilding shared distinctive-word baselines.
+
+Like the library worker, this assumes the single-Uvicorn-process deployment
+constraint documented in DESIGN.md; status is not shared between workers.
+"""
 
 from datetime import datetime, timezone
 from threading import Lock

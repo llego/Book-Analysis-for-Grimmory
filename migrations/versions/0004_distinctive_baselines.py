@@ -87,12 +87,13 @@ def upgrade() -> None:
         session.commit()
     finally:
         session.close()
-    logger.info(
-        "Distinctive baselines ready: %s books, %s lemmas, %s groups",
-        result["books"],
-        result["lemmas"],
-        result["baselines"],
-    )
+    if isinstance(result, dict):
+        logger.info(
+            "Distinctive baselines ready: %s books, %s lemmas, %s groups",
+            result.get("books"),
+            result.get("lemmas"),
+            result.get("baselines"),
+        )
 
 
 def downgrade() -> None:
