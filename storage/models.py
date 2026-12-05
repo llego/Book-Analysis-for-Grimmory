@@ -214,3 +214,38 @@ class BookWordForm(Base):
         Index("ix_book_word_form_form_run", "word_form_id", "analysis_run_id"),
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
     )
+
+
+class DistinctiveBaseline(Base):
+    __tablename__ = "distinctive_baseline"
+    __table_args__ = (
+        UniqueConstraint("group_hash", name="uq_distinctive_baseline_group"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    group_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    language_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    lemmatizer_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    lemmatizer_version: Mapped[str | None] = mapped_column(String(64))
+    rules_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    book_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DATETIME(fsp=6), nullable=False, default=_utc_now_naive
+    )
+
+
+class DistinctiveBaselineWord(Base):
+    __tablename__ = "distinctive_baseline_word"
+
+    baseline_id: Mapped[int] = mapped_column(
+        ForeignKey("distinctive_baseline.id", ondelete="CASCADE"), primary_key=True
+    )
+    lemma_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lemma: Mapped[str] = mapped_column(Text, nullable=False)
+    containing_books: Mapped[int] = mapped_column(Integer, nullable=False)
+    rate_sum: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
