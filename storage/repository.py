@@ -97,14 +97,14 @@ class AnalysisRepository:
             bind = self._sessions.kw.get("bind")
             lock_connection = None
             acquired = False
-            if (
-                bind is not None
-                and hasattr(bind, "connect")
-                and bind.dialect.name in {"mysql", "mariadb"}
-            ):
-                lock_connection = bind.connect()
-                acquired = _acquire_write_lock(lock_connection)
             try:
+                if (
+                    bind is not None
+                    and hasattr(bind, "connect")
+                    and bind.dialect.name in {"mysql", "mariadb"}
+                ):
+                    lock_connection = bind.connect()
+                    acquired = _acquire_write_lock(lock_connection)
                 with self._sessions.begin() as session:
                     yield session
             finally:
@@ -179,14 +179,19 @@ class AnalysisRepository:
             progress_callback(0, progress_total)
 
         with self._exclusive_write() as session:
-            previous_run_ids = list(session.scalars(
-                select(AnalysisRun.id).where(AnalysisRun.grimmory_book_id == str(book["id"]))
-            ))
-            previous_contributions = [
-                load_run_contribution(session, previous_run)
-                for previous_run_id in previous_run_ids
-                if (previous_run := session.get(AnalysisRun, previous_run_id)) is not None
-            ]
+            previous_runs = session.scalars(
+                select(AnalysisRun)
+                .where(AnalysisRun.grimmory_book_id == str(book["id"]))
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
+            ).all()
+            previous_run_ids = [previous_run.id for previous_run in previous_runs]
+            # Match the rebuild semantics: only the newest run contributes to
+            # the baseline. Older duplicates, if present, are still deleted.
+            previous_contributions = (
+                [load_run_contribution(session, previous_runs[0])]
+                if previous_runs
+                else []
+            )
             previous_references = collect_run_references(session, previous_run_ids)
             if previous_run_ids:
                 # The unique book key requires deleting first. Both the delete

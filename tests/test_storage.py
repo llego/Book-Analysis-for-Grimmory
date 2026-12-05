@@ -3,7 +3,7 @@
 import sqlite3
 from datetime import datetime
 
-from sqlalchemy import create_engine, event, func, select, text
+from sqlalchemy import MetaData, UniqueConstraint, create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import IntegrityError
 import pytest
@@ -26,6 +26,7 @@ from storage.models import (
     Word,
     WordForm,
 )
+from storage.distinctive import rebuild_distinctive_baselines
 from storage.repository import AnalysisRepository
 
 
@@ -736,6 +737,39 @@ def test_rebuild_distinctive_stats_recreates_baselines_from_saved_runs(tmp_path)
     comparison = repository.get_distinctive_lemma_stats(1)
     assert comparison["peer_books"] == 3
     assert comparison["lemmas"]["lemon"]["peer_rate_per_10000"] == 50.0
+
+
+def test_rebuild_uses_newest_run_even_when_it_has_no_words(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy-runs.db'}")
+    metadata = MetaData()
+    for table in Base.metadata.sorted_tables:
+        table.to_metadata(metadata)
+    runs = metadata.tables["analysis_run"]
+    runs.constraints.remove(next(
+        constraint for constraint in runs.constraints
+        if isinstance(constraint, UniqueConstraint) and constraint.name == "uq_analysis_run_book"
+    ))
+    metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def run(run_id, total_words, created_at):
+        return AnalysisRun(
+            id=run_id, grimmory_book_id="1", title="Fixture", author_display="Author",
+            metadata_snapshot={}, language_code="en", source_sha256="a" * 64,
+            analyzer_version="1", lemmatizer_name="fixture", total_words=total_words,
+            total_chapters=1, created_at=created_at,
+        )
+
+    with sessions.begin() as session:
+        session.add_all([
+            run("old", 100, datetime(2020, 1, 1)),
+            run("new-empty", 0, datetime(2021, 1, 1)),
+        ])
+    with sessions() as session:
+        result = rebuild_distinctive_baselines(session)
+        session.commit()
+
+    assert result == {"books": 0, "baselines": 0, "lemmas": 0}
 
 
 def test_distinctive_baseline_moves_when_analysis_language_changes(tmp_path):

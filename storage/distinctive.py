@@ -306,7 +306,6 @@ def rebuild_distinctive_baselines(
 
     runs = session.scalars(
         select(AnalysisRun)
-        .where(AnalysisRun.total_words > 0)
         .order_by(
             AnalysisRun.grimmory_book_id,
             AnalysisRun.created_at.desc(),
@@ -316,7 +315,9 @@ def rebuild_distinctive_baselines(
     latest_runs: dict[str, AnalysisRun] = {}
     for run in runs:
         latest_runs.setdefault(run.grimmory_book_id, run)
-    runs = list(latest_runs.values())
+    # Select newest per book first; a newer unusable run must not fall back to
+    # an older positive run.
+    runs = [run for run in latest_runs.values() if run.total_words > 0]
     groups: dict[str, list[AnalysisRun]] = {}
     for run in runs:
         groups.setdefault(
