@@ -245,6 +245,10 @@ def apply_distinctive_contribution(
         select(DistinctiveBaseline).where(DistinctiveBaseline.group_hash == group_hash)
     )
     if baseline is None:
+        if direction < 0:
+            # Nothing was recorded for this group (for example after a rules
+            # version change), so there is no contribution to remove.
+            return
         baseline = DistinctiveBaseline(
             group_hash=group_hash,
             language_code=contribution.language_code,

@@ -1899,8 +1899,15 @@
         const count = Number(state.result?.books);
         const books = Number.isFinite(count) ? count : 0;
         distinctiveRebuildStatus.textContent = `Distinctive word data rebuilt from ${books} saved ${books === 1 ? "book" : "books"}.`;
-        if (previousStatus !== "completed" && !document.getElementById("panel-library-analysis").hidden) {
-          void loadDatabaseOverview();
+        if (previousStatus !== "completed") {
+          if (!document.getElementById("panel-library-analysis").hidden) {
+            void loadDatabaseOverview();
+          }
+          if (currentAnalysisView && selectedBookId === currentAnalysisView.bookId) {
+            currentAnalysisView.comparison = null;
+            renderCurrentAnalysisPanels(currentAnalysisView);
+            void loadDistinctiveComparison(currentAnalysisView);
+          }
         }
       } else if (state?.status === "failed") {
         distinctiveRebuildStatus.classList.add("error");
@@ -1950,8 +1957,8 @@
       } catch (error) {
         distinctiveRebuildStatus.classList.add("error");
         distinctiveRebuildStatus.textContent = error.message;
-        rebuildDistinctiveButton.disabled = libraryBatchIsActive(libraryBatch)
-          || Boolean(activeAnalysisBook);
+        updateLibraryActionAvailability();
+        scheduleDistinctiveRebuildRefresh(1500);
       }
     }
 

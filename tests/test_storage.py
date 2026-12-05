@@ -26,7 +26,11 @@ from storage.models import (
     Word,
     WordForm,
 )
-from storage.distinctive import rebuild_distinctive_baselines
+from storage.distinctive import (
+    BaselineContribution,
+    apply_distinctive_contribution,
+    rebuild_distinctive_baselines,
+)
 from storage.repository import AnalysisRepository
 
 
@@ -737,6 +741,22 @@ def test_rebuild_distinctive_stats_recreates_baselines_from_saved_runs(tmp_path)
     comparison = repository.get_distinctive_lemma_stats(1)
     assert comparison["peer_books"] == 3
     assert comparison["lemmas"]["lemon"]["peer_rate_per_10000"] == 50.0
+
+
+def test_removing_an_unrecorded_baseline_contribution_is_a_noop(tmp_path):
+    _repository, sessions = make_repository(tmp_path)
+    contribution = BaselineContribution(
+        language_code="xx-test",
+        lemmatizer_name="fixture",
+        lemmatizer_version="1",
+        total_words=100,
+        lemmas={"a" * 64: ("fixture", 5)},
+    )
+    with sessions.begin() as session:
+        apply_distinctive_contribution(session, contribution, -1)
+    with sessions() as session:
+        assert session.scalar(select(DistinctiveBaseline)) is None
+        assert session.scalar(select(func.count()).select_from(DistinctiveBaselineWord)) == 0
 
 
 def test_rebuild_uses_newest_run_even_when_it_has_no_words(tmp_path):
