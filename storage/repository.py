@@ -555,57 +555,57 @@ class AnalysisRepository:
 
         query = (
             select(
+                Word.lemma.label("lemma"),
                 Word.lemma_hash.label("lemma_hash"),
                 func.sum(word_counts.c.occurrences).label("occurrences"),
             )
             .select_from(word_counts)
             .join(Word, Word.id == word_counts.c.word_id)
-            .group_by(Word.lemma_hash)
+            .group_by(Word.lemma, Word.lemma_hash)
+            .order_by(
+                func.sum(word_counts.c.occurrences).desc(),
+                Word.lemma_hash,
+            )
         )
         if language is not None:
             query = query.where(Word.language_code == language)
-
-        counts = query.cte("zipf_lemma_counts")
-        ranked = (
-            select(
-                counts.c.occurrences,
-                func.row_number().over(
-                    order_by=(counts.c.occurrences.desc(), counts.c.lemma_hash)
-                ).label("rank"),
-            ).cte("zipf_ranked")
-        )
-        # The small epsilon keeps exact decade boundaries stable when the
-        # database evaluates LOG10 in floating point.
-        bin_index = func.floor(
-            func.log10(ranked.c.rank) * bins_per_decade + 1e-9
-        ).label("bin")
-        rows = session.execute(
-            select(
-                bin_index,
-                func.min(ranked.c.rank).label("rank_min"),
-                func.max(ranked.c.rank).label("rank_max"),
-                func.count().label("lemma_count"),
-                func.sum(ranked.c.occurrences).label("occurrences"),
-            )
-            .group_by(bin_index)
-            .order_by(bin_index)
-        ).all()
+        rows = session.execute(query).all()
 
         total_tokens = sum(int(row.occurrences) for row in rows)
-        unique_lemmas = sum(int(row.lemma_count) for row in rows)
-        series = []
-        for row in rows:
-            lemma_count = int(row.lemma_count)
+        unique_lemmas = len(rows)
+        bins: dict[int, dict] = {}
+        for rank, row in enumerate(rows, 1):
             occurrences = int(row.occurrences)
-            rank_min = int(row.rank_min)
-            rank_max = int(row.rank_max)
+            # The small epsilon keeps exact decade boundaries stable.
+            bin_index = int(math.floor(math.log10(rank) * bins_per_decade + 1e-9))
+            bucket = bins.setdefault(bin_index, {
+                "rank_min": rank,
+                "rank_max": rank,
+                "lemma_count": 0,
+                "occurrences": 0,
+                "sample_lemma": row.lemma,
+                "sample_rank": rank,
+            })
+            bucket["rank_max"] = rank
+            bucket["lemma_count"] += 1
+            bucket["occurrences"] += occurrences
+
+        series = []
+        for bin_index in sorted(bins):
+            bucket = bins[bin_index]
+            lemma_count = bucket["lemma_count"]
+            occurrences = bucket["occurrences"]
             average_count = occurrences / lemma_count
             series.append({
-                "rank_min": rank_min,
-                "rank_max": rank_max,
-                "rank": round(math.sqrt(rank_min * rank_max), 2),
+                "rank_min": bucket["rank_min"],
+                "rank_max": bucket["rank_max"],
+                "rank": round(
+                    math.sqrt(bucket["rank_min"] * bucket["rank_max"]), 2
+                ),
                 "lemma_count": lemma_count,
                 "occurrences": occurrences,
+                "sample_lemma": bucket["sample_lemma"],
+                "sample_rank": bucket["sample_rank"],
                 "average_count": round(average_count, 4),
                 "frequency_per_million": (
                     round(average_count / total_tokens * 1_000_000, 4)
@@ -614,9 +614,24 @@ class AnalysisRepository:
                 ),
             })
 
+        top_lemmas = []
+        for rank, row in enumerate(rows[:10], 1):
+            occurrences = int(row.occurrences)
+            top_lemmas.append({
+                "lemma": row.lemma,
+                "rank": rank,
+                "occurrences": occurrences,
+                "frequency_per_million": (
+                    round(occurrences / total_tokens * 1_000_000, 4)
+                    if total_tokens
+                    else 0.0
+                ),
+            })
+
         return {
             "total_tokens": total_tokens,
             "unique_lemmas": unique_lemmas,
+            "top_lemmas": top_lemmas,
             "series": series,
         }
 

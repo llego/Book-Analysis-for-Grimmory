@@ -868,6 +868,13 @@ def test_book_zipf_bins_merge_pos_and_cover_the_full_distribution(tmp_path):
         (3.0, 3, 3, 1, 30),
     ]
     assert result["book"]["series"][2]["frequency_per_million"] == 300000.0
+    assert all(item["sample_lemma"] for item in result["book"]["series"])
+    assert result["book"]["series"][0]["sample_lemma"] == "the"
+    top_lemmas = result["book"]["top_lemmas"]
+    assert [item["rank"] for item in top_lemmas] == [1, 2, 3]
+    assert [item["occurrences"] for item in top_lemmas] == [40, 30, 30]
+    assert top_lemmas[0]["lemma"] == "the"
+    assert top_lemmas[0]["frequency_per_million"] == 400000.0
 
 
 def test_zipf_decade_boundaries_and_library_aggregation_are_token_weighted(tmp_path):
@@ -886,6 +893,13 @@ def test_zipf_decade_boundaries_and_library_aggregation_are_token_weighted(tmp_p
         for item in english["series"]
     ] == [(1.0, 90, 1), (2.0, 70, 1), (3.0, 40, 1)]
     assert english["series"][1]["frequency_per_million"] == 350000.0
+    assert [item["sample_lemma"] for item in english["series"]] == [
+        "gamma", "alpha", "beta"
+    ]
+    assert [
+        (item["lemma"], item["rank"], item["occurrences"])
+        for item in english["top_lemmas"]
+    ] == [("gamma", 1, 90), ("alpha", 2, 70), ("beta", 3, 40)]
 
     finnish = repository.get_library_zipf("fi")
     assert finnish["books"] == 1
@@ -997,6 +1011,7 @@ def test_zipf_queries_return_empty_or_missing_data(tmp_path):
         "bins_per_decade": 10,
         "total_tokens": 0,
         "unique_lemmas": 0,
+        "top_lemmas": [],
         "series": [],
     }
     assert repository.list_zipf_languages() == []

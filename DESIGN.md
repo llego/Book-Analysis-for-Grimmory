@@ -101,14 +101,18 @@ primary series' top lemma and clipped to the plotted frequency range. A weighted
 least-squares fit over the binned series reports the fitted exponent α and R²
 for each plotted series, alongside the ideal α = 1.00. The fit is labelled as
 approximate because it uses log-binned points rather than every lemma rank. The
-book and library endpoints read only `book_word`, `word`, and `analysis_run`;
-they add no schema or retained text. Full-library aggregations are cached in the
+ten most frequent lemmas are returned with rank, occurrence count, and frequency
+per million. The top five are labelled on the primary curve with collision
+avoidance, additional representative lemmas are sampled along the binned tail
+for labels here and there, and a compact lemma list below the chart preserves
+the names when a label is skipped. The book and library endpoints read only
+`book_word`, `word`, and `analysis_run`; they add no schema or retained text. Full-library aggregations are cached in the
 web process and invalidated when an analysis is saved, so a 200-book library is
 not recomputed for every chart request.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), the library-analysis tab (`/library-analysis`), and the database
-tab (`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
+(`/compare`), the Library tab (`/library-analysis`), and the Database tab
+(`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
 metric, and sort order are encoded in query parameters. FastAPI serves the same
@@ -263,18 +267,13 @@ selected-book chart, limited to books in the same language. Plot one additional
 book curve and cap the chart at two books plus the library overlay. Reuse the
 existing book Zipf endpoint; no new schema or library aggregation is required.
 
-**Top lemma labels.** Return the top ten lemmas with rank, count, and frequency
-per million. Label the top three to five points directly on the chart with
-collision avoidance, and optionally show a compact most-frequent-lemma list
-below the chart. This makes the abstract rank axis concrete.
-
 **Library spread band.** Keep the token-weighted library curve as the bold line
 and add a shaded 10th–90th percentile band of per-book frequency at each rank,
 with an optional median line. This shows whether the aggregate distribution is
 consistent or dominated by unusual books. It requires per-book ranked curves
 and is the largest of these enhancements.
 
-Suggested order: top lemma labels, second-book overlay, library spread band.
+Suggested order: second-book overlay, library spread band.
 
 ## Architecture
 
@@ -368,7 +367,7 @@ contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
 shows the ER model; `DATA_MODEL.md` is its source.
 
-The Library analysis tab also has a “Rebuild distinctive word data” action. It
+The Library tab also has a “Rebuild distinctive word data” action. It
 recomputes shared baselines from saved analyses in the background, reports book
 progress, and does not read or reanalyze EPUBs. It is unavailable while a
 library batch or individual analysis is running. Rebuild status is kept in the

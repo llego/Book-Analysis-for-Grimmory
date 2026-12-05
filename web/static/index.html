@@ -141,6 +141,11 @@
     .zipf-series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
     .zipf-ideal { stroke: #8f8b93; stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .82; }
     .zipf-point { stroke: #141518; stroke-width: 1; }
+    .zipf-lemma-point { stroke: #141518; stroke-width: 1; }
+    .zipf-lemma-label { fill: #f3f0e9; font-size: 11px; paint-order: stroke; stroke: #141518; stroke-width: 3px; stroke-linejoin: round; }
+    .zipf-lemma-label.zipf-sample-label { fill: #c9c5be; font-size: 10px; opacity: .86; }
+    .zipf-top-lemmas { margin: .65rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+    .zipf-top-lemmas:empty { display: none; }
     .zipf-legend { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin-top: .7rem; color: var(--muted); font-size: .79rem; }
     .zipf-legend:empty { display: none; }
     .zipf-legend-item { display: inline-flex; align-items: center; gap: .4rem; }
@@ -338,6 +343,7 @@
       <p id="zipf-fit" class="zipf-fit"></p>
       <div id="zipf-chart" class="zipf-chart" role="img" aria-label="Book lemma rank-frequency distribution"></div>
       <div id="zipf-legend" class="zipf-legend"></div>
+      <p id="zipf-top-lemmas" class="zipf-top-lemmas"></p>
     </section>
 
     <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
@@ -400,6 +406,7 @@
         <p id="library-zipf-fit" class="zipf-fit"></p>
         <div id="library-zipf-chart" class="zipf-chart" role="img" aria-label="Library lemma rank-frequency distribution"></div>
         <div id="library-zipf-legend" class="zipf-legend"></div>
+        <p id="library-zipf-top-lemmas" class="zipf-top-lemmas"></p>
       </section>
       <section aria-labelledby="library-language-heading">
         <h2 id="library-language-heading">Analysis by language</h2>
@@ -504,12 +511,14 @@
     const zipfStatus = document.getElementById("zipf-status");
     const zipfFitLine = document.getElementById("zipf-fit");
     const zipfLegend = document.getElementById("zipf-legend");
+    const zipfTopLemmas = document.getElementById("zipf-top-lemmas");
     const zipfShowLibrary = document.getElementById("zipf-show-library");
     const libraryZipfLanguageSelect = document.getElementById("library-zipf-language");
     const libraryZipfChart = document.getElementById("library-zipf-chart");
     const libraryZipfStatus = document.getElementById("library-zipf-status");
     const libraryZipfFitLine = document.getElementById("library-zipf-fit");
     const libraryZipfLegend = document.getElementById("library-zipf-legend");
+    const libraryZipfTopLemmas = document.getElementById("library-zipf-top-lemmas");
     const libraryLanguageStatus = document.getElementById("library-language-status");
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
@@ -874,6 +883,7 @@
         zipfChart.replaceChildren();
         zipfLegend.replaceChildren();
         zipfFitLine.textContent = "";
+        zipfTopLemmas.textContent = "";
         zipfStatus.textContent = "";
         frequencySection.hidden = true;
       }
@@ -1315,6 +1325,16 @@
       element.title = "Weighted least-squares fit of log10(frequency per million) against log10(rank) over binned points. Weights are lemma counts; the ideal Zipf exponent is 1.";
     }
 
+    function renderZipfTopLemmas(element, lemmas, label) {
+      const rows = Array.isArray(lemmas) ? lemmas.slice(0, 5) : [];
+      if (!rows.length) {
+        element.textContent = "";
+        return;
+      }
+      element.textContent = `Top lemmas (${label}): `
+        + rows.map((item) => `${item.lemma} (${item.rank})`).join(" · ");
+    }
+
     function renderZipfLegend(target, series, { ideal = false } = {}) {
       target.replaceChildren();
       for (const item of series) {
@@ -1488,6 +1508,115 @@
           svg.append(circle);
         }
       }
+
+      const placed = [];
+      function placeLabel({
+        pointX,
+        pointY,
+        display,
+        titleText,
+        className,
+        markerColor,
+      }) {
+        if (!Number.isFinite(pointX) || !Number.isFinite(pointY)) return;
+        const labelWidth = Math.min(130, Math.max(16, display.length * 6.2));
+        const candidates = [
+          { x: pointX + 6, y: pointY - 6, anchor: "start" },
+          { x: pointX + 6, y: pointY + 14, anchor: "start" },
+          { x: pointX - 6, y: pointY - 6, anchor: "end" },
+          { x: pointX - 6, y: pointY + 14, anchor: "end" },
+          { x: pointX + 6, y: pointY - 22, anchor: "start" },
+          { x: pointX - 6, y: pointY - 22, anchor: "end" },
+        ];
+        let chosen = null;
+        for (const candidate of candidates) {
+          const left = candidate.anchor === "start"
+            ? candidate.x
+            : candidate.x - labelWidth;
+          const right = left + labelWidth;
+          const top = candidate.y - 10;
+          const bottom = candidate.y + 3;
+          if (
+            left < margin.left + 2
+            || right > margin.left + innerWidth - 2
+            || top < margin.top + 2
+            || bottom > margin.top + innerHeight - 2
+          ) continue;
+          const overlaps = placed.some((box) => (
+            left < box.right + 2
+            && right > box.left - 2
+            && top < box.bottom + 2
+            && bottom > box.top - 2
+          ));
+          if (!overlaps) {
+            chosen = { ...candidate, left, right, top, bottom };
+            break;
+          }
+        }
+        if (!chosen) return;
+        placed.push(chosen);
+        const marker = markerColor
+          ? zipfSvgElement("circle", {
+            cx: pointX, cy: pointY, r: 2.2, class: "zipf-lemma-point", fill: markerColor,
+          })
+          : null;
+        const label = zipfSvgElement("text", {
+          x: chosen.x, y: chosen.y, class: className, "text-anchor": chosen.anchor,
+        });
+        label.textContent = display;
+        const title = zipfSvgElement("title");
+        title.textContent = titleText;
+        const group = zipfSvgElement("g");
+        if (marker) group.append(marker);
+        group.append(label, title);
+        svg.append(group);
+      }
+
+      const displayLemma = (lemma) => (
+        lemma.length > 18 ? `${lemma.slice(0, 17)}…` : lemma
+      );
+      const topLemmas = Array.isArray(primary.topLemmas)
+        ? primary.topLemmas.slice(0, 5)
+        : [];
+      for (const lemma of topLemmas) {
+        const rawLemma = String(lemma.lemma || "");
+        if (!rawLemma) continue;
+        placeLabel({
+          pointX: x(lemma.rank),
+          pointY: y(lemma.frequency_per_million),
+          display: displayLemma(rawLemma),
+          titleText: `${rawLemma}: rank ${lemma.rank}, `
+            + `${zipfNumber(lemma.occurrences, 0)} occurrences `
+            + `(${zipfNumber(lemma.frequency_per_million)} per million)`,
+          className: "zipf-lemma-label",
+          markerColor: primary.color,
+        });
+      }
+
+      const sampleCandidates = primary.points.filter((point) => (
+        point.sample_lemma && Number(point.rank_min) > 5
+      ));
+      const sampleCount = Math.min(8, sampleCandidates.length);
+      if (sampleCount) {
+        const step = Math.max(1, Math.floor(sampleCandidates.length / sampleCount));
+        const sampled = sampleCandidates
+          .filter((_point, index) => index % step === 0)
+          .slice(0, 8);
+        for (const point of sampled) {
+          const rawLemma = String(point.sample_lemma || "");
+          if (!rawLemma) continue;
+          placeLabel({
+            pointX: x(point.rank),
+            pointY: y(point.frequency_per_million),
+            display: displayLemma(rawLemma),
+            titleText: `${rawLemma}: sampled from rank ${point.sample_rank}; `
+              + `ranks ${point.rank_min}–${point.rank_max}, `
+              + `${zipfNumber(point.lemma_count, 0)} lemma types in this bin`,
+            className: "zipf-lemma-label zipf-sample-label",
+            markerColor: null,
+          });
+        }
+      }
       target.append(svg);
     }
 
@@ -1503,6 +1632,7 @@
         fitLabel: "Selected book",
         color: ZIPF_COLORS.book,
         points: bookPoints,
+        topLemmas: data.book.top_lemmas,
       }];
       if (showLibrary) {
         const bookCount = Number(libraryData.books) || 0;
@@ -1511,6 +1641,7 @@
           fitLabel: "Library",
           color: ZIPF_COLORS.library,
           points: libraryPoints,
+          topLemmas: libraryData.top_lemmas,
         });
       }
       zipfShowLibrary.disabled = libraryPoints.length === 0;
@@ -1521,6 +1652,7 @@
         renderZipfChart(zipfChart, [], { ariaLabel: "No book lemma distribution data" });
         renderZipfLegend(zipfLegend, []);
         renderZipfFit(zipfFitLine, []);
+        renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
         return;
       }
       const overlay = showLibrary
@@ -1535,6 +1667,7 @@
       });
       renderZipfLegend(zipfLegend, series, { ideal: true });
       renderZipfFit(zipfFitLine, series);
+      renderZipfTopLemmas(zipfTopLemmas, data.book.top_lemmas, "selected book");
     }
 
     async function loadBookZipf(view) {
@@ -1546,6 +1679,7 @@
       zipfChart.replaceChildren();
       zipfLegend.replaceChildren();
       renderZipfFit(zipfFitLine, []);
+      renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
       zipfStatus.classList.remove("error");
       zipfStatus.textContent = "Loading lemma distribution…";
       try {
@@ -1561,6 +1695,7 @@
         zipfChart.replaceChildren();
         zipfLegend.replaceChildren();
         renderZipfFit(zipfFitLine, []);
+        renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
       }
     }
 
@@ -1591,6 +1726,7 @@
         });
         renderZipfLegend(libraryZipfLegend, []);
         renderZipfFit(libraryZipfFitLine, []);
+        renderZipfTopLemmas(libraryZipfTopLemmas, [], "library");
         return;
       }
       libraryZipfStatus.textContent = `${zipfNumber(books, 0)} ${books === 1 ? "book" : "books"} · `
@@ -1601,12 +1737,14 @@
         fitLabel: "Library",
         color: ZIPF_COLORS.library,
         points,
+        topLemmas: data.top_lemmas,
       }];
       renderZipfChart(libraryZipfChart, series, {
         ariaLabel: `Library lemma rank-frequency distribution for ${languageLabel(data.language)}`,
       });
       renderZipfLegend(libraryZipfLegend, series, { ideal: true });
       renderZipfFit(libraryZipfFitLine, series);
+      renderZipfTopLemmas(libraryZipfTopLemmas, data.top_lemmas, languageLabel(data.language));
     }
 
     async function loadLibraryZipf({ reloadLanguages = false } = {}) {
@@ -1635,6 +1773,7 @@
             libraryZipfChart.replaceChildren();
             libraryZipfLegend.replaceChildren();
             renderZipfFit(libraryZipfFitLine, []);
+            renderZipfTopLemmas(libraryZipfTopLemmas, [], "library");
             return;
           }
           const languages = libraryZipfLanguages.map((entry) => entry.language);
@@ -1651,12 +1790,14 @@
           libraryZipfChart.replaceChildren();
           libraryZipfLegend.replaceChildren();
           renderZipfFit(libraryZipfFitLine, []);
+          renderZipfTopLemmas(libraryZipfTopLemmas, [], "library");
           return;
         }
       }
       if (!libraryZipfLanguage) return;
       libraryZipfStatus.textContent = "Loading word distribution…";
       renderZipfFit(libraryZipfFitLine, []);
+      renderZipfTopLemmas(libraryZipfTopLemmas, [], "library");
       try {
         const data = await api(
           `/api/library/zipf?language=${encodeURIComponent(libraryZipfLanguage)}`,
@@ -1670,6 +1811,7 @@
         libraryZipfChart.replaceChildren();
         libraryZipfLegend.replaceChildren();
         renderZipfFit(libraryZipfFitLine, []);
+        renderZipfTopLemmas(libraryZipfTopLemmas, [], "library");
       }
     }
 
@@ -2773,6 +2915,7 @@
       zipfChart.replaceChildren();
       zipfLegend.replaceChildren();
       zipfFitLine.textContent = "";
+      zipfTopLemmas.textContent = "";
       zipfStatus.textContent = "";
       frequencySection.hidden = true;
       analysisProgress.hidden = false;
