@@ -237,7 +237,7 @@
     <div class="tabs" role="tablist" aria-label="Book analysis views">
       <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book details</a>
       <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
-      <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library analysis</a>
+      <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library</a>
       <a id="tab-database" class="tab" href="/database" role="tab" aria-selected="false" aria-controls="panel-database" tabindex="-1">Database</a>
     </div>
     <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
@@ -401,6 +401,11 @@
         <div id="library-zipf-chart" class="zipf-chart" role="img" aria-label="Library lemma rank-frequency distribution"></div>
         <div id="library-zipf-legend" class="zipf-legend"></div>
       </section>
+      <section aria-labelledby="library-language-heading">
+        <h2 id="library-language-heading">Analysis by language</h2>
+        <p id="library-language-status" class="database-status" role="status" aria-live="polite">Open this tab to load language totals.</p>
+        <div id="database-language-summary" class="stats"></div>
+      </section>
     </div>
 
     <div id="panel-database" role="tabpanel" aria-labelledby="tab-database" tabindex="0" hidden>
@@ -411,8 +416,6 @@
         </div>
         <p class="database-note">Companion database only. Table row counts and allocated sizes are estimates.</p>
         <div id="database-summary" class="stats"></div>
-        <h3 class="database-subheading">Analysis by language</h3>
-        <div id="database-language-summary" class="stats"></div>
         <p id="database-status" class="database-status" role="status" aria-live="polite">Open this tab to load database statistics.</p>
         <div id="database-tables" class="table-wrap database-tables" hidden></div>
       </section>
@@ -507,6 +510,7 @@
     const libraryZipfStatus = document.getElementById("library-zipf-status");
     const libraryZipfFitLine = document.getElementById("library-zipf-fit");
     const libraryZipfLegend = document.getElementById("library-zipf-legend");
+    const libraryLanguageStatus = document.getElementById("library-language-status");
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
     const comparisonSearch = document.getElementById("comparison-search");
@@ -1011,6 +1015,7 @@
       if (tab.id === "tab-comparison" && !alreadySelected) {
         void loadComparisonBooks();
       } else if (tab.id === "tab-library-analysis" && !alreadySelected) {
+        void loadDatabaseOverview();
         void loadLibraryZipf({ reloadLanguages: true });
         void refreshDistinctiveRebuild();
       } else if (tab.id === "tab-database" && !alreadySelected) {
@@ -2203,10 +2208,11 @@
       ++databaseSampleVersion;
       databaseOpenTable = null;
       const refresh = document.getElementById("database-refresh");
-      const message = document.getElementById("database-status");
+      const databaseVisible = !document.getElementById("panel-database").hidden;
+      const message = databaseVisible ? document.getElementById("database-status") : libraryLanguageStatus;
       refresh.disabled = true;
       message.classList.remove("error");
-      message.textContent = "Loading database statistics…";
+      message.textContent = databaseVisible ? "Loading database statistics…" : "Loading language totals…";
       try {
         const result = await api("/api/database/overview");
         if (version !== databaseLoadVersion) return;
@@ -2248,7 +2254,9 @@
           languageCards.append(card);
         }
         const refreshed = new Date(result.refreshed_at);
-        message.textContent = Number.isNaN(refreshed.valueOf()) ? "Statistics loaded." : `Refreshed ${refreshed.toLocaleString()}.`;
+        message.textContent = databaseVisible
+          ? (Number.isNaN(refreshed.valueOf()) ? "Statistics loaded." : `Refreshed ${refreshed.toLocaleString()}.`)
+          : "Language totals loaded.";
         renderDatabaseTables();
       } catch (error) {
         if (version !== databaseLoadVersion) return;
@@ -2257,7 +2265,9 @@
         document.getElementById("database-language-summary").replaceChildren();
         document.getElementById("database-tables").hidden = true;
         message.classList.add("error");
-        message.textContent = `Could not load database statistics: ${error.message}`;
+        message.textContent = databaseVisible
+          ? `Could not load database statistics: ${error.message}`
+          : `Could not load language totals: ${error.message}`;
       } finally {
         if (version === databaseLoadVersion) refresh.disabled = false;
       }
@@ -2514,9 +2524,9 @@
       const active = libraryBatchIsActive(batch);
       if (libraryBatchIsActive(previous) && !active) {
         if (!document.getElementById("panel-library-analysis").hidden) {
+          void loadDatabaseOverview();
           void loadLibraryZipf({ reloadLanguages: true });
-        }
-        if (!document.getElementById("panel-database").hidden) {
+        } else if (!document.getElementById("panel-database").hidden) {
           void loadDatabaseOverview();
         }
       }

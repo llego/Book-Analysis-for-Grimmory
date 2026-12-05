@@ -163,6 +163,17 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 "book": {"title": book["title"]},
                 "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
             }
+        elif path == "/api/database/overview":
+            payload = {
+                "refreshed_at": "2026-12-05T12:00:00+00:00",
+                "summary": {
+                    "data_bytes": 0, "index_bytes": 0, "total_bytes": 0,
+                    "analyzed_books": 0, "lemmas": 0, "word_forms": 0,
+                    "total_words": 0, "last_analysis": None,
+                },
+                "languages": [],
+                "tables": [],
+            }
         elif path == "/api/library/zipf":
             requested = parse_qs(urlsplit(route.request.url).query).get("language", [None])[0]
             if requested is None:
@@ -469,7 +480,7 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     page.locator("#zipf-show-library").check()
     expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
 
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     expect(page.locator("#library-zipf-language")).to_have_value("en")
     expect(page.locator("#library-zipf-chart path.zipf-series")).to_have_count(1)
     expect(page.locator("#library-zipf-chart line.zipf-ideal")).to_have_count(1)

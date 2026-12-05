@@ -90,8 +90,8 @@ length and language and are not presented as length-adjusted diversity scores.
 
 Zipf's-law graphs show lemma rank-frequency distributions from saved analyses
 without reading or reanalyzing EPUBs. The selected-book chart can overlay the
-whole library in the same language; the Library analysis tab has a language
-selector for the library curve. Counts are grouped by normalized lemma hash
+whole library in the same language; the Library tab has a language selector for
+the library curve. Counts are grouped by normalized lemma hash
 across parts of speech, include stopwords, and are token-weighted across the
 latest saved run of each book. Ranks are logarithmically binned at 10 bins per
 decade, and each point reports the average frequency per lemma type in its bin.
@@ -356,13 +356,13 @@ The Database tab displays a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
 usage or reclaimable space. Summary book and token totals use retained complete
-runs; lemma and form totals count stored vocabulary, including stopwords. Each
-of these four metrics is shown by analysis language with exact grouped counts,
-and the summary total is the sum of those groups. Missing or unsupported book
-language metadata uses the normal English fallback. The per-table row counts
-remain MariaDB estimates, so they need not match the exact vocabulary totals.
-Statistics refresh on tab entry, manually, and after a batch finishes, not on
-each progress poll. Table previews fetch up to three primary-key-ordered rows
+runs; lemma and form totals count stored vocabulary, including stopwords. The
+per-table row counts remain MariaDB estimates, so they need not match the exact
+vocabulary totals. Statistics refresh on tab entry, manually, and after a batch
+finishes, not on each progress poll. The Library tab also shows analyzed-book,
+lemma, word-form, and token totals by analysis language with exact grouped
+counts; the summary total is the sum of those groups, and missing or unsupported
+language metadata uses the normal English fallback. Table previews fetch up to three primary-key-ordered rows
 on demand, limit long values at the database, and render them as text. They may
 contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
@@ -449,9 +449,9 @@ Grimmory's library mount.
 
 1. **Library view:** search/filter Grimmory books; show cover, title, authors,
    series, and format. Clearly identify unsupported formats. The separate
-   library-analysis tab analyzes only unsaved books or reanalyzes all supported
-   books, with durable progress, cancellation, a paginated failure list, and a
-   language-split Zipf word-distribution chart.
+   Library tab analyzes only unsaved books or reanalyzes all supported books,
+   with durable progress, cancellation, a paginated failure list, language-level
+   vocabulary totals, and a language-split Zipf word-distribution chart.
 2. **Book detail:** show selected Grimmory metadata, last analysis status, and
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,
@@ -468,7 +468,7 @@ Grimmory's library mount.
    version, and whether it matches the current source file. Previous runs are
    not retained.
 8. **Database (implemented):** show the companion database overview, table
-   previews, language totals, and the data-model diagram in a dedicated tab.
+   previews, and the data-model diagram in a dedicated tab.
 
 Keep the existing static UI and FastAPI initially; this avoids introducing a
 second frontend build stack. Replace the Gutenberg catalog/ID controls with a
