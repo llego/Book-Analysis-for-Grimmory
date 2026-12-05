@@ -661,6 +661,24 @@ def test_distinctive_comparison_uses_filtered_forms_and_equal_weighted_peers(tmp
     assert "storm" in {item["lemma"] for item in comparison["distinctive_lemmas"]}
 
 
+def test_distinctive_rows_include_full_book_zipf_rank(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    persist_comparison_book(
+        repository, 1, {"the": 60, "lemon": 30, "common": 10}, total_words=100
+    )
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"lemon": 5})
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    lemon = next(
+        item for item in comparison["distinctive_lemmas"] if item["lemma"] == "lemon"
+    )
+    assert lemon["zipf_rank"] == 2
+    assert lemon["frequency_per_million"] == 300000.0
+
+
 def test_distinctive_comparison_matches_null_lemmatizer_versions(tmp_path):
     repository, _sessions = make_repository(tmp_path)
     persist_comparison_book(repository, 1, {"lemon": 50}, lemmatizer_version=None)

@@ -752,6 +752,27 @@ class AnalysisRepository:
                     "distinctive_lemmas": [],
                 }
 
+            full_rows = session.execute(
+                select(
+                    Word.lemma,
+                    func.sum(BookWord.occurrences).label("occurrences"),
+                )
+                .join(BookWord, BookWord.word_id == Word.id)
+                .where(
+                    BookWord.analysis_run_id == run.id,
+                    Word.language_code == run.language_code,
+                )
+                .group_by(Word.lemma_hash, Word.lemma)
+                .order_by(
+                    func.sum(BookWord.occurrences).desc(),
+                    Word.lemma_hash,
+                )
+            ).all()
+            zipf_rank_by_lemma = {
+                _normalize_term(row.lemma): rank
+                for rank, row in enumerate(full_rows, 1)
+            }
+
             # Unseen lemmas below the minimum cannot appear in either response
             # section. Keep visible rare lemmas for their comparison tooltips.
             candidates = {
@@ -801,6 +822,12 @@ class AnalysisRepository:
                             for form, form_count in forms
                         ],
                         "relative_frequency": round(book_rate, 2),
+                        "zipf_rank": zipf_rank_by_lemma.get(lemma),
+                        "frequency_per_million": (
+                            round(count / run.total_words * 1_000_000, 4)
+                            if run.total_words
+                            else 0.0
+                        ),
                         **stats,
                     })
 

@@ -144,6 +144,9 @@
     .zipf-lemma-point { stroke: #141518; stroke-width: 1; }
     .zipf-lemma-label { fill: #f3f0e9; font-size: 11px; paint-order: stroke; stroke: #141518; stroke-width: 3px; stroke-linejoin: round; }
     .zipf-lemma-label.zipf-sample-label { fill: #c9c5be; font-size: 10px; opacity: .86; }
+    .zipf-lemma-label.zipf-distinctive-label { fill: #d79b91; font-size: 10.5px; }
+    .zipf-distinctive-note { margin: .35rem 0 0; color: #d79b91; font-size: .78rem; line-height: 1.45; }
+    .zipf-distinctive-note:empty { display: none; }
     .zipf-top-lemmas { margin: .65rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
     .zipf-top-lemmas:empty { display: none; }
     .zipf-legend { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin-top: .7rem; color: var(--muted); font-size: .79rem; }
@@ -344,6 +347,7 @@
       <div id="zipf-chart" class="zipf-chart" role="img" aria-label="Book lemma rank-frequency distribution"></div>
       <div id="zipf-legend" class="zipf-legend"></div>
       <p id="zipf-top-lemmas" class="zipf-top-lemmas"></p>
+      <p id="zipf-distinctive-note" class="zipf-distinctive-note" hidden></p>
     </section>
 
     <section id="chapter-section" aria-labelledby="chapter-heading" hidden>
@@ -512,6 +516,7 @@
     const zipfFitLine = document.getElementById("zipf-fit");
     const zipfLegend = document.getElementById("zipf-legend");
     const zipfTopLemmas = document.getElementById("zipf-top-lemmas");
+    const zipfDistinctiveNote = document.getElementById("zipf-distinctive-note");
     const zipfShowLibrary = document.getElementById("zipf-show-library");
     const libraryZipfLanguageSelect = document.getElementById("library-zipf-language");
     const libraryZipfChart = document.getElementById("library-zipf-chart");
@@ -884,6 +889,8 @@
         zipfLegend.replaceChildren();
         zipfFitLine.textContent = "";
         zipfTopLemmas.textContent = "";
+        zipfDistinctiveNote.hidden = true;
+        zipfDistinctiveNote.textContent = "";
         zipfStatus.textContent = "";
         frequencySection.hidden = true;
       }
@@ -1369,7 +1376,7 @@
         empty.textContent = "No lemma counts are available.";
         target.append(empty);
         target.setAttribute("aria-label", ariaLabel || "No lemma distribution data");
-        return;
+        return { distinctiveLabels: 0 };
       }
 
       const allPoints = visible.flatMap((item) => item.points);
@@ -1518,7 +1525,7 @@
         className,
         markerColor,
       }) {
-        if (!Number.isFinite(pointX) || !Number.isFinite(pointY)) return;
+        if (!Number.isFinite(pointX) || !Number.isFinite(pointY)) return false;
         const labelWidth = Math.min(130, Math.max(16, display.length * 6.2));
         const candidates = [
           { x: pointX + 6, y: pointY - 6, anchor: "start" },
@@ -1553,7 +1560,7 @@
             break;
           }
         }
-        if (!chosen) return;
+        if (!chosen) return false;
         placed.push(chosen);
         const marker = markerColor
           ? zipfSvgElement("circle", {
@@ -1570,6 +1577,7 @@
         if (marker) group.append(marker);
         group.append(label, title);
         svg.append(group);
+        return true;
       }
 
       const displayLemma = (lemma) => (
@@ -1593,9 +1601,11 @@
         });
       }
 
-      const sampleCandidates = primary.points.filter((point) => (
-        point.sample_lemma && Number(point.rank_min) > 5
-      ));
+      const sampleCandidates = primary.sampleLabels === false
+        ? []
+        : primary.points.filter((point) => (
+          point.sample_lemma && Number(point.rank_min) > 5
+        ));
       const sampleCount = Math.min(8, sampleCandidates.length);
       if (sampleCount) {
         const step = Math.max(1, Math.floor(sampleCandidates.length / sampleCount));
@@ -1617,7 +1627,46 @@
           });
         }
       }
+
+      const topNames = new Set(
+        topLemmas.map((item) => String(item.lemma || "").toLocaleLowerCase()),
+      );
+      const distinctiveLemmas = Array.isArray(primary.distinctiveLemmas)
+        ? primary.distinctiveLemmas
+        : [];
+      const seenDistinctive = new Set();
+      let distinctiveCount = 0;
+      for (const lemma of distinctiveLemmas) {
+        if (distinctiveCount >= 20) break;
+        const rawLemma = String(lemma.lemma || "");
+        const key = rawLemma.toLocaleLowerCase();
+        if (!rawLemma || topNames.has(key) || seenDistinctive.has(key)) continue;
+        const rank = Number(lemma.zipf_rank);
+        const frequency = Number(lemma.frequency_per_million);
+        if (
+          !Number.isFinite(rank)
+          || !Number.isFinite(frequency)
+          || frequency <= 0
+        ) continue;
+        const lift = Number(lemma.lift);
+        const title = `${rawLemma}: rank ${rank}, `
+          + `${zipfNumber(lemma.count, 0)} occurrences `
+          + `(${zipfNumber(frequency)} per million)`
+          + (Number.isFinite(lift) ? `, ${zipfNumber(lift)}× peer rate` : "");
+        const placed = placeLabel({
+          pointX: x(rank),
+          pointY: y(frequency),
+          display: displayLemma(rawLemma),
+          titleText: title,
+          className: "zipf-lemma-label zipf-distinctive-label",
+          markerColor: null,
+        });
+        if (!placed) continue;
+        seenDistinctive.add(key);
+        distinctiveCount += 1;
+      }
       target.append(svg);
+      return { distinctiveLabels: distinctiveCount };
     }
 
     function renderBookZipf() {
@@ -1633,6 +1682,8 @@
         color: ZIPF_COLORS.book,
         points: bookPoints,
         topLemmas: data.book.top_lemmas,
+        sampleLabels: false,
+        distinctiveLemmas: currentAnalysisView?.comparison?.distinctive_lemmas || [],
       }];
       if (showLibrary) {
         const bookCount = Number(libraryData.books) || 0;
@@ -1642,6 +1693,7 @@
           color: ZIPF_COLORS.library,
           points: libraryPoints,
           topLemmas: libraryData.top_lemmas,
+          sampleLabels: true,
         });
       }
       zipfShowLibrary.disabled = libraryPoints.length === 0;
@@ -1653,6 +1705,8 @@
         renderZipfLegend(zipfLegend, []);
         renderZipfFit(zipfFitLine, []);
         renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
+        zipfDistinctiveNote.hidden = true;
+        zipfDistinctiveNote.textContent = "";
         return;
       }
       const overlay = showLibrary
@@ -1662,12 +1716,17 @@
           : "";
       zipfStatus.textContent = `${zipfNumber(data.book.total_tokens, 0)} tokens · `
         + `${zipfNumber(data.book.unique_lemmas, 0)} unique lemmas${overlay}.`;
-      renderZipfChart(zipfChart, series, {
+      const chartInfo = renderZipfChart(zipfChart, series, {
         ariaLabel: `Lemma rank-frequency distribution for ${data.title || "this book"}`,
       });
       renderZipfLegend(zipfLegend, series, { ideal: true });
       renderZipfFit(zipfFitLine, series);
       renderZipfTopLemmas(zipfTopLemmas, data.book.top_lemmas, "selected book");
+      const distinctiveCount = chartInfo?.distinctiveLabels || 0;
+      zipfDistinctiveNote.hidden = distinctiveCount === 0;
+      zipfDistinctiveNote.textContent = distinctiveCount
+        ? `Rose labels mark ${distinctiveCount} ${distinctiveCount === 1 ? "word" : "words"} distinctive to this book.`
+        : "";
     }
 
     async function loadBookZipf(view) {
@@ -1680,6 +1739,8 @@
       zipfLegend.replaceChildren();
       renderZipfFit(zipfFitLine, []);
       renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
+      zipfDistinctiveNote.hidden = true;
+      zipfDistinctiveNote.textContent = "";
       zipfStatus.classList.remove("error");
       zipfStatus.textContent = "Loading lemma distribution…";
       try {
@@ -1696,6 +1757,8 @@
         zipfLegend.replaceChildren();
         renderZipfFit(zipfFitLine, []);
         renderZipfTopLemmas(zipfTopLemmas, [], "selected book");
+        zipfDistinctiveNote.hidden = true;
+        zipfDistinctiveNote.textContent = "";
       }
     }
 
@@ -1738,6 +1801,7 @@
         color: ZIPF_COLORS.library,
         points,
         topLemmas: data.top_lemmas,
+        sampleLabels: true,
       }];
       renderZipfChart(libraryZipfChart, series, {
         ariaLabel: `Library lemma rank-frequency distribution for ${languageLabel(data.language)}`,
@@ -2116,6 +2180,7 @@
       wordCloudDistinctiveToggle.disabled = !available;
       if (!available) wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
       renderCurrentAnalysisPanels(view);
+      if (currentBookZipf) renderBookZipf();
     }
 
     function renderAnalysisResult(analysis, title, note, statusMessage, bookId) {
@@ -2916,6 +2981,8 @@
       zipfLegend.replaceChildren();
       zipfFitLine.textContent = "";
       zipfTopLemmas.textContent = "";
+      zipfDistinctiveNote.hidden = true;
+      zipfDistinctiveNote.textContent = "";
       zipfStatus.textContent = "";
       frequencySection.hidden = true;
       analysisProgress.hidden = false;

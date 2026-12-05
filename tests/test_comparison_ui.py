@@ -50,6 +50,25 @@ ZIPF_LANGUAGES = [
     {"language": "en", "books": 2, "total_tokens": 1000},
     {"language": "fi", "books": 1, "total_tokens": 500},
 ]
+ZIPF_DISTINCTIVE = {
+    "available": True,
+    "peer_books": 3,
+    "minimum_occurrences": 5,
+    "minimum_lift": 2,
+    "lemmas": {},
+    "distinctive_lemmas": [
+        {"lemma": lemma, "word": lemma, "count": count,
+         "relative_frequency": 10.0, "lift": lift, "zipf_rank": rank,
+         "frequency_per_million": frequency}
+        for lemma, count, rank, frequency, lift in [
+            ("zeta", 15, 6, 50000.0, 3.1),
+            ("kappa", 14, 7, 45000.0, 3.0),
+            ("lambda", 13, 8, 40000.0, 2.9),
+            ("omega", 12, 9, 35000.0, 2.8),
+            ("sigma", 11, 10, 30000.0, 2.7),
+        ]
+    ],
+}
 
 
 def zipf_library(language="en", books=2, total_tokens=1000):
@@ -142,7 +161,8 @@ def ui_origin():
 
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
-             origin="http://book-analysis.test", public_url=None, author_ids=None):
+             origin="http://book-analysis.test", public_url=None, author_ids=None,
+             distinctive=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -202,7 +222,9 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             book = next(book for book in library if book["id"] == book_id)
             payload = zipf_book(book_id, book["title"], book["language"], book_id * 100)
         elif path.endswith("/distinctive-lemmas"):
-            payload = {"available": False, "reason": "Not enough books"}
+            payload = distinctive if distinctive is not None else {
+                "available": False, "reason": "Not enough books",
+            }
         elif path == "/api/distinctive/rebuild":
             payload = {
                 "status": "idle", "processed": 0, "total": None,
@@ -474,7 +496,7 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
 
 def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page):
     page = browser_page
-    requests = mock_app(page, path="/books/1")
+    requests = mock_app(page, path="/books/1", distinctive=ZIPF_DISTINCTIVE)
 
     expect(page.locator("#zipf-section")).to_be_visible()
     expect(page.locator("#zipf-chart svg")).to_be_visible()
@@ -486,10 +508,15 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     expect(page.locator("#zipf-status")).to_contain_text("8 unique lemmas")
     expect(page.locator("#zipf-fit")).to_contain_text("Selected book: α 1.07, R² 0.99")
     expect(page.locator("#zipf-fit")).to_contain_text("Library: α 1.07, R² 0.99")
+    expect(page.locator("#zipf-distinctive-note")).to_contain_text(
+        "Rose labels mark"
+    )
     labels = page.locator("#zipf-chart text.zipf-lemma-label").all_text_contents()
     assert labels
     assert any("the" in label for label in labels)
-    assert "word" in labels
+    assert "word" not in labels
+    assert page.locator("#zipf-chart text.zipf-distinctive-label").count() > 0
+    expect(page.locator("#zipf-chart text.zipf-sample-label")).to_have_count(0)
     expect(page.locator("#zipf-top-lemmas")).to_contain_text("Top lemmas (selected book): the (1)")
     expect(page.locator("#zipf-top-lemmas")).to_contain_text("and (2)")
 
@@ -509,6 +536,8 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     expect(page.locator("#library-zipf-status")).to_contain_text("1,000 tokens")
     expect(page.locator("#library-zipf-fit")).to_contain_text("Library: α 1.07, R² 0.99")
     assert page.locator("#library-zipf-chart text.zipf-lemma-label").count() > 0
+    assert page.locator("#library-zipf-chart text.zipf-sample-label").count() > 0
+    expect(page.locator("#library-zipf-chart text.zipf-distinctive-label")).to_have_count(0)
     expect(page.locator("#library-zipf-top-lemmas")).to_contain_text(
         "Top lemmas (English): the (1)"
     )
