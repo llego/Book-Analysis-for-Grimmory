@@ -1,17 +1,29 @@
 """Persistence operations for completed book analyses."""
 
-import hashlib
 import json
-import unicodedata
+import logging
 from collections.abc import Callable, Iterable
+from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
 from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy import and_, delete, func, select, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
+from storage.distinctive import (
+    apply_distinctive_contribution,
+    baseline_word_statistics,
+    cleanup_distinctive_baselines,
+    contribution_from_terms,
+    get_distinctive_baseline,
+    load_run_contribution,
+    normalize_term as _normalize_term,
+    rebuild_distinctive_baselines,
+    term_hash as _term_hash,
+)
 from storage.models import (
     AnalysisResult,
     AnalysisRun,
@@ -33,14 +45,6 @@ def analyzer_version() -> str:
         return "0.2.0"
 
 
-def _term_hash(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def _normalize_term(value: object) -> str:
-    return unicodedata.normalize("NFC", str(value)).lower()
-
-
 def _json_safe(value: object) -> object:
     return json.loads(json.dumps(value, ensure_ascii=False, default=str, allow_nan=False))
 
@@ -54,12 +58,62 @@ MIN_DISTINCTIVE_PEER_BOOKS = 3
 MIN_DISTINCTIVE_OCCURRENCES = 5
 MIN_DISTINCTIVE_LIFT = 2.0
 DISTINCTIVE_RATE_SMOOTHING = 1.0
+WRITE_LOCK_NAME = "grimmory_book_analysis.distinctive_write"
+WRITE_LOCK_TIMEOUT_SECONDS = 3600
+
+
+logger = logging.getLogger(__name__)
+
+
+def _acquire_write_lock(connection: Connection) -> bool:
+    acquired = connection.execute(
+        text("SELECT GET_LOCK(:name, :timeout)"),
+        {"name": WRITE_LOCK_NAME, "timeout": WRITE_LOCK_TIMEOUT_SECONDS},
+    ).scalar()
+    connection.commit()
+    if acquired != 1:
+        raise RuntimeError("Could not acquire the analysis write lock.")
+    return True
+
+
+def _release_write_lock(connection: Connection) -> None:
+    released = connection.execute(
+        text("SELECT RELEASE_LOCK(:name)"), {"name": WRITE_LOCK_NAME}
+    ).scalar()
+    connection.commit()
+    if released != 1:
+        logger.warning("Analysis write lock was not released by this connection.")
 
 
 class AnalysisRepository:
     def __init__(self, sessions: sessionmaker[Session]):
         self._sessions = sessions
         self._write_lock = Lock()
+
+    @contextmanager
+    def _exclusive_write(self):
+        """Serialize analyses and rebuilds across processes on MariaDB."""
+        with self._write_lock:
+            bind = self._sessions.kw.get("bind")
+            lock_connection = None
+            acquired = False
+            try:
+                if (
+                    bind is not None
+                    and hasattr(bind, "connect")
+                    and bind.dialect.name in {"mysql", "mariadb"}
+                ):
+                    lock_connection = bind.connect()
+                    acquired = _acquire_write_lock(lock_connection)
+                with self._sessions.begin() as session:
+                    yield session
+            finally:
+                if lock_connection is not None:
+                    try:
+                        if acquired:
+                            _release_write_lock(lock_connection)
+                    finally:
+                        lock_connection.close()
 
     def check_connection(self) -> None:
         with self._sessions() as session:
@@ -124,10 +178,20 @@ class AnalysisRepository:
         if progress_callback is not None:
             progress_callback(0, progress_total)
 
-        with self._write_lock, self._sessions.begin() as session:
-            previous_run_ids = list(session.scalars(
-                select(AnalysisRun.id).where(AnalysisRun.grimmory_book_id == str(book["id"]))
-            ))
+        with self._exclusive_write() as session:
+            previous_runs = session.scalars(
+                select(AnalysisRun)
+                .where(AnalysisRun.grimmory_book_id == str(book["id"]))
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
+            ).all()
+            previous_run_ids = [previous_run.id for previous_run in previous_runs]
+            # Match the rebuild semantics: only the newest run contributes to
+            # the baseline. Older duplicates, if present, are still deleted.
+            previous_contributions = (
+                [load_run_contribution(session, previous_runs[0])]
+                if previous_runs
+                else []
+            )
             previous_references = collect_run_references(session, previous_run_ids)
             if previous_run_ids:
                 # The unique book key requires deleting first. Both the delete
@@ -204,6 +268,23 @@ class AnalysisRepository:
                 session.add_all(batch)
                 session.flush()
                 report_processed(len(batch))
+
+            # Shared distinctive-word baselines change in the same transaction
+            # as the run replacement, so a failed save cannot leave them stale.
+            for contribution in previous_contributions:
+                apply_distinctive_contribution(session, contribution, -1)
+            apply_distinctive_contribution(
+                session,
+                contribution_from_terms(
+                    language_code=language,
+                    lemmatizer_name=run.lemmatizer_name,
+                    lemmatizer_version=run.lemmatizer_version,
+                    total_words=total_words,
+                    terms=normalized_terms,
+                ),
+                1,
+            )
+            cleanup_distinctive_baselines(session)
 
             if library_item_id is not None:
                 item = session.get(LibraryAnalysisItem, library_item_id)
@@ -297,14 +378,20 @@ class AnalysisRepository:
             return books
 
     def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
-        """Compare a book's lemmas with the latest compatible peer runs."""
+        """Compare a book's lemmas with the shared language/lemmatizer baseline."""
         with self._sessions() as session:
-            run = session.scalar(
-                select(AnalysisRun)
+            run = session.execute(
+                select(
+                    AnalysisRun.id,
+                    AnalysisRun.language_code,
+                    AnalysisRun.lemmatizer_name,
+                    AnalysisRun.lemmatizer_version,
+                    AnalysisRun.total_words,
+                )
                 .where(AnalysisRun.grimmory_book_id == str(book_id))
                 .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
                 .limit(1)
-            )
+            ).one_or_none()
             if run is None:
                 return {
                     "available": False,
@@ -340,7 +427,7 @@ class AnalysisRepository:
                 select(
                     Word.lemma,
                     WordForm.normalized_form,
-                    func.sum(BookWordForm.occurrences),
+                    BookWordForm.occurrences,
                 )
                 .join(
                     BookWord,
@@ -355,7 +442,6 @@ class AnalysisRepository:
                     BookWordForm.analysis_run_id == run.id,
                     Word.language_code == run.language_code,
                 )
-                .group_by(Word.lemma, WordForm.normalized_form)
             ).all()
             local_forms: dict[str, dict[str, int]] = {}
             for raw_lemma, raw_form, count in local_rows:
@@ -379,29 +465,22 @@ class AnalysisRepository:
                     "distinctive_lemmas": [],
                 }
 
-            # Select the newest analysis per Grimmory book first. If that run
-            # used another language or lemmatizer, do not fall back to stale data.
-            latest_runs: dict[str, AnalysisRun] = {}
-            runs = session.scalars(
-                select(AnalysisRun).order_by(
-                    AnalysisRun.grimmory_book_id,
-                    AnalysisRun.created_at.desc(),
-                    AnalysisRun.id.desc(),
-                )
-            ).all()
-            for candidate in runs:
-                latest_runs.setdefault(candidate.grimmory_book_id, candidate)
-
-            peers = [
-                candidate
-                for other_book_id, candidate in latest_runs.items()
-                if other_book_id != str(book_id)
-                and candidate.language_code == run.language_code
-                and candidate.lemmatizer_name == run.lemmatizer_name
-                and candidate.lemmatizer_version == run.lemmatizer_version
-                and candidate.total_words > 0
-            ]
-            if len(peers) < MIN_DISTINCTIVE_PEER_BOOKS:
+            baseline = get_distinctive_baseline(
+                session,
+                run.language_code,
+                run.lemmatizer_name,
+                run.lemmatizer_version,
+            )
+            if baseline is None:
+                return {
+                    "available": False,
+                    "reason": "Distinctive word data has not been prepared for this language and lemmatizer.",
+                    "peer_books": 0,
+                    "lemmas": {},
+                    "distinctive_lemmas": [],
+                }
+            peer_books = max(0, int(baseline.book_count) - 1)
+            if peer_books < MIN_DISTINCTIVE_PEER_BOOKS:
                 return {
                     "available": False,
                     "reason": (
@@ -409,61 +488,31 @@ class AnalysisRepository:
                         f"{MIN_DISTINCTIVE_PEER_BOOKS} other analyzed books with "
                         "the same language and lemmatizer."
                     ),
-                    "peer_books": len(peers),
+                    "peer_books": peer_books,
                     "required_peer_books": MIN_DISTINCTIVE_PEER_BOOKS,
                     "lemmas": {},
                     "distinctive_lemmas": [],
                 }
 
-            peer_counts: dict[tuple[str, str], int] = {}
-            for peer_batch in _chunks([peer.id for peer in peers], size=400):
-                for lemma_batch in _chunks(list(local_counts), size=400):
-                    rows = session.execute(
-                        select(
-                            BookWordForm.analysis_run_id,
-                            Word.lemma,
-                            WordForm.normalized_form,
-                            func.sum(BookWordForm.occurrences),
-                        )
-                        .join(
-                            BookWord,
-                            and_(
-                                BookWord.analysis_run_id == BookWordForm.analysis_run_id,
-                                BookWord.word_id == BookWordForm.word_id,
-                            ),
-                        )
-                        .join(Word, Word.id == BookWord.word_id)
-                        .join(WordForm, WordForm.id == BookWordForm.word_form_id)
-                        .where(
-                            BookWordForm.analysis_run_id.in_(peer_batch),
-                            Word.language_code == run.language_code,
-                            Word.lemma.in_(lemma_batch),
-                        )
-                        .group_by(
-                            BookWordForm.analysis_run_id,
-                            Word.lemma,
-                            WordForm.normalized_form,
-                        )
-                    ).all()
-                    for peer_run_id, raw_lemma, raw_form, count in rows:
-                        form = _normalize_term(raw_form)
-                        if len(form) < 2 or form in stopwords:
-                            continue
-                        key = (str(peer_run_id), _normalize_term(raw_lemma))
-                        peer_counts[key] = peer_counts.get(key, 0) + int(count)
-
+            # Unseen lemmas below the minimum cannot appear in either response
+            # section. Keep visible rare lemmas for their comparison tooltips.
+            candidates = {
+                lemma: count
+                for lemma, count in local_counts.items()
+                if count >= MIN_DISTINCTIVE_OCCURRENCES or lemma in visible_lemmas
+            }
+            peer_stats = baseline_word_statistics(
+                session, baseline.id, (_term_hash(lemma) for lemma in candidates)
+            )
             lemma_stats = {}
             distinctive_rows = []
-            for lemma, count in local_counts.items():
-                peer_occurrences = [
-                    peer_counts.get((peer.id, lemma), 0)
-                    for peer in peers
-                ]
-                peer_rate = sum(
-                    occurrences / peer.total_words * 10_000
-                    for occurrences, peer in zip(peer_occurrences, peers)
-                ) / len(peers)
+            for lemma, count in candidates.items():
+                peer_containing_books, peer_rate_sum = peer_stats.get(
+                    _term_hash(lemma), (0, 0.0)
+                )
                 book_rate = count / run.total_words * 10_000
+                peer_rate = (peer_rate_sum - book_rate) / peer_books
+                peer_books_containing = max(0, peer_containing_books - 1)
                 lift = (
                     (book_rate + DISTINCTIVE_RATE_SMOOTHING)
                     / (peer_rate + DISTINCTIVE_RATE_SMOOTHING)
@@ -473,7 +522,7 @@ class AnalysisRepository:
                         count >= MIN_DISTINCTIVE_OCCURRENCES
                         and lift >= MIN_DISTINCTIVE_LIFT
                     ),
-                    "peer_books_containing": sum(value > 0 for value in peer_occurrences),
+                    "peer_books_containing": peer_books_containing,
                     "peer_rate_per_10000": round(peer_rate, 2),
                     "book_rate_per_10000": round(book_rate, 2),
                     "lift": round(lift, 2),
@@ -503,12 +552,20 @@ class AnalysisRepository:
 
             return {
                 "available": True,
-                "peer_books": len(peers),
+                "peer_books": peer_books,
                 "minimum_occurrences": MIN_DISTINCTIVE_OCCURRENCES,
                 "minimum_lift": MIN_DISTINCTIVE_LIFT,
                 "lemmas": lemma_stats,
                 "distinctive_lemmas": distinctive_rows[:100],
             }
+
+    def rebuild_distinctive_stats(
+        self,
+        progress_callback: Callable[[int, int], None] | None = None,
+    ) -> dict:
+        """Rebuild shared distinctive-word baselines from retained analyses."""
+        with self._exclusive_write() as session:
+            return rebuild_distinctive_baselines(session, progress_callback)
 
     @staticmethod
     def _normalize_lexical_index(lexical_index: list[dict]) -> list[dict]:

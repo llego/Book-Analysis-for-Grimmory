@@ -32,19 +32,27 @@ from storage.database import (
 )
 from storage.database_overview import UnknownCompanionTable
 from storage.library_jobs import ActiveLibraryAnalysisError
+from web.distinctive_rebuild import DistinctiveRebuildStore
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
 
 analysis_execution_lock = asyncio.Lock()
+maintenance_start_lock = asyncio.Lock()
+distinctive_rebuild_store = DistinctiveRebuildStore()
+distinctive_rebuild_task: asyncio.Task | None = None
 library_worker: LibraryAnalysisWorker | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global analysis_execution_lock, library_worker
+    global analysis_execution_lock, maintenance_start_lock, distinctive_rebuild_store
+    global distinctive_rebuild_task, library_worker
     # One Uvicorn process owns the worker and serializes all book analysis.
     analysis_execution_lock = asyncio.Lock()
+    maintenance_start_lock = asyncio.Lock()
+    distinctive_rebuild_store = DistinctiveRebuildStore()
+    distinctive_rebuild_task = None
     library_worker = LibraryAnalysisWorker(
         repository=get_library_job_repository,
         client_factory=GrimmoryClient.from_env,
@@ -172,10 +180,35 @@ async def analyze_grimmory_book(
     client: GrimmoryClient = Depends(get_grimmory_client),
     analysis_request_id: UUID | None = Header(default=None, alias="X-Analysis-Request-ID"),
 ):
+    async with maintenance_start_lock:
+        if distinctive_rebuild_store.is_running():
+            raise HTTPException(
+                status_code=409,
+                detail="Distinctive word data is being rebuilt. Try again when it finishes.",
+            )
+        # Reserve the analysis slot before allowing a rebuild to start.
+        await analysis_execution_lock.acquire()
+    try:
+        return await _analyze_grimmory_book_request(
+            book_id, client, analysis_request_id, execution_lock_held=True
+        )
+    finally:
+        analysis_execution_lock.release()
+
+
+async def _analyze_grimmory_book_request(
+    book_id: int,
+    client: GrimmoryClient,
+    analysis_request_id: UUID | None,
+    *,
+    execution_lock_held: bool = False,
+):
     # Direct unit callers see FastAPI's Header marker as the Python default;
     # HTTP requests receive a parsed UUID here.
     if not isinstance(analysis_request_id, UUID):
-        return await _analyze_grimmory_book(book_id, client)
+        return await _analyze_grimmory_book(
+            book_id, client, execution_lock_held=execution_lock_held
+        )
 
     request_id = str(analysis_request_id)
     analysis_progress_store.start(request_id)
@@ -187,6 +220,7 @@ async def analyze_grimmory_book(
             progress_callback=lambda completed, total: analysis_progress_store.report_saving(
                 request_id, completed, total
             ),
+            execution_lock_held=execution_lock_held,
         )
         succeeded = True
         return result
@@ -198,7 +232,11 @@ async def _analyze_grimmory_book(
     book_id: int,
     client: GrimmoryClient,
     progress_callback: Callable[[int, int], None] | None = None,
+    *,
+    execution_lock_held: bool = False,
 ):
+    if execution_lock_held:
+        return await _perform_grimmory_book_analysis(book_id, client, progress_callback)
     async with analysis_execution_lock:
         return await _perform_grimmory_book_analysis(book_id, client, progress_callback)
 
@@ -330,6 +368,69 @@ async def get_library_analysis():
         raise _library_storage_error(exc) from exc
 
 
+async def _run_distinctive_rebuild() -> None:
+    global distinctive_rebuild_task
+    try:
+        repository = get_analysis_repository()
+        summary = await asyncio.to_thread(
+            repository.rebuild_distinctive_stats,
+            distinctive_rebuild_store.update,
+        )
+    except AnalysisDatabaseConfigurationError:
+        logger.warning("Distinctive word rebuild has no configured analysis database")
+        distinctive_rebuild_store.finish(
+            succeeded=False,
+            error="Analysis storage is not configured for the separate companion database.",
+        )
+    except Exception:
+        logger.exception("Distinctive word rebuild failed")
+        distinctive_rebuild_store.finish(
+            succeeded=False,
+            error="Distinctive word data could not be rebuilt.",
+        )
+    else:
+        distinctive_rebuild_store.finish(succeeded=True, result=summary)
+    finally:
+        distinctive_rebuild_task = None
+
+
+@app.get("/api/distinctive/rebuild")
+async def get_distinctive_rebuild():
+    return JSONResponse(
+        distinctive_rebuild_store.get(),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/distinctive/rebuild", status_code=202)
+async def start_distinctive_rebuild(
+    marker: str | None = Header(default=None, alias="X-Requested-With"),
+):
+    global distinctive_rebuild_task
+    _require_library_request_marker(marker)
+    async with maintenance_start_lock:
+        if distinctive_rebuild_store.is_running():
+            raise HTTPException(status_code=409, detail="Distinctive word data is already being rebuilt.")
+        try:
+            active = await asyncio.to_thread(get_library_job_repository().active_work)
+        except Exception as exc:
+            raise _library_storage_error(exc) from exc
+        if active is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Library analysis is running. Try again when it finishes.",
+            )
+        if analysis_execution_lock.locked():
+            raise HTTPException(
+                status_code=409,
+                detail="A book analysis is running. Try again when it finishes.",
+            )
+        if not distinctive_rebuild_store.start():
+            raise HTTPException(status_code=409, detail="Distinctive word data is already being rebuilt.")
+        distinctive_rebuild_task = asyncio.create_task(_run_distinctive_rebuild())
+    return distinctive_rebuild_store.get()
+
+
 @app.get("/api/database/overview")
 async def get_database_overview():
     try:
@@ -358,14 +459,20 @@ async def start_library_analysis(
     marker: str | None = Header(default=None, alias="X-Requested-With"),
 ):
     _require_library_request_marker(marker)
-    try:
-        repository = get_library_job_repository()
-        batch_id = await asyncio.to_thread(repository.start, request.mode)
-        batch = await asyncio.to_thread(repository.get, batch_id)
-    except ActiveLibraryAnalysisError as exc:
-        raise HTTPException(status_code=409, detail="Library analysis is already running.") from exc
-    except Exception as exc:
-        raise _library_storage_error(exc) from exc
+    async with maintenance_start_lock:
+        if distinctive_rebuild_store.is_running():
+            raise HTTPException(
+                status_code=409,
+                detail="Distinctive word data is being rebuilt. Try again when it finishes.",
+            )
+        try:
+            repository = get_library_job_repository()
+            batch_id = await asyncio.to_thread(repository.start, request.mode)
+            batch = await asyncio.to_thread(repository.get, batch_id)
+        except ActiveLibraryAnalysisError as exc:
+            raise HTTPException(status_code=409, detail="Library analysis is already running.") from exc
+        except Exception as exc:
+            raise _library_storage_error(exc) from exc
     if library_worker is not None:
         library_worker.wake()
     return {"batch": batch}

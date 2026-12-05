@@ -95,6 +95,25 @@ erDiagram
         bigint occurrences
     }
 
+    DISTINCTIVE_BASELINE {
+        int id PK
+        string group_hash UK
+        string language_code
+        string lemmatizer_name
+        string lemmatizer_version
+        int rules_version
+        int book_count
+        datetime updated_at
+    }
+
+    DISTINCTIVE_BASELINE_WORD {
+        int baseline_id PK, FK
+        string lemma_hash PK
+        text lemma
+        int containing_books
+        float rate_sum
+    }
+
     ANALYSIS_RUN ||--o{ ANALYSIS_RESULT : contains
     LIBRARY_ANALYSIS_BATCH ||--o{ LIBRARY_ANALYSIS_ITEM : queues
     ANALYSIS_RUN o|--o{ LIBRARY_ANALYSIS_ITEM : saved_by
@@ -105,6 +124,7 @@ erDiagram
     WORD ||--o{ WORD_FORM : has
     BOOK_WORD ||--o{ BOOK_WORD_FORM : counts
     WORD_FORM ||--o{ BOOK_WORD_FORM : observed_as
+    DISTINCTIVE_BASELINE ||--o{ DISTINCTIVE_BASELINE_WORD : summarizes
 ```
 
 ## Keys and interpretation
@@ -133,6 +153,13 @@ erDiagram
 - `book_word_form` connects each run/lemma pair to its observed forms and their
   counts. Its composite foreign keys require both the run/lemma link and the
   matching word/form link to exist.
+- `distinctive_baseline` groups compatible runs by language, lemmatizer name,
+  lemmatizer version, and the stopword/form-filter rules version. `book_count`
+  is the number of retained runs in the group with a positive word total.
+- `distinctive_baseline_word` stores the shared peer statistics for one lemma:
+  the number of books containing it and the sum of their per-10,000-word rates.
+  Rows are derived from `book_word_form`; they do not store excerpts or per-book
+  distinctive-word decisions.
 
 ## Worked example: *Malma station*
 
