@@ -8,30 +8,62 @@ import hashlib
 import logging
 import os
 from collections.abc import Callable
-from typing import Optional
+from contextlib import asynccontextmanager, suppress
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, Query, UploadFile, File, Form, HTTPException, Response, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from sqlalchemy.exc import DataError, IntegrityError
 
 from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
 from integrations.grimmory import GrimmoryClient, GrimmoryError, get_public_grimmory_url
 from web.analysis_progress import AnalysisProgressStore
+from web.library_analysis import LibraryAnalysisWorker
 from storage.database import (
     AnalysisDatabaseConfigurationError,
     get_analysis_repository,
+    get_library_job_repository,
 )
+from storage.library_jobs import ActiveLibraryAnalysisError
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
+
+analysis_execution_lock = asyncio.Lock()
+library_worker: LibraryAnalysisWorker | None = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global analysis_execution_lock, library_worker
+    # One Uvicorn process owns the worker and serializes all book analysis.
+    analysis_execution_lock = asyncio.Lock()
+    library_worker = LibraryAnalysisWorker(
+        repository=get_library_job_repository,
+        client_factory=GrimmoryClient.from_env,
+        analyze=_perform_grimmory_book_analysis,
+        execution_lock=analysis_execution_lock,
+    )
+    task = asyncio.create_task(library_worker.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        library_worker = None
+
 
 app = FastAPI(
     title="Grimmory Book Analysis",
     description="Read-only book analysis companion for Grimmory",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 engine = EbookAnalysisEngine(cache_dir="data/books")
@@ -71,6 +103,7 @@ def _user_error(e: Exception) -> HTTPException:
 @app.get("/books", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/books/{book_id:int}", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/compare", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/library-analysis", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     with open("web/static/index.html", "r", encoding="utf-8") as f:
         return f.read()
@@ -164,6 +197,17 @@ async def _analyze_grimmory_book(
     client: GrimmoryClient,
     progress_callback: Callable[[int, int], None] | None = None,
 ):
+    async with analysis_execution_lock:
+        return await _perform_grimmory_book_analysis(book_id, client, progress_callback)
+
+
+async def _perform_grimmory_book_analysis(
+    book_id: int,
+    client: GrimmoryClient,
+    progress_callback: Callable[[int, int], None] | None = None,
+    *,
+    library_item_id: int | None = None,
+):
     book = await asyncio.to_thread(client.get_book, book_id)
     if not book["supported"]:
         raise HTTPException(status_code=422, detail="Only EPUB books can be analyzed.")
@@ -231,6 +275,8 @@ async def _analyze_grimmory_book(
         }
         if progress_callback is not None:
             persist_kwargs["progress_callback"] = progress_callback
+        if library_item_id is not None:
+            persist_kwargs["library_item_id"] = library_item_id
         analysis_run_id = await asyncio.to_thread(repository.persist_analysis, **persist_kwargs)
     except Exception as exc:
         logger.error(
@@ -238,6 +284,11 @@ async def _analyze_grimmory_book(
             book_id,
             type(exc).__name__,
         )
+        if library_item_id is not None and isinstance(exc, (ValueError, TypeError, DataError, IntegrityError)):
+            # A bad result or book-specific database constraint will not be
+            # fixed by repeatedly waiting for storage. Fail this item and
+            # allow the rest of the library to continue.
+            raise HTTPException(status_code=500, detail="Book analysis could not be saved.") from exc
         raise HTTPException(
             status_code=503,
             detail="Analysis completed but could not be saved to companion storage.",
@@ -250,6 +301,86 @@ async def _analyze_grimmory_book(
         "source_sha256": source_sha256,
         "persisted": True,
     }
+
+
+class LibraryAnalysisRequest(BaseModel):
+    mode: Literal["new", "all"]
+
+
+def _library_storage_error(exc: Exception) -> HTTPException:
+    logger.warning("Library analysis storage unavailable (%s)", type(exc).__name__)
+    return HTTPException(status_code=503, detail="Library analysis storage is unavailable or not initialized.")
+
+
+def _require_library_request_marker(marker: str | None) -> None:
+    # Cross-origin browser forms cannot set this header; cross-origin fetches
+    # require a preflight that this same-origin app does not permit.
+    if marker != "XMLHttpRequest":
+        raise HTTPException(status_code=403, detail="A same-origin request is required.")
+
+
+@app.get("/api/library-analysis")
+async def get_library_analysis():
+    try:
+        batch = await asyncio.to_thread(get_library_job_repository().latest)
+        return {"batch": batch}
+    except Exception as exc:
+        raise _library_storage_error(exc) from exc
+
+
+@app.post("/api/library-analysis", status_code=202)
+async def start_library_analysis(
+    request: LibraryAnalysisRequest,
+    marker: str | None = Header(default=None, alias="X-Requested-With"),
+):
+    _require_library_request_marker(marker)
+    try:
+        repository = get_library_job_repository()
+        batch_id = await asyncio.to_thread(repository.start, request.mode)
+        batch = await asyncio.to_thread(repository.get, batch_id)
+    except ActiveLibraryAnalysisError as exc:
+        raise HTTPException(status_code=409, detail="Library analysis is already running.") from exc
+    except Exception as exc:
+        raise _library_storage_error(exc) from exc
+    if library_worker is not None:
+        library_worker.wake()
+    return {"batch": batch}
+
+
+@app.post("/api/library-analysis/{batch_id}/cancel")
+async def cancel_library_analysis(
+    batch_id: UUID,
+    marker: str | None = Header(default=None, alias="X-Requested-With"),
+):
+    _require_library_request_marker(marker)
+    try:
+        repository = get_library_job_repository()
+        found = await asyncio.to_thread(repository.cancel, str(batch_id))
+        batch = await asyncio.to_thread(repository.get, str(batch_id)) if found else None
+    except Exception as exc:
+        raise _library_storage_error(exc) from exc
+    if not found:
+        raise HTTPException(status_code=404, detail="Library analysis was not found.")
+    if library_worker is not None:
+        library_worker.wake()
+    return {"batch": batch}
+
+
+@app.get("/api/library-analysis/{batch_id}/failures")
+async def get_library_analysis_failures(
+    batch_id: UUID,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
+):
+    try:
+        failures = await asyncio.to_thread(
+            get_library_job_repository().failures, str(batch_id), offset, limit
+        )
+    except Exception as exc:
+        raise _library_storage_error(exc) from exc
+    if failures is None:
+        raise HTTPException(status_code=404, detail="Library analysis was not found.")
+    return {"failures": failures}
 
 
 @app.get("/api/books/{book_id}/analysis/latest")

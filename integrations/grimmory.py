@@ -330,6 +330,21 @@ class GrimmoryClient:
             payload = wrapper.get("books")
             if payload is None:
                 payload = wrapper.get("content")
+            # The documented endpoint returns the whole library as an array.
+            # If a changed API returns an explicitly paginated wrapper, never
+            # silently treat one page as the complete library.
+            total_pages = wrapper.get("totalPages")
+            total_elements = wrapper.get("totalElements")
+            page_number = wrapper.get("number")
+            if (
+                wrapper.get("last") is False
+                or wrapper.get("first") is False
+                or (isinstance(total_pages, int) and not isinstance(total_pages, bool) and total_pages > 1)
+                or (isinstance(page_number, int) and not isinstance(page_number, bool) and page_number > 0)
+                or (isinstance(payload, list) and isinstance(total_elements, int)
+                    and not isinstance(total_elements, bool) and total_elements > len(payload))
+            ):
+                raise GrimmoryError("Grimmory returned an incomplete paginated book list.")
         if not isinstance(payload, list):
             raise GrimmoryError("Grimmory returned an unexpected book list.")
         if any(not isinstance(book, dict) or book.get("id") is None for book in payload):

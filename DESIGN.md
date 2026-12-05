@@ -8,13 +8,12 @@
 
 Build a self-hosted companion to Grimmory that lets a user choose a book in their
 Grimmory library, run the analysis capabilities in this repository, and view
-those results alongside Grimmory's book metadata. The companion runs as another
-service in `/mnt/illby/docker/stacks/grimmory` and keeps its own persistent
-analysis data.
+those results alongside Grimmory's book metadata. The companion runs as a
+separate service and keeps its own persistent analysis data.
 
 ### Current implementation
 
-The first slice is a synchronous, read-only flow: the FastAPI backend lists and
+The first slice is a read-only flow: the FastAPI backend lists and
 retrieves books through Grimmory's REST API, including normalized reading status
 and EPUB/PDF progress, downloads a selected EPUB with a bounded response size,
 rejects encrypted or invalid EPUB packages, and returns basic statistics,
@@ -22,8 +21,9 @@ chapter word counts, sentence-length distributions, and word frequencies
 alongside Grimmory metadata. JWT login and one-time
 refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
 analysis runs, summary results, and full per-book lexical counts are persisted
-in the companion-owned MariaDB schema. Analysis is still synchronous; the job
-worker, cross-book lookup endpoints, and MATTR remain future work. The parser
+in the companion-owned MariaDB schema. Individual-book analysis is synchronous;
+library analysis uses the persistent worker described below. Cross-book lookup
+endpoints and MATTR remain future work. The parser
 uses a short-lived temporary file; no Grimmory metadata or library file is
 changed. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
@@ -33,11 +33,11 @@ lemma frequency list is returned for English, Swedish, and Finnish. English
 continues to use NLTK/WordNet.
 Language-aware POS tagging remains future work.
 
-The synchronous analysis endpoint exposes short-lived, in-memory progress for
-the UI: it remains indeterminate during download and analysis, then reports
-database batch progress while saving. It reports completion only after the
-transaction commits. This is user feedback, not durable job state; persistent
-job tracking remains future work.
+The synchronous individual-book endpoint exposes short-lived, in-memory
+progress: it remains indeterminate during download and analysis, then reports
+database batch progress while saving. Completion is reported only after commit.
+Library batches instead use database-backed batch and item state, so their
+progress survives browser disconnects and service restarts.
 
 The adapter, parser validation, and route flow have fixture/mock tests. The
 installed Grimmory instance was also checked live with the configured account:
@@ -74,8 +74,11 @@ include books no longer available from Grimmory; only books in the current
 library can be opened in the individual view. Unique-word counts depend on book
 length and language and are not presented as length-adjusted diversity scores.
 
-The web UI uses explicit paths for book views (`/books/{id}`) and comparison
-(`/compare`), with `/` and `/books` as entry points. Comparison search, language,
+The web UI uses explicit paths for book views (`/books/{id}`), comparison
+(`/compare`), and the library-analysis tab (`/library-analysis`), with `/` and
+`/books` as entry points. The entry points start without a selected book; book
+details appear only after choosing a book or opening a specific book URL.
+Comparison search, language,
 metric, and sort order are encoded in query parameters. FastAPI serves the same
 UI at these paths; client-side navigation and browser history restore the
 corresponding view without reanalyzing a book. Links to unavailable books show
@@ -205,8 +208,8 @@ inflectional variety is not hidden by lemmatization.
 
 ## Architecture
 
-The diagram below describes the **target persisted architecture**, not the
-current synchronous slice.
+The diagram describes the current single-process service and its persistent
+library worker; the word lookup and author comparison services remain future work.
 
 ```text
 Browser
@@ -239,34 +242,49 @@ should have clear boundaries:
 
 ### Analysis flow
 
-1. The UI loads books from the companion API, which in turn calls Grimmory.
-2. The user selects a supported book and starts analysis.
-3. The companion creates a database job and returns its ID immediately.
-4. A single background worker downloads the selected book through Grimmory,
-   verifies that it is an unencrypted EPUB, hashes the content, parses it,
-   determines/uses the analysis language, and runs the analysis suite.
-5. The worker stores a successful result, upserts lemma and surface-form rows,
-   links those rows to the analysis run, or stores a sanitized error and marks
-   the job complete/failed. The UI polls job status and then loads saved data.
+1. The UI can analyze a selected book through the synchronous endpoint, or start
+   a library batch in `new` or `all` mode. Library actions ignore UI filters and
+   use the library visible to the configured Grimmory account.
+2. The library endpoint persists a batch and returns immediately. The worker
+   snapshots Grimmory's current list. It counts non-EPUB primary files as
+   unsupported. In `new` mode, it excludes book IDs with a saved analysis and
+   retries failures without one; it does not detect changed files or analyzer
+   versions. The `all` mode reanalyzes supported books and keeps previous runs,
+   which can increase database use. Books added after the snapshot are
+   considered on the next scan.
+3. One worker downloads, validates, parses, and analyzes each queued EPUB. It
+   stores each result and its successful item checkpoint in one transaction.
+   Individual failures are recorded without stopping the other books; temporary
+   connection, authentication, and storage failures wait and retry. The UI polls
+   progress and can request cancellation after the current book.
+4. On restart, queued work resumes and an interrupted, uncommitted book is
+   retried. A saved result is never repeated because of a crash between its
+   commit and its job checkpoint. Cancellation keeps completed results. The
+   `new` mode checks for a saved result again immediately before analysis so an
+   individual-book request completed since the snapshot is skipped.
 
-A database-backed job record makes status and completed results survive a web
-request ending or an app restart. For the initial single-instance deployment,
-one worker is sufficient; do not add Redis/Celery until real concurrency needs
-justify it. On startup, recover queued jobs and mark interrupted `running` jobs
-as failed/retryable. Limit the worker to one analysis at a time to control CPU
-and memory use.
+There is one active library batch and one worker in a single Uvicorn process;
+individual analyses share the worker's in-process lock. Do not run multiple
+replicas or Uvicorn worker processes with this queue. No Redis/Celery is needed.
+Batch and item history is retained; there is no automatic history cleanup.
+
+API clients can start a batch with `POST /api/library-analysis` and a `mode` of
+`new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
+cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header. See
+the app's API documentation for endpoint details.
 
 ### Data model
 
 See [DATA_MODEL.md](DATA_MODEL.md) for a Mermaid ER diagram of the implemented
 companion database tables and their foreign-key relationships.
 
-- **`analysis_job` (future queued flow)**: UUID, Grimmory book ID, selected file ID when available,
-  status (`queued`, `running`, `succeeded`, `failed`), requested/started/
-  finished timestamps, error summary, input SHA-256, and analyzer version.
+- **`library_analysis_batch` / `library_analysis_item` (implemented)**: batch
+  mode and status, a unique active key, snapshot counts, per-book state and safe
+  errors, and a reference to the saved run. Atomic result/checkpoint commits
+  enable retry after interruption without duplicating a committed run.
 - **`analysis_run` (implemented)**: UUID, Grimmory book ID, source SHA-256,
   analyzer and lemmatizer versions, language, metadata snapshot, totals, and
-  creation timestamp. Each successful synchronous analysis creates a new run.
+  creation timestamp. Each successful individual or library analysis creates a new run.
 - **`analysis_result`**: run ID, result name, and JSON payload. Keep
   heterogeneous results as JSON initially instead of creating a
   table for every analysis output. Store large future artifacts (for example,
@@ -312,7 +330,9 @@ Grimmory's library mount.
 ## Web experience
 
 1. **Library view:** search/filter Grimmory books; show cover, title, authors,
-   series, and format. Clearly identify unsupported formats.
+   series, and format. Clearly identify unsupported formats. The separate
+   library-analysis tab analyzes only unsaved books or reanalyzes all supported
+   books, with durable progress, cancellation, and a paginated failure list.
 2. **Book detail:** show selected Grimmory metadata, last analysis status, and
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,
@@ -333,8 +353,7 @@ analysis data. Remove wildcard CORS for the single-origin deployment.
 
 ## Deployment and configuration
 
-Add an `analysis` service to the existing Compose project in
-`/mnt/illby/docker/stacks/grimmory`. It should:
+Add an `analysis` service to the existing Grimmory Compose project. It should:
 
 - Join the same internal Compose network as `grimmory` and `mariadb`.
 - Connect to Grimmory by its Compose service name, not a public URL.
@@ -351,12 +370,9 @@ Add an `analysis` service to the existing Compose project in
 - The admin URL is present in the analysis container's Docker configuration
   metadata, where Docker administrators can inspect it. The entrypoint unsets
   it before starting Uvicorn, so the web-server process does not inherit it.
-- Listen on the container interface and publish the UI through VPS Traefik at
-  `https://book-analysis.vpn.cri.su`. Use Traefik-Kop and the
-  `tailnet-only@file` middleware so the route is available only to Tailnet
-  clients. Bind the host port only to crisuflix's Tailnet IP; do not add a LAN
-  firewall opening or expose the app publicly. Direct Tailnet access is also
-  available at `http://crisuflix.tailnet.cri.su:8455/`.
+- Listen on the container interface and bind the published UI port to loopback
+  by default. For remote access, use a private interface and restrict access to
+  trusted clients with a firewall or private VPN; do not expose the app publicly.
 
 Configuration should include the Grimmory base URL and API user credentials,
 the analysis database URL, a separate bootstrap-admin URL used at container
@@ -367,23 +383,20 @@ real tokens, passwords, library paths, or database dumps.
 
 ## Development environment
 
-Use a `flake.nix` development shell for `nix develop`, providing the Python
-version pinned in `.python-version` (currently 3.13), `uv`, and the system tools
-needed to build/test the existing scientific Python
-dependencies and language models. Keep `uv` and the checked-in `uv.lock` as the
-source of truth for Python packages; Nix supplies the interpreter/tooling and
-reproducible system environment. Development should cover dependency sync,
-tests, model provisioning, and local server startup without requiring Docker.
-Because development runs on a headless server, the app must be startable with
-`--host 0.0.0.0` and a configurable port (for example,
-`uv run main.py --server --host 0.0.0.0 --port 8455`). The developer can then
-open `http://crisuflix.tailnet.cri.su:8455/` over the Tailnet. Do not bind the
-host port only to loopback; a separate LAN firewall opening is not required for
-the current Tailnet access path.
+Run the development app with `compose.dev.yaml`: a separate reload-enabled
+companion uses a dedicated MariaDB container and persistent volume, while
+accessing Grimmory only through its read-only API. Mount source directories
+read-only and keep development credentials in an untracked `.env.dev`. The
+database has no published host port, and the UI binds to loopback by default;
+remote access must use a private interface restricted to trusted clients. Never
+point development at the deployed analysis database or expose the UI publicly.
 
-Configure required linguistic models in known data paths and avoid an
-undocumented network download during normal startup; provision pinned models
-explicitly for development and the container image/runtime.
+Use the `flake.nix` development shell and `uv` for host-side tests. The shell
+provides the Python version pinned in `.python-version` and tooling; `uv.lock`
+remains the source of truth for Python packages. Provision linguistic resources
+in the application image. Changes in mounted Python packages reload in the
+development container; dependency and other unmounted-file changes require an
+image rebuild, and migration changes require a restart to run bootstrap.
 
 For deployment, build a versioned container image from the same Python project
 and use the same locked application dependencies. Keep dev-only tooling out of
@@ -413,18 +426,19 @@ the runtime image.
    the installed version is still pending.
 3. [x] Add the separate MariaDB analysis schema, Alembic migrations, persisted
    completed runs/results, author links, and full normalized word, form, and
-   per-run book-word tables. Persisting queued jobs remains future work.
+   per-run book-word tables. Persistent library batches were added subsequently.
 4. [x] Add Finnish/Swedish lemmatization with a pinned offline dictionary and
    fixture tests for inflected forms; preserve surface forms and expose grouped
    lemma frequencies.
-5. Add the persistent single-worker analysis flow, word lookup/link endpoints,
-   and MATTR author-comparison endpoints.
+5. Add word lookup/link endpoints and MATTR author-comparison endpoints. The
+   persistent single-worker library analysis flow is implemented; individual
+   book analysis remains synchronous.
 6. [x] Replace the prototype selector with a Grimmory library UI and display
    metadata with saved analysis results. Add word and author views after the
    index and comparison endpoints are implemented.
 7. [x] Add the companion and one-shot database bootstrap services to the stack
    Compose file, with an app-only DB URL and an initializer-only admin secret.
-   Tailnet firewall setup, backup/restore notes, and operational deployment
+   Private-network firewall setup, backup/restore notes, and operational deployment
    verification remain.
 
 ## References

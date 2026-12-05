@@ -19,6 +19,7 @@ from storage.models import (
     Author,
     BookWord,
     BookWordForm,
+    LibraryAnalysisItem,
     Word,
     WordForm,
 )
@@ -71,6 +72,7 @@ class AnalysisRepository:
         analysis_payload: dict,
         lexical_index: list[dict],
         progress_callback: Callable[[int, int], None] | None = None,
+        library_item_id: int | None = None,
     ) -> str:
         """Save one completed run and its complete vocabulary atomically."""
         run_id = str(uuid4())
@@ -191,6 +193,16 @@ class AnalysisRepository:
                 session.add_all(batch)
                 session.flush()
                 report_processed(len(batch))
+
+            if library_item_id is not None:
+                item = session.get(LibraryAnalysisItem, library_item_id)
+                if item is None or item.status != "running" or item.grimmory_book_id != str(book["id"]):
+                    raise ValueError("The library analysis item is no longer running for this book.")
+                # The result and the job checkpoint must commit together. After a
+                # crash, recovery can retry a running item without duplicating a
+                # successful reanalysis whose result had already committed.
+                item.status = "succeeded"
+                item.analysis_run_id = run_id
 
         return run_id
 
