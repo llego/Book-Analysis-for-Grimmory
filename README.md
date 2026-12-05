@@ -12,7 +12,7 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-The **Library analysis** tab can analyze new books or reanalyze the entire library in the background. It also shows saved-analysis and vocabulary counts by analysis language, estimated companion database sizes and row counts, table previews, and a data-model diagram. See [DESIGN.md](DESIGN.md#analysis-flow) for details.
+You can new books or reanalyze the entire library in the background. There are stats for vocabulary counts by language, estimated database sizes and row counts, table previews, and a nice data-model diagram.
 
 Author comparisons using MATTR (moving-average type–token ratio) for length-adjusted vocabulary diversity are planned but not yet available.
 
