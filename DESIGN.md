@@ -68,9 +68,11 @@ count and, per lemma, the number of books containing it and the sum of their
 per-10,000-word rates. Requests subtract the selected book's contribution and
 divide by the remaining books, preserving the equal-weight peer mean. Baseline
 rows are updated in the same transaction as a saved analysis, so new books and
-replacements are reflected immediately and failed saves roll back both. The
-comparison still fetches local form counts for only the selected run; it no
-longer scans every peer book. Lemmas are keyed by their normalized hash, so
+replacements are reflected immediately and failed saves roll back both. Saves
+and rebuilds share a MariaDB advisory write lock, so the CLI rebuild cannot
+interleave with analyses running in the web process. The comparison still
+fetches local form counts for only the selected run; it no longer scans every
+peer book. Lemmas are keyed by their normalized hash, so
 MariaDB collation rules and query batch boundaries do not merge or double-count
 equivalent spellings. A Library analysis action rebuilds the baselines from
 saved analyses without downloading or reanalyzing books.

@@ -1937,7 +1937,7 @@
           method: "POST",
           headers: { "X-Requested-With": "XMLHttpRequest" },
         });
-        renderDistinctiveRebuild(result.status);
+        renderDistinctiveRebuild(result);
         scheduleDistinctiveRebuildRefresh(500);
       } catch (error) {
         distinctiveRebuildStatus.classList.add("error");

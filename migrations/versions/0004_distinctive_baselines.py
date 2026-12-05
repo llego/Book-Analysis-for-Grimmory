@@ -14,6 +14,7 @@ import logging
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy import inspect
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Session
 
 from storage.distinctive import rebuild_distinctive_baselines
@@ -37,7 +38,11 @@ def _create_baseline_table() -> None:
         sa.Column("lemmatizer_version", sa.String(length=64), nullable=True),
         sa.Column("rules_version", sa.Integer(), nullable=False),
         sa.Column("book_count", sa.Integer(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(), nullable=False),
+        sa.Column(
+            "updated_at",
+            sa.DateTime().with_variant(mysql.DATETIME(fsp=6), "mysql"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("group_hash", name="uq_distinctive_baseline_group"),
         mysql_engine="InnoDB",

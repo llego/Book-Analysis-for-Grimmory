@@ -1,4 +1,8 @@
-"""Rebuild shared distinctive-word baselines from retained analyses."""
+"""Rebuild shared distinctive-word baselines from retained analyses.
+
+The repository acquires the same MariaDB advisory write lock as analysis saves,
+so this command can run safely while the web service is active.
+"""
 
 import logging
 

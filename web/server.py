@@ -180,11 +180,20 @@ async def analyze_grimmory_book(
     client: GrimmoryClient = Depends(get_grimmory_client),
     analysis_request_id: UUID | None = Header(default=None, alias="X-Analysis-Request-ID"),
 ):
-    if distinctive_rebuild_store.is_running():
-        raise HTTPException(
-            status_code=409,
-            detail="Distinctive word data is being rebuilt. Try again when it finishes.",
-        )
+    async with maintenance_start_lock:
+        if distinctive_rebuild_store.is_running():
+            raise HTTPException(
+                status_code=409,
+                detail="Distinctive word data is being rebuilt. Try again when it finishes.",
+            )
+        return await _analyze_grimmory_book_request(book_id, client, analysis_request_id)
+
+
+async def _analyze_grimmory_book_request(
+    book_id: int,
+    client: GrimmoryClient,
+    analysis_request_id: UUID | None,
+):
     # Direct unit callers see FastAPI's Header marker as the Python default;
     # HTTP requests receive a parsed UUID here.
     if not isinstance(analysis_request_id, UUID):
@@ -403,7 +412,7 @@ async def start_distinctive_rebuild(
         if not distinctive_rebuild_store.start():
             raise HTTPException(status_code=409, detail="Distinctive word data is already being rebuilt.")
         distinctive_rebuild_task = asyncio.create_task(_run_distinctive_rebuild())
-    return {"status": distinctive_rebuild_store.get()}
+    return distinctive_rebuild_store.get()
 
 
 @app.get("/api/database/overview")

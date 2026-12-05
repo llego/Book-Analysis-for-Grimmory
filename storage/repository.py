@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Iterable
+from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
 from threading import Lock
 from uuid import uuid4
@@ -55,12 +56,49 @@ MIN_DISTINCTIVE_PEER_BOOKS = 3
 MIN_DISTINCTIVE_OCCURRENCES = 5
 MIN_DISTINCTIVE_LIFT = 2.0
 DISTINCTIVE_RATE_SMOOTHING = 1.0
+WRITE_LOCK_NAME = "grimmory_book_analysis.distinctive_write"
+WRITE_LOCK_TIMEOUT_SECONDS = 3600
+
+
+def _acquire_write_lock(session: Session) -> bool:
+    if session.get_bind().dialect.name not in {"mysql", "mariadb"}:
+        return False
+    acquired = session.execute(
+        text("SELECT GET_LOCK(:name, :timeout)"),
+        {"name": WRITE_LOCK_NAME, "timeout": WRITE_LOCK_TIMEOUT_SECONDS},
+    ).scalar()
+    if acquired != 1:
+        raise RuntimeError("Could not acquire the analysis write lock.")
+    return True
+
+
+def _release_write_lock(session: Session) -> None:
+    session.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": WRITE_LOCK_NAME})
+    session.commit()
 
 
 class AnalysisRepository:
     def __init__(self, sessions: sessionmaker[Session]):
         self._sessions = sessions
         self._write_lock = Lock()
+
+    @contextmanager
+    def _exclusive_write(self):
+        """Serialize analyses and rebuilds across processes on MariaDB."""
+        with self._write_lock, self._sessions() as session:
+            acquired = _acquire_write_lock(session)
+            try:
+                yield session
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+            finally:
+                if acquired:
+                    try:
+                        _release_write_lock(session)
+                    except Exception:
+                        session.rollback()
 
     def check_connection(self) -> None:
         with self._sessions() as session:
@@ -125,7 +163,7 @@ class AnalysisRepository:
         if progress_callback is not None:
             progress_callback(0, progress_total)
 
-        with self._write_lock, self._sessions.begin() as session:
+        with self._exclusive_write() as session:
             previous_run_ids = list(session.scalars(
                 select(AnalysisRun.id).where(AnalysisRun.grimmory_book_id == str(book["id"]))
             ))
@@ -506,7 +544,7 @@ class AnalysisRepository:
         progress_callback: Callable[[int, int], None] | None = None,
     ) -> dict:
         """Rebuild shared distinctive-word baselines from retained analyses."""
-        with self._write_lock, self._sessions.begin() as session:
+        with self._exclusive_write() as session:
             return rebuild_distinctive_baselines(session, progress_callback)
 
     @staticmethod

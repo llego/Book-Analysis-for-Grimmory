@@ -49,7 +49,7 @@ def test_rebuild_runs_in_background_and_reports_progress(monkeypatch):
 
     async def scenario():
         result = await server.start_distinctive_rebuild("XMLHttpRequest")
-        assert result["status"]["status"] == "running"
+        assert result["status"] == "running"
         task = server.distinctive_rebuild_task
         assert task is not None
         await task
