@@ -14,8 +14,6 @@ Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas
 
 The **Library analysis** tab can analyze new books or reanalyze the entire library in the background. It also shows saved-analysis and vocabulary counts by analysis language, estimated companion database sizes and row counts, table previews, and a data-model diagram. See [DESIGN.md](DESIGN.md#analysis-flow) for details.
 
-Only the latest successful analysis is kept per book. Reanalysis replaces the previous result only when the new one commits. **Before upgrading to the version that introduces this policy, back up and verify the companion database**: the migration automatically and permanently removes older analyses and unreferenced vocabulary. It does not change Grimmory's data. MariaDB may reuse freed pages rather than immediately returning disk space to the operating system.
-
 Author comparisons using MATTR (moving-average type–token ratio) for length-adjusted vocabulary diversity are planned but not yet available.
 
 Results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server/docker container as Grimmory's database; EPUBs and full text are not retained after analysis. Note that the app does not make any queries to Grimmory's database; the app talks to Grimmory over Grimmory's API. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
