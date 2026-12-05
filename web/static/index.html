@@ -146,6 +146,8 @@
     .zipf-legend-item { display: inline-flex; align-items: center; gap: .4rem; }
     .zipf-legend-swatch { width: .7rem; height: .7rem; border-radius: 99px; }
     .zipf-legend-swatch.ideal { width: 1rem; height: 0; border-top: 1.5px dashed #8f8b93; border-radius: 0; background: none; }
+    .zipf-fit { margin: -.35rem 0 .8rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+    .zipf-fit:empty { display: none; }
     .zipf-toggle, .zipf-select { display: inline-flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; }
     .zipf-toggle input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
     .zipf-select select { min-height: 2.3rem; padding: .35rem .6rem; color: inherit; background: #111215; }
@@ -236,6 +238,7 @@
       <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book details</a>
       <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
       <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library analysis</a>
+      <a id="tab-database" class="tab" href="/database" role="tab" aria-selected="false" aria-controls="panel-database" tabindex="-1">Database</a>
     </div>
     <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
     <section aria-labelledby="choose-heading">
@@ -332,6 +335,7 @@
       </div>
       <p class="chart-caption">Lemma rank versus frequency per million tokens on log–log axes. All lemmas, including stopwords; ranks are binned at 10 per decade to show the full tail. The dashed line is the ideal Zipf 1/rank distribution through the top lemma.</p>
       <p id="zipf-status" class="database-status" role="status" aria-live="polite"></p>
+      <p id="zipf-fit" class="zipf-fit"></p>
       <div id="zipf-chart" class="zipf-chart" role="img" aria-label="Book lemma rank-frequency distribution"></div>
       <div id="zipf-legend" class="zipf-legend"></div>
     </section>
@@ -393,9 +397,13 @@
         </div>
         <p class="chart-caption">Lemma rank versus frequency per million tokens on log–log axes. Token-weighted across all saved books in the language, including stopwords; ranks are binned at 10 per decade to show the full tail. The dashed line is the ideal Zipf 1/rank distribution through the top lemma.</p>
         <p id="library-zipf-status" class="database-status" role="status" aria-live="polite">Open this tab to load word distribution.</p>
+        <p id="library-zipf-fit" class="zipf-fit"></p>
         <div id="library-zipf-chart" class="zipf-chart" role="img" aria-label="Library lemma rank-frequency distribution"></div>
         <div id="library-zipf-legend" class="zipf-legend"></div>
       </section>
+    </div>
+
+    <div id="panel-database" role="tabpanel" aria-labelledby="tab-database" tabindex="0" hidden>
       <section aria-labelledby="database-heading">
         <div class="panel-heading">
           <h2 id="database-heading">Database overview</h2>
@@ -491,11 +499,13 @@
     const zipfSection = document.getElementById("zipf-section");
     const zipfChart = document.getElementById("zipf-chart");
     const zipfStatus = document.getElementById("zipf-status");
+    const zipfFitLine = document.getElementById("zipf-fit");
     const zipfLegend = document.getElementById("zipf-legend");
     const zipfShowLibrary = document.getElementById("zipf-show-library");
     const libraryZipfLanguageSelect = document.getElementById("library-zipf-language");
     const libraryZipfChart = document.getElementById("library-zipf-chart");
     const libraryZipfStatus = document.getElementById("library-zipf-status");
+    const libraryZipfFitLine = document.getElementById("library-zipf-fit");
     const libraryZipfLegend = document.getElementById("library-zipf-legend");
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
@@ -564,6 +574,7 @@
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
       if (path === "/compare") return { view: "comparison" };
       if (path === "/library-analysis") return { view: "library-analysis" };
+      if (path === "/database") return { view: "database" };
       const match = /^\/books\/(\d+)$/.exec(path);
       return { view: "analysis", bookId: match ? match[1].replace(/^0+(?=\d)/, "") : null };
     }
@@ -621,6 +632,11 @@
       if (route.view === "library-analysis") {
         updateTabLinks();
         activateTab(document.getElementById("tab-library-analysis"), focus);
+        return;
+      }
+      if (route.view === "database") {
+        updateTabLinks();
+        activateTab(document.getElementById("tab-database"), focus);
         return;
       }
       lastAnalysisUrl = route.bookId ? bookUrl(route.bookId) : "/books";
@@ -853,6 +869,7 @@
         zipfSection.hidden = true;
         zipfChart.replaceChildren();
         zipfLegend.replaceChildren();
+        zipfFitLine.textContent = "";
         zipfStatus.textContent = "";
         frequencySection.hidden = true;
       }
@@ -994,9 +1011,10 @@
       if (tab.id === "tab-comparison" && !alreadySelected) {
         void loadComparisonBooks();
       } else if (tab.id === "tab-library-analysis" && !alreadySelected) {
-        void loadDatabaseOverview();
         void loadLibraryZipf({ reloadLanguages: true });
         void refreshDistinctiveRebuild();
+      } else if (tab.id === "tab-database" && !alreadySelected) {
+        void loadDatabaseOverview();
       } else if (tab.id === "tab-analysis" && !wordCloudSection.hidden) {
         layoutWordCloud(document.getElementById("word-cloud"));
       }
@@ -1231,6 +1249,67 @@
       return zipfNumber(value, value < 0.1 ? 3 : 2);
     }
 
+    function calculateZipfFit(points) {
+      const fitted = points
+        .map((point) => ({
+          x: Math.log10(Math.max(1, Number(point.rank))),
+          y: Math.log10(Number(point.frequency_per_million)),
+          weight: Math.max(1, Number(point.lemma_count) || 1),
+        }))
+        .filter((point) => (
+          Number.isFinite(point.x) && Number.isFinite(point.y) && point.weight > 0
+        ));
+      if (fitted.length < 2) return null;
+
+      const totalWeight = fitted.reduce((sum, point) => sum + point.weight, 0);
+      const meanX = fitted.reduce(
+        (sum, point) => sum + point.weight * point.x, 0,
+      ) / totalWeight;
+      const meanY = fitted.reduce(
+        (sum, point) => sum + point.weight * point.y, 0,
+      ) / totalWeight;
+      let covariance = 0;
+      let varianceX = 0;
+      let varianceY = 0;
+      for (const point of fitted) {
+        const deltaX = point.x - meanX;
+        const deltaY = point.y - meanY;
+        covariance += point.weight * deltaX * deltaY;
+        varianceX += point.weight * deltaX * deltaX;
+        varianceY += point.weight * deltaY * deltaY;
+      }
+      if (varianceX <= 0) return null;
+
+      const slope = covariance / varianceX;
+      const intercept = meanY - slope * meanX;
+      let residual = 0;
+      for (const point of fitted) {
+        const predicted = intercept + slope * point.x;
+        residual += point.weight * (point.y - predicted) ** 2;
+      }
+      const r2 = varianceY > 0 ? Math.max(0, 1 - residual / varianceY) : 1;
+      return { alpha: -slope, r2 };
+    }
+
+    function renderZipfFit(element, series) {
+      const fitted = [];
+      for (const item of series) {
+        const fit = calculateZipfFit(item.points || []);
+        if (fit) fitted.push({ label: item.fitLabel || item.label, ...fit });
+      }
+      if (!fitted.length) {
+        element.textContent = "";
+        element.removeAttribute("title");
+        return;
+      }
+      element.textContent = "Fitted Zipf — "
+        + fitted.map((item) => (
+          `${item.label}: α ${item.alpha.toFixed(2)}, R² ${item.r2.toFixed(2)}`
+        )).join(" · ")
+        + " (ideal α = 1.00). Approximate weighted fit over binned points.";
+      element.title = "Weighted least-squares fit of log10(frequency per million) against log10(rank) over binned points. Weights are lemma counts; the ideal Zipf exponent is 1.";
+    }
+
     function renderZipfLegend(target, series, { ideal = false } = {}) {
       target.replaceChildren();
       for (const item of series) {
@@ -1416,6 +1495,7 @@
       const showLibrary = zipfShowLibrary.checked && libraryPoints.length > 0;
       const series = [{
         label: data.title || "This book",
+        fitLabel: "Selected book",
         color: ZIPF_COLORS.book,
         points: bookPoints,
       }];
@@ -1423,6 +1503,7 @@
         const bookCount = Number(libraryData.books) || 0;
         series.push({
           label: `${languageLabel(libraryData.language)} library (${zipfNumber(bookCount, 0)} ${bookCount === 1 ? "book" : "books"})`,
+          fitLabel: "Library",
           color: ZIPF_COLORS.library,
           points: libraryPoints,
         });
@@ -1434,6 +1515,7 @@
         zipfStatus.textContent = "No lemma counts are available for this saved analysis.";
         renderZipfChart(zipfChart, [], { ariaLabel: "No book lemma distribution data" });
         renderZipfLegend(zipfLegend, []);
+        renderZipfFit(zipfFitLine, []);
         return;
       }
       const overlay = showLibrary
@@ -1447,6 +1529,7 @@
         ariaLabel: `Lemma rank-frequency distribution for ${data.title || "this book"}`,
       });
       renderZipfLegend(zipfLegend, series, { ideal: true });
+      renderZipfFit(zipfFitLine, series);
     }
 
     async function loadBookZipf(view) {
@@ -1457,6 +1540,7 @@
       zipfSection.hidden = false;
       zipfChart.replaceChildren();
       zipfLegend.replaceChildren();
+      renderZipfFit(zipfFitLine, []);
       zipfStatus.classList.remove("error");
       zipfStatus.textContent = "Loading lemma distribution…";
       try {
@@ -1471,6 +1555,7 @@
         zipfStatus.textContent = `Could not load lemma distribution: ${error.message}`;
         zipfChart.replaceChildren();
         zipfLegend.replaceChildren();
+        renderZipfFit(zipfFitLine, []);
       }
     }
 
@@ -1500,6 +1585,7 @@
           ariaLabel: "No library lemma distribution data",
         });
         renderZipfLegend(libraryZipfLegend, []);
+        renderZipfFit(libraryZipfFitLine, []);
         return;
       }
       libraryZipfStatus.textContent = `${zipfNumber(books, 0)} ${books === 1 ? "book" : "books"} · `
@@ -1507,6 +1593,7 @@
         + `${zipfNumber(data.unique_lemmas, 0)} unique lemmas.`;
       const series = [{
         label: `${languageLabel(data.language)} library`,
+        fitLabel: "Library",
         color: ZIPF_COLORS.library,
         points,
       }];
@@ -1514,6 +1601,7 @@
         ariaLabel: `Library lemma rank-frequency distribution for ${languageLabel(data.language)}`,
       });
       renderZipfLegend(libraryZipfLegend, series, { ideal: true });
+      renderZipfFit(libraryZipfFitLine, series);
     }
 
     async function loadLibraryZipf({ reloadLanguages = false } = {}) {
@@ -1541,6 +1629,7 @@
             libraryZipfStatus.textContent = "No saved analyses yet. Analyze a book to add it here.";
             libraryZipfChart.replaceChildren();
             libraryZipfLegend.replaceChildren();
+            renderZipfFit(libraryZipfFitLine, []);
             return;
           }
           const languages = libraryZipfLanguages.map((entry) => entry.language);
@@ -1556,11 +1645,13 @@
           libraryZipfLanguageSelect.disabled = true;
           libraryZipfChart.replaceChildren();
           libraryZipfLegend.replaceChildren();
+          renderZipfFit(libraryZipfFitLine, []);
           return;
         }
       }
       if (!libraryZipfLanguage) return;
       libraryZipfStatus.textContent = "Loading word distribution…";
+      renderZipfFit(libraryZipfFitLine, []);
       try {
         const data = await api(
           `/api/library/zipf?language=${encodeURIComponent(libraryZipfLanguage)}`,
@@ -1573,6 +1664,7 @@
         libraryZipfStatus.textContent = `Could not load word distribution: ${error.message}`;
         libraryZipfChart.replaceChildren();
         libraryZipfLegend.replaceChildren();
+        renderZipfFit(libraryZipfFitLine, []);
       }
     }
 
@@ -2338,7 +2430,7 @@
         const books = Number.isFinite(count) ? count : 0;
         distinctiveRebuildStatus.textContent = `Distinctive word data rebuilt from ${books} saved ${books === 1 ? "book" : "books"}.`;
         if (previousStatus !== "completed") {
-          if (!document.getElementById("panel-library-analysis").hidden) {
+          if (!document.getElementById("panel-database").hidden) {
             void loadDatabaseOverview();
           }
           if (currentAnalysisView && selectedBookId === currentAnalysisView.bookId) {
@@ -2420,9 +2512,13 @@
         libraryFailureError.hidden = true;
       }
       const active = libraryBatchIsActive(batch);
-      if (libraryBatchIsActive(previous) && !active && !document.getElementById("panel-library-analysis").hidden) {
-        void loadDatabaseOverview();
-        void loadLibraryZipf({ reloadLanguages: true });
+      if (libraryBatchIsActive(previous) && !active) {
+        if (!document.getElementById("panel-library-analysis").hidden) {
+          void loadLibraryZipf({ reloadLanguages: true });
+        }
+        if (!document.getElementById("panel-database").hidden) {
+          void loadDatabaseOverview();
+        }
       }
       libraryActions.hidden = active;
       libraryJob.hidden = !active;
@@ -2666,6 +2762,7 @@
       zipfSection.hidden = true;
       zipfChart.replaceChildren();
       zipfLegend.replaceChildren();
+      zipfFitLine.textContent = "";
       zipfStatus.textContent = "";
       frequencySection.hidden = true;
       analysisProgress.hidden = false;

@@ -97,15 +97,18 @@ latest saved run of each book. Ranks are logarithmically binned at 10 bins per
 decade, and each point reports the average frequency per lemma type in its bin.
 The full tail is therefore visible without returning one point per lemma. A
 dashed ideal Zipf line (frequency proportional to 1/rank) is anchored to the
-primary series' top lemma and clipped to the plotted frequency range. The book
-and library endpoints read only `book_word`, `word`, and `analysis_run`; they
-add no schema or retained text. Full-library aggregations are cached in the
+primary series' top lemma and clipped to the plotted frequency range. A weighted
+least-squares fit over the binned series reports the fitted exponent α and R²
+for each plotted series, alongside the ideal α = 1.00. The fit is labelled as
+approximate because it uses log-binned points rather than every lemma rank. The
+book and library endpoints read only `book_word`, `word`, and `analysis_run`;
+they add no schema or retained text. Full-library aggregations are cached in the
 web process and invalidated when an analysis is saved, so a 200-book library is
 not recomputed for every chart request.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), and the library-analysis tab (`/library-analysis`), with `/` and
-`/books` as entry points. The entry points start without a selected book; book
+(`/compare`), the library-analysis tab (`/library-analysis`), and the database
+tab (`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
 metric, and sort order are encoded in query parameters. FastAPI serves the same
@@ -255,12 +258,6 @@ are implemented.
 
 ### Planned Zipf enhancements (backlog, not yet implemented)
 
-**Zipf fit readout.** Fit `log10(frequency per million)` against `log10(rank)`
-with weighted least squares over the binned chart points, using each bin's lemma
-count as its weight. Display the fitted exponent α and R² for the plotted
-series, alongside the ideal α = 1.00. Label the fit as approximate because it
-is calculated over log-binned points rather than every lemma rank.
-
 **Second-book overlay.** Add a “Compare with another book” selector to the
 selected-book chart, limited to books in the same language. Plot one additional
 book curve and cap the chart at two books plus the library overlay. Reuse the
@@ -277,8 +274,7 @@ with an optional median line. This shows whether the aggregate distribution is
 consistent or dominated by unusual books. It requires per-book ranked curves
 and is the largest of these enhancements.
 
-Suggested order: fit readout, top lemma labels, second-book overlay, library
-spread band.
+Suggested order: top lemma labels, second-book overlay, library spread band.
 
 ## Architecture
 
@@ -356,7 +352,7 @@ timestamp and run ID) and unreferenced dictionary records. Back up and verify
 the companion database before this upgrade; a downgrade cannot restore deleted
 results. The migration must run before the worker starts.
 
-The Library analysis tab also displays a read-only database overview. MariaDB
+The Database tab displays a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
 usage or reclaimable space. Summary book and token totals use retained complete
@@ -370,13 +366,15 @@ each progress poll. Table previews fetch up to three primary-key-ordered rows
 on demand, limit long values at the database, and render them as text. They may
 contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
-shows the ER model; `DATA_MODEL.md` is its source. The tab also has a
-“Rebuild distinctive word data” action. It recomputes shared baselines from
-saved analyses in the background, reports book progress, and does not read or
-reanalyze EPUBs. It is unavailable while a library batch or individual analysis
-is running. Rebuild status is kept in the web process, so the single-Uvicorn-
-process deployment constraint that applies to the library worker also applies
-to this action; do not run multiple workers or replicas.
+shows the ER model; `DATA_MODEL.md` is its source.
+
+The Library analysis tab also has a “Rebuild distinctive word data” action. It
+recomputes shared baselines from saved analyses in the background, reports book
+progress, and does not read or reanalyze EPUBs. It is unavailable while a
+library batch or individual analysis is running. Rebuild status is kept in the
+web process, so the single-Uvicorn-process deployment constraint that applies
+to the library worker also applies to this action; do not run multiple workers
+or replicas.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
@@ -458,7 +456,8 @@ Grimmory's library mount.
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,
    frequency, Zipf, and chapter panels using the saved result for the selected
-   run. The Zipf panel can overlay the same-language library curve.
+   run. The Zipf panel can overlay the same-language library curve and reports
+   fitted α/R² readouts.
 4. **Compare books (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books.
 5. **Word index:** search lemmas/forms, view counts and variants, and navigate
@@ -468,6 +467,8 @@ Grimmory's library mount.
 7. **Analysis provenance:** show the retained run's timestamp, analyzer/model
    version, and whether it matches the current source file. Previous runs are
    not retained.
+8. **Database (implemented):** show the companion database overview, table
+   previews, language totals, and the data-model diagram in a dedicated tab.
 
 Keep the existing static UI and FastAPI initially; this avoids introducing a
 second frontend build stack. Replace the Gutenberg catalog/ID controls with a

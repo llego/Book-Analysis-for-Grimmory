@@ -40,13 +40,16 @@ def get_response(path):
     return status, body
 
 
-@pytest.mark.parametrize("path", ["/", "/books", "/books/17", "/compare", "/library-analysis"])
+@pytest.mark.parametrize(
+    "path", ["/", "/books", "/books/17", "/compare", "/library-analysis", "/database"]
+)
 def test_ui_paths_serve_the_same_page(path):
     status, body = get_response(path)
     assert status == 200
     assert b'id="panel-analysis"' in body
     assert b'id="panel-comparison"' in body
     assert b'id="panel-library-analysis"' in body
+    assert b'id="panel-database"' in body
 
 
 @pytest.mark.parametrize("path", ["/books/not-a-number", "/not-a-page", "/api/unknown"])

@@ -108,6 +108,7 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     requests = mock_app(page)
     details_tab = page.get_by_role("tab", name="Book details")
     library = page.get_by_role("tab", name="Library analysis")
+    database_tab = page.get_by_role("tab", name="Database")
     expect(details_tab).to_have_attribute("aria-selected", "true")
     expect(page.locator("#panel-library-analysis")).to_be_hidden()
 
@@ -129,6 +130,10 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     page.go_forward()
     expect(library).to_have_attribute("aria-selected", "true")
     library.focus()
+    page.keyboard.press("ArrowRight")
+    expect(database_tab).to_be_focused()
+    expect(database_tab).to_have_attribute("aria-selected", "true")
+    expect(page).to_have_url("http://book-analysis.test/database")
     page.keyboard.press("ArrowRight")
     expect(details_tab).to_be_focused()
     expect(page).to_have_url("http://book-analysis.test/books/2")
@@ -243,7 +248,7 @@ def test_database_overview_previews_sorting_and_private_content(browser_page):
 
     page.context.route("**/api/database/**", database_api)
     page.set_viewport_size({"width": 360, "height": 800})
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Database").click()
     expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
     language_cards = page.locator("#database-language-summary .stat")
     expect(language_cards).to_have_count(4)

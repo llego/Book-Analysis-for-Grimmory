@@ -84,7 +84,7 @@ def ui_origin():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/books", "/compare", "/library-analysis") or path.startswith("/books/"):
+            if path in ("/", "/books", "/compare", "/library-analysis", "/database") or path.startswith("/books/"):
                 body = INDEX_HTML.encode()
                 content_type = "text/html"
             elif path == "/api/books":
@@ -136,7 +136,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         nonlocal comparison_requests
         path = urlsplit(route.request.url).path
         requests.append((route.request.method, path))
-        if path in ("/", "/books", "/compare", "/library-analysis") or (
+        if path in ("/", "/books", "/compare", "/library-analysis", "/database") or (
             path.startswith("/books/") and path.removeprefix("/books/").isdigit()
         ):
             route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
@@ -458,11 +458,14 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     expect(page.locator("#zipf-legend")).to_contain_text("Ideal Zipf (1/rank)")
     expect(page.locator("#zipf-status")).to_contain_text("100 tokens")
     expect(page.locator("#zipf-status")).to_contain_text("8 unique lemmas")
+    expect(page.locator("#zipf-fit")).to_contain_text("Selected book: α 0.94, R² 0.98")
+    expect(page.locator("#zipf-fit")).to_contain_text("Library: α 0.94, R² 0.98")
 
     page.locator("#zipf-show-library").uncheck()
     expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(1)
     expect(page.locator("#zipf-chart line.zipf-ideal")).to_have_count(1)
     expect(page.locator("#zipf-legend .zipf-legend-item")).to_have_count(2)
+    expect(page.locator("#zipf-fit")).not_to_contain_text("Library: α")
     page.locator("#zipf-show-library").check()
     expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
 
@@ -472,6 +475,7 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     expect(page.locator("#library-zipf-chart line.zipf-ideal")).to_have_count(1)
     expect(page.locator("#library-zipf-status")).to_contain_text("2 books")
     expect(page.locator("#library-zipf-status")).to_contain_text("1,000 tokens")
+    expect(page.locator("#library-zipf-fit")).to_contain_text("Library: α 0.94, R² 0.98")
 
     page.locator("#library-zipf-language").select_option("fi")
     expect(page.locator("#library-zipf-status")).to_contain_text("1 book")
