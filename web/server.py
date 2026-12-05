@@ -186,18 +186,29 @@ async def analyze_grimmory_book(
                 status_code=409,
                 detail="Distinctive word data is being rebuilt. Try again when it finishes.",
             )
-        return await _analyze_grimmory_book_request(book_id, client, analysis_request_id)
+        # Reserve the analysis slot before allowing a rebuild to start.
+        await analysis_execution_lock.acquire()
+    try:
+        return await _analyze_grimmory_book_request(
+            book_id, client, analysis_request_id, execution_lock_held=True
+        )
+    finally:
+        analysis_execution_lock.release()
 
 
 async def _analyze_grimmory_book_request(
     book_id: int,
     client: GrimmoryClient,
     analysis_request_id: UUID | None,
+    *,
+    execution_lock_held: bool = False,
 ):
     # Direct unit callers see FastAPI's Header marker as the Python default;
     # HTTP requests receive a parsed UUID here.
     if not isinstance(analysis_request_id, UUID):
-        return await _analyze_grimmory_book(book_id, client)
+        return await _analyze_grimmory_book(
+            book_id, client, execution_lock_held=execution_lock_held
+        )
 
     request_id = str(analysis_request_id)
     analysis_progress_store.start(request_id)
@@ -209,6 +220,7 @@ async def _analyze_grimmory_book_request(
             progress_callback=lambda completed, total: analysis_progress_store.report_saving(
                 request_id, completed, total
             ),
+            execution_lock_held=execution_lock_held,
         )
         succeeded = True
         return result
@@ -220,7 +232,11 @@ async def _analyze_grimmory_book(
     book_id: int,
     client: GrimmoryClient,
     progress_callback: Callable[[int, int], None] | None = None,
+    *,
+    execution_lock_held: bool = False,
 ):
+    if execution_lock_held:
+        return await _perform_grimmory_book_analysis(book_id, client, progress_callback)
     async with analysis_execution_lock:
         return await _perform_grimmory_book_analysis(book_id, client, progress_callback)
 

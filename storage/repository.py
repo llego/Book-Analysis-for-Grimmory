@@ -1,6 +1,7 @@
 """Persistence operations for completed book analyses."""
 
 import json
+import logging
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
@@ -8,6 +9,7 @@ from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy import and_, delete, func, select, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
@@ -60,21 +62,27 @@ WRITE_LOCK_NAME = "grimmory_book_analysis.distinctive_write"
 WRITE_LOCK_TIMEOUT_SECONDS = 3600
 
 
-def _acquire_write_lock(session: Session) -> bool:
-    if session.get_bind().dialect.name not in {"mysql", "mariadb"}:
-        return False
-    acquired = session.execute(
+logger = logging.getLogger(__name__)
+
+
+def _acquire_write_lock(connection: Connection) -> bool:
+    acquired = connection.execute(
         text("SELECT GET_LOCK(:name, :timeout)"),
         {"name": WRITE_LOCK_NAME, "timeout": WRITE_LOCK_TIMEOUT_SECONDS},
     ).scalar()
+    connection.commit()
     if acquired != 1:
         raise RuntimeError("Could not acquire the analysis write lock.")
     return True
 
 
-def _release_write_lock(session: Session) -> None:
-    session.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": WRITE_LOCK_NAME})
-    session.commit()
+def _release_write_lock(connection: Connection) -> None:
+    released = connection.execute(
+        text("SELECT RELEASE_LOCK(:name)"), {"name": WRITE_LOCK_NAME}
+    ).scalar()
+    connection.commit()
+    if released != 1:
+        logger.warning("Analysis write lock was not released by this connection.")
 
 
 class AnalysisRepository:
@@ -85,20 +93,23 @@ class AnalysisRepository:
     @contextmanager
     def _exclusive_write(self):
         """Serialize analyses and rebuilds across processes on MariaDB."""
-        with self._write_lock, self._sessions() as session:
-            acquired = _acquire_write_lock(session)
+        with self._write_lock:
+            bind = self._sessions.kw.get("bind")
+            lock_connection = None
+            acquired = False
+            if bind is not None and bind.dialect.name in {"mysql", "mariadb"}:
+                lock_connection = bind.connect()
+                acquired = _acquire_write_lock(lock_connection)
             try:
-                yield session
-                session.commit()
-            except Exception:
-                session.rollback()
-                raise
+                with self._sessions.begin() as session:
+                    yield session
             finally:
-                if acquired:
+                if lock_connection is not None:
                     try:
-                        _release_write_lock(session)
-                    except Exception:
-                        session.rollback()
+                        if acquired:
+                            _release_write_lock(lock_connection)
+                    finally:
+                        lock_connection.close()
 
     def check_connection(self) -> None:
         with self._sessions() as session:

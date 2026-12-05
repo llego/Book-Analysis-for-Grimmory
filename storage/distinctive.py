@@ -307,8 +307,16 @@ def rebuild_distinctive_baselines(
     runs = session.scalars(
         select(AnalysisRun)
         .where(AnalysisRun.total_words > 0)
-        .order_by(AnalysisRun.grimmory_book_id, AnalysisRun.created_at, AnalysisRun.id)
+        .order_by(
+            AnalysisRun.grimmory_book_id,
+            AnalysisRun.created_at.desc(),
+            AnalysisRun.id.desc(),
+        )
     ).all()
+    latest_runs: dict[str, AnalysisRun] = {}
+    for run in runs:
+        latest_runs.setdefault(run.grimmory_book_id, run)
+    runs = list(latest_runs.values())
     groups: dict[str, list[AnalysisRun]] = {}
     for run in runs:
         groups.setdefault(

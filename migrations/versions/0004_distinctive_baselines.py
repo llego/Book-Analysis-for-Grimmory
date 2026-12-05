@@ -84,7 +84,7 @@ def upgrade() -> None:
     session = Session(bind=connection)
     try:
         result = rebuild_distinctive_baselines(session, progress)
-        session.flush()
+        session.commit()
     finally:
         session.close()
     logger.info(
