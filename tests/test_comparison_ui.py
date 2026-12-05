@@ -25,6 +25,44 @@ COMPARISONS = [
      "statistics": {"total_words": 200, "unique_words": None, "total_chapters": 1}},
 ]
 
+ZIPF_SERIES = [
+    {"rank_min": 1, "rank_max": 1, "rank": 1.0, "lemma_count": 1,
+     "occurrences": 40, "average_count": 40.0, "frequency_per_million": 400000.0},
+    {"rank_min": 2, "rank_max": 3, "rank": 2.45, "lemma_count": 2,
+     "occurrences": 40, "average_count": 20.0, "frequency_per_million": 200000.0},
+    {"rank_min": 4, "rank_max": 5, "rank": 4.47, "lemma_count": 2,
+     "occurrences": 20, "average_count": 10.0, "frequency_per_million": 100000.0},
+]
+ZIPF_LANGUAGES = [
+    {"language": "en", "books": 2, "total_tokens": 1000},
+    {"language": "fi", "books": 1, "total_tokens": 500},
+]
+
+
+def zipf_library(language="en", books=2, total_tokens=1000):
+    return {
+        "language": language,
+        "books": books,
+        "bins_per_decade": 10,
+        "total_tokens": total_tokens,
+        "unique_lemmas": 22,
+        "series": ZIPF_SERIES,
+    }
+
+
+def zipf_book(book_id, title, language, total_tokens=100):
+    return {
+        "book_id": str(book_id),
+        "title": title,
+        "language": language,
+        "bins_per_decade": 10,
+        "book": {
+            "total_tokens": total_tokens,
+            "unique_lemmas": 8,
+            "series": ZIPF_SERIES,
+        },
+    }
+
 
 @pytest.fixture
 def browser_page():
@@ -125,6 +163,18 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 "book": {"title": book["title"]},
                 "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
             }
+        elif path == "/api/library/zipf":
+            requested = parse_qs(urlsplit(route.request.url).query).get("language", [None])[0]
+            if requested is None:
+                payload = {"languages": ZIPF_LANGUAGES}
+            elif requested == "fi":
+                payload = zipf_library("fi", books=1, total_tokens=500)
+            else:
+                payload = zipf_library(requested)
+        elif path.endswith("/zipf"):
+            book_id = int(path.split("/")[3])
+            book = next(book for book in library if book["id"] == book_id)
+            payload = zipf_book(book_id, book["title"], book["language"], book_id * 100)
         elif path.endswith("/distinctive-lemmas"):
             payload = {"available": False, "reason": "Not enough books"}
         elif path == "/api/distinctive/rebuild":
@@ -394,6 +444,44 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
     bars = page.locator("#ranking-table .bar-fill")
     expect(bars).to_have_count(2)
     assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
+
+
+def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/1")
+
+    expect(page.locator("#zipf-section")).to_be_visible()
+    expect(page.locator("#zipf-chart svg")).to_be_visible()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
+    expect(page.locator("#zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#zipf-legend .zipf-legend-item")).to_have_count(3)
+    expect(page.locator("#zipf-legend")).to_contain_text("Ideal Zipf (1/rank)")
+    expect(page.locator("#zipf-status")).to_contain_text("100 tokens")
+    expect(page.locator("#zipf-status")).to_contain_text("8 unique lemmas")
+
+    page.locator("#zipf-show-library").uncheck()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(1)
+    expect(page.locator("#zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#zipf-legend .zipf-legend-item")).to_have_count(2)
+    page.locator("#zipf-show-library").check()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
+
+    page.get_by_role("tab", name="Library analysis").click()
+    expect(page.locator("#library-zipf-language")).to_have_value("en")
+    expect(page.locator("#library-zipf-chart path.zipf-series")).to_have_count(1)
+    expect(page.locator("#library-zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#library-zipf-status")).to_contain_text("2 books")
+    expect(page.locator("#library-zipf-status")).to_contain_text("1,000 tokens")
+
+    page.locator("#library-zipf-language").select_option("fi")
+    expect(page.locator("#library-zipf-status")).to_contain_text("1 book")
+    expect(page.locator("#library-zipf-status")).to_contain_text("500 tokens")
+
+    assert any(path == "/api/books/1/zipf" for _method, path in requests)
+    assert any(path == "/api/library/zipf" for _method, path in requests)
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
 
 
 @pytest.mark.parametrize("path", ["/", "/books"])

@@ -9,12 +9,13 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time at 200 words per minute.
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency results but still count toward book totals.
 - **Finding distinctive words:** comparing lemma frequencies per 10,000 words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
+- **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language, using saved lemma counts and log-binned ranks to show the full tail, with a dashed ideal 1/rank reference line.
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-The **Library analysis** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. It also shows vocabulary counts by analysis language, estimated companion database sizes and row counts, table previews, and a data-model diagram.
+The **Library analysis** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. It also shows vocabulary counts by analysis language, Zipf word-distribution charts split by language, estimated companion database sizes and row counts, table previews, and a data-model diagram.
 
-Author comparisons using MATTR (moving-average type–token ratio) for length-adjusted vocabulary diversity are planned but not yet available.
+Lemma-based MATTR vocabulary diversity and word-rarity (rare-word share) metrics are specified in [DESIGN.md](DESIGN.md) but are not yet implemented. Zipf charts need no reanalysis because they are built from saved lemma counts.
 
 Results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server/docker container as Grimmory's database; EPUBs and full text are not retained after analysis. Note that the app does not make any queries to Grimmory's database; the app talks to Grimmory over Grimmory's API. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
