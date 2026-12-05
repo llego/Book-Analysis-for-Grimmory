@@ -21,6 +21,8 @@ from storage.models import (
     Base,
     BookWord,
     BookWordForm,
+    DistinctiveBaseline,
+    DistinctiveBaselineWord,
     Word,
     WordForm,
 )
@@ -303,6 +305,10 @@ def test_failed_reanalysis_restores_previous_result_and_lexicon(tmp_path):
     with sessions() as session:
         assert session.get(AnalysisResult, (previous, "analysis")).payload == payload
         assert session.scalar(select(func.count()).select_from(BookWord)) == len(lexical_index)
+        assert session.scalar(select(DistinctiveBaseline)).book_count == 1
+        stat = session.scalar(select(DistinctiveBaselineWord))
+        assert stat.containing_books == 1
+        assert stat.rate_sum == pytest.approx(8000.0)
 
 
 def test_database_rejects_two_runs_for_the_same_book(tmp_path):
@@ -523,6 +529,232 @@ def test_distinctive_lemma_stats_require_three_compatible_peer_books(tmp_path):
     assert comparison["available"] is False
     assert comparison["peer_books"] == 2
     assert comparison["required_peer_books"] == 3
+
+
+def test_distinctive_comparison_skips_unseen_ineligible_lemmas(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    counts = {f"unused-{number:04}": 1 for number in range(405)}
+    counts.update({"visible-rare": 4, "visible-eligible": 5, "hidden-eligible": 6})
+    run_id = persist_comparison_book(repository, 1, counts)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {
+            **result.payload,
+            "lemma_frequencies": [
+                {"lemma": "visible-rare"},
+                {"lemma": "visible-eligible"},
+            ],
+        }
+    persist_comparison_book(repository, 2, {"visible-rare": 8})
+    persist_comparison_book(repository, 3, {"other": 10})
+    persist_comparison_book(repository, 4, {"visible-rare": 2})
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    assert comparison["lemmas"]["visible-rare"] == {
+        "distinctive": False,
+        "peer_books_containing": 2,
+        "peer_rate_per_10000": 33.33,
+        "book_rate_per_10000": 40.0,
+        "lift": 1.19,
+    }
+    assert comparison["lemmas"]["visible-eligible"]["distinctive"] is True
+    assert "hidden-eligible" in {
+        item["lemma"] for item in comparison["distinctive_lemmas"]
+    }
+
+
+def test_distinctive_comparison_uses_filtered_forms_and_equal_weighted_peers(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+
+    def save_book(book_id, entries, total_words, visible=()):
+        lexical_index = []
+        for lemma, pos, forms in entries:
+            lexical_index.append({
+                "lemma": lemma,
+                "pos": pos,
+                "count": sum(forms.values()),
+                "forms": [{"form": form, "count": count} for form, count in forms.items()],
+            })
+        remainder = total_words - sum(item["count"] for item in lexical_index)
+        if remainder:
+            filler = f"filler-{book_id}"
+            lexical_index.append({
+                "lemma": filler,
+                "pos": "NOUN",
+                "count": remainder,
+                "forms": [{"form": filler, "count": remainder}],
+            })
+        repository.persist_analysis(
+            book={"id": book_id, "title": "Fixture", "language": "en"},
+            source_sha256=f"{book_id:064x}",
+            analysis_payload={
+                "statistics": {"total_words": total_words},
+                "lemmatizer": {"name": "wordnet", "version": "3.0"},
+                "lemma_frequencies": [{"lemma": lemma} for lemma in visible],
+            },
+            lexical_index=lexical_index,
+        )
+
+    save_book(1, [
+        ("café", "NOUN", {"café": 3, "cafés": 3, "the": 2, "a": 2}),
+        ("café", "VERB", {"café": 1}),
+        ("cafe", "NOUN", {"cafe": 4}),
+        ("storm", "NOUN", {"storm": 6}),
+    ], 100, visible=("café", "cafe"))
+    save_book(2, [("café", "NOUN", {"café": 20, "the": 5, "a": 5})], 1000)
+    save_book(3, [("café", "VERB", {"cafés": 10})], 2000)
+    save_book(4, [("other", "NOUN", {"other": 10})], 1000)
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["peer_books"] == 3
+    assert comparison["lemmas"]["café"] == {
+        "distinctive": True,
+        "peer_books_containing": 2,
+        "peer_rate_per_10000": 83.33,
+        "book_rate_per_10000": 700.0,
+        "lift": 8.31,
+    }
+    assert comparison["lemmas"]["cafe"]["distinctive"] is False
+    cafe = next(item for item in comparison["distinctive_lemmas"] if item["lemma"] == "café")
+    assert cafe["count"] == 7
+    assert cafe["forms"] == [{"word": "café", "count": 4}, {"word": "cafés", "count": 3}]
+    assert "storm" in {item["lemma"] for item in comparison["distinctive_lemmas"]}
+
+
+def test_distinctive_comparison_matches_null_lemmatizer_versions(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50}, lemmatizer_version=None)
+    persist_comparison_book(repository, 2, {"lemon": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 3, {"lemon": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 4, {"other": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 5, {"lemon": 100}, lemmatizer_version="3.0")
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    assert comparison["peer_books"] == 3
+    assert comparison["lemmas"]["lemon"]["peer_rate_per_10000"] == 33.33
+
+
+def test_distinctive_baseline_keeps_null_and_empty_versions_separate(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 2, {"lemon": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 3, {"lemon": 5}, lemmatizer_version=None)
+    persist_comparison_book(repository, 4, {"lemon": 5}, lemmatizer_version="")
+
+    with sessions() as session:
+        versions = {
+            baseline.lemmatizer_version: baseline.book_count
+            for baseline in session.scalars(select(DistinctiveBaseline))
+        }
+    assert versions == {None: 3, "": 1}
+    comparison = repository.get_distinctive_lemma_stats(1)
+    assert comparison["available"] is False
+    assert comparison["peer_books"] == 2
+
+
+def test_distinctive_comparison_with_no_eligible_or_visible_lemmas(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"quiet": 4}, total_words=4)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {**result.payload, "lemma_frequencies": []}
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"quiet": 4})
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    assert comparison["peer_books"] == 3
+    assert comparison["lemmas"] == {}
+    assert comparison["distinctive_lemmas"] == []
+
+
+def test_distinctive_baseline_tracks_new_and_replaced_analyses(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50})
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"lemon": 5})
+
+    first = repository.get_distinctive_lemma_stats(1)
+    assert first["lemmas"]["lemon"]["peer_rate_per_10000"] == 50.0
+    first["lemmas"]["lemon"]["lift"] = -1
+    assert repository.get_distinctive_lemma_stats(1)["lemmas"]["lemon"]["lift"] != -1
+    with sessions() as session:
+        baseline = session.scalar(select(DistinctiveBaseline))
+        assert baseline.book_count == 4
+        stat = session.scalar(select(DistinctiveBaselineWord))
+        assert stat.containing_books == 4
+        assert stat.rate_sum == pytest.approx(650.0)
+
+    persist_comparison_book(repository, 5, {"lemon": 10})
+    added = repository.get_distinctive_lemma_stats(1)
+    assert added["peer_books"] == 4
+    assert added["lemmas"]["lemon"]["peer_rate_per_10000"] == 62.5
+    with sessions() as session:
+        baseline = session.scalar(select(DistinctiveBaseline))
+        assert baseline.book_count == 5
+        assert session.scalar(select(DistinctiveBaselineWord)).rate_sum == pytest.approx(750.0)
+
+    persist_comparison_book(repository, 2, {"lemon": 100})
+    replaced = repository.get_distinctive_lemma_stats(1)
+    assert replaced["lemmas"]["lemon"]["peer_rate_per_10000"] == 300.0
+    with sessions() as session:
+        assert session.scalar(select(DistinctiveBaselineWord)).rate_sum == pytest.approx(1700.0)
+
+    persist_comparison_book(repository, 3, {"lemon": 5}, lemmatizer_version="incompatible")
+    incompatible = repository.get_distinctive_lemma_stats(1)
+    assert incompatible["peer_books"] == 3
+    assert incompatible["lemmas"]["lemon"]["peer_rate_per_10000"] == 383.33
+
+    persist_comparison_book(repository, 1, {"lemon": 25})
+    selected = repository.get_distinctive_lemma_stats(1)
+    assert selected["lemmas"]["lemon"]["book_rate_per_10000"] == 250.0
+
+
+def test_rebuild_distinctive_stats_recreates_baselines_from_saved_runs(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50})
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"lemon": 5})
+    with sessions.begin() as session:
+        session.query(DistinctiveBaselineWord).delete()
+        session.query(DistinctiveBaseline).delete()
+
+    progress = []
+    result = repository.rebuild_distinctive_stats(
+        lambda processed, total: progress.append((processed, total))
+    )
+
+    assert result["books"] == 4
+    assert progress[0] == (0, 4)
+    assert progress[-1] == (4, 4)
+    comparison = repository.get_distinctive_lemma_stats(1)
+    assert comparison["peer_books"] == 3
+    assert comparison["lemmas"]["lemon"]["peer_rate_per_10000"] == 50.0
+
+
+def test_distinctive_baseline_moves_when_analysis_language_changes(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    persist_comparison_book(repository, 1, {"lemon": 50})
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"lemon": 5})
+
+    persist_comparison_book(repository, 1, {"lemon": 50}, language="fi")
+
+    with sessions() as session:
+        baselines = {
+            baseline.language_code: baseline.book_count
+            for baseline in session.scalars(select(DistinctiveBaseline))
+        }
+    assert baselines == {"en": 3, "fi": 1}
+    comparison = repository.get_distinctive_lemma_stats(1)
+    assert comparison["available"] is False
+    assert comparison["peer_books"] == 0
 
 
 def test_database_url_rejects_grimmory_database(monkeypatch):

@@ -127,6 +127,11 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             }
         elif path.endswith("/distinctive-lemmas"):
             payload = {"available": False, "reason": "Not enough books"}
+        elif path == "/api/distinctive/rebuild":
+            payload = {
+                "status": "idle", "processed": 0, "total": None,
+                "started_at": None, "finished_at": None, "error": None, "result": None,
+            }
         else:
             route.fulfill(status=404, body="Not found")
             return
@@ -136,6 +141,149 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
     page.goto(f"{origin}{path}", wait_until="domcontentloaded")
     expect(page.locator("#book-picker-trigger")).to_be_enabled()
     return requests
+
+
+def hold_distinctive_comparisons(page):
+    page.add_init_script("""(() => {
+      const originalFetch = window.fetch.bind(window);
+      const pending = {};
+      window.finishDistinctive = (id, payload, status = 200) => {
+        pending[id](new Response(JSON.stringify(payload), {
+          status, headers: { 'Content-Type': 'application/json' },
+        }));
+      };
+      window.fetch = (url, options) => {
+        if (typeof url !== 'string') return originalFetch(url, options);
+        const match = /^\\/api\\/books\\/(\\d+)\\/(analysis\\/latest|distinctive-lemmas)$/.exec(url);
+        if (!match) return originalFetch(url, options);
+        const [, id, endpoint] = match;
+        if (endpoint === 'distinctive-lemmas') {
+          return new Promise(resolve => { pending[id] = resolve; });
+        }
+        const lemma = id === '1' ? 'alpha' : 'beta';
+        return Promise.resolve(new Response(JSON.stringify({
+          persisted: true,
+          book: { title: lemma },
+          analysis: {
+            statistics: { total_words: 100 },
+            lemma_frequencies: [{
+              lemma, word: lemma, count: 10, forms: [{ word: lemma, count: 10 }],
+            }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      };
+    })();""")
+
+
+def distinctive_result(lemma):
+    stats = {"distinctive": True, "peer_rate_per_10000": 5.0, "lift": 3.0}
+    return {
+        "available": True,
+        "peer_books": 208,
+        "minimum_occurrences": 5,
+        "minimum_lift": 2,
+        "lemmas": {lemma: stats},
+        "distinctive_lemmas": [{"lemma": lemma, "word": lemma, "count": 10, **stats}],
+    }
+
+
+def test_distinctive_loading_bar_tracks_the_selected_book(browser_page):
+    page = browser_page
+    hold_distinctive_comparisons(page)
+    mock_app(page, path="/books/1")
+    progress = page.get_by_role("progressbar", name="Finding distinctive words")
+    toggle = page.get_by_role("switch", name="Distinctive to this book")
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(progress).to_be_visible()
+    assert progress.get_attribute("aria-valuenow") is None
+    expect(toggle).to_be_disabled()
+    expect(page.locator("#word-cloud-filter-note")).to_have_text("Finding distinctive words…")
+
+    page.locator("#book-picker-trigger").click()
+    page.get_by_role("button", name="Beta — Bea").click()
+    expect(page.locator("#word-cloud")).to_contain_text("beta")
+    expect(progress).to_be_visible()
+    page.evaluate("""async ([id, result]) => {
+      window.finishDistinctive(id, result);
+      await new Promise(requestAnimationFrame);
+    }""", ["1", distinctive_result("alpha")])
+    expect(progress).to_be_visible()
+    expect(toggle).to_be_disabled()
+
+    page.evaluate("([id, result]) => window.finishDistinctive(id, result)",
+                  ["2", distinctive_result("beta")])
+    expect(progress).to_be_hidden()
+    expect(toggle).to_be_enabled()
+    toggle.click()
+    expect(page.locator("#word-cloud-filter-note")).to_have_text(
+        "Used 5+ times here and at least 2× as often as in 208 other books, on average."
+    )
+    expect(page.locator("#word-cloud-caption")).to_have_text(
+        "Distinctive words · size shows frequency here · 208 books compared"
+    )
+    expect(page.locator("#word-cloud")).to_contain_text("beta")
+
+
+def test_old_distinctive_result_does_not_restore_cloud_during_reanalysis(browser_page):
+    page = browser_page
+    hold_distinctive_comparisons(page)
+    mock_app(page, path="/books/1")
+    expect(page.locator("#distinctive-progress")).to_be_visible()
+    page.evaluate("""() => {
+      const originalFetch = window.fetch;
+      window.fetch = (url, options) => {
+        if (typeof url === 'string' && url.endsWith('/analyze')) {
+          return new Promise(resolve => {
+            window.finishReanalysis = () => resolve(new Response(JSON.stringify({
+              book: { title: 'Alpha' },
+              analysis: {
+                statistics: { total_words: 100 },
+                lemma_frequencies: [{ lemma: 'alpha', word: 'alpha', count: 10 }],
+              },
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          });
+        }
+        if (typeof url === 'string' && url.startsWith('/api/analysis/progress/')) {
+          return Promise.resolve(new Response('{"stage":"complete"}', {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return originalFetch(url, options);
+      };
+    }""")
+    page.get_by_role("button", name="Analyze book", exact=True).click()
+    expect(page.locator("#analysis-progress")).to_be_visible()
+    expect(page.locator("#word-cloud-section")).to_be_hidden()
+    page.evaluate("""async result => {
+      window.finishDistinctive('1', result);
+      await new Promise(requestAnimationFrame);
+    }""", distinctive_result("alpha"))
+    expect(page.locator("#word-cloud-section")).to_be_hidden()
+
+    page.evaluate("window.finishReanalysis()")
+    expect(page.locator("#distinctive-progress")).to_be_visible()
+    page.evaluate("result => window.finishDistinctive('1', result)", distinctive_result("alpha"))
+    expect(page.locator("#distinctive-progress")).to_be_hidden()
+
+
+@pytest.mark.parametrize(("status", "payload", "message"), [
+    (503, {"detail": "Unavailable"}, "Could not load the distinctive comparison for this book."),
+    (200, {"available": False, "reason": "Not enough books"}, "Not enough books"),
+])
+def test_distinctive_loading_bar_clears_on_failure_or_unavailability(
+    browser_page, status, payload, message
+):
+    page = browser_page
+    hold_distinctive_comparisons(page)
+    mock_app(page, path="/books/1")
+    progress = page.get_by_role("progressbar", name="Finding distinctive words")
+    expect(progress).to_be_visible()
+    page.evaluate("([status, payload]) => window.finishDistinctive('1', payload, status)",
+                  [status, payload])
+    expect(progress).to_be_hidden()
+    expect(page.locator("#word-cloud-filter-note")).to_have_text(message)
+    expect(page.get_by_role("switch", name="Distinctive to this book")).to_be_disabled()
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
 
 
 def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browser_page):

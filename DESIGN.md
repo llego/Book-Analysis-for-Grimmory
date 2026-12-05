@@ -62,6 +62,18 @@ language and lemmatizer version. The peer baseline is the equal-weight mean of
 per-book rates per 10,000 words; a term needs at least five occurrences in the
 selected book and a smoothed rate at least twice the peer mean. Comparison is
 available when at least three compatible peer books have been analyzed.
+Shared peer statistics are persisted per language, lemmatizer name/version, and
+stopword/form-filter rules version. Each baseline stores the compatible book
+count and, per lemma, the number of books containing it and the sum of their
+per-10,000-word rates. Requests subtract the selected book's contribution and
+divide by the remaining books, preserving the equal-weight peer mean. Baseline
+rows are updated in the same transaction as a saved analysis, so new books and
+replacements are reflected immediately and failed saves roll back both. The
+comparison still fetches local form counts for only the selected run; it no
+longer scans every peer book. Lemmas are keyed by their normalized hash, so
+MariaDB collation rules and query batch boundaries do not merge or double-count
+equivalent spellings. A Library analysis action rebuilds the baselines from
+saved analyses without downloading or reanalyzing books.
 
 The Compare books tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
@@ -293,12 +305,18 @@ each progress poll. Table previews fetch up to three primary-key-ordered rows
 on demand, limit long values at the database, and render them as text. They may
 contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
-shows the ER model; `DATA_MODEL.md` is its source.
+shows the ER model; `DATA_MODEL.md` is its source. The tab also has a
+“Rebuild distinctive word data” action. It recomputes shared baselines from
+saved analyses in the background, reports book progress, and does not read or
+reanalyze EPUBs. It is unavailable while a library batch or individual analysis
+is running.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
-cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header. See
-the app's API documentation for endpoint details.
+cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header.
+`POST /api/distinctive/rebuild` starts the derived-data rebuild and
+`GET /api/distinctive/rebuild` reports its progress; the POST also requires the
+same header. See the app's API documentation for endpoint details.
 
 ### Data model
 
@@ -330,6 +348,13 @@ companion database tables and their foreign-key relationships.
 - **`book_word_form`**: per-run counts for observed forms under a lemma, so the
   UI can explain that e.g. *walk*, *walking*, and *walked* contributed to one
   underlying word count.
+- **`distinctive_baseline` / `distinctive_baseline_word` (implemented)**: shared
+  peer statistics derived from retained runs. A baseline is keyed by language,
+  lemmatizer name/version, and filtering-rules version; its word rows store the
+  containing-book count and summed per-10,000-word rate. They contain no book
+  text and are rebuilt from `book_word_form` when analyses change or the
+  Library analysis action requests a rebuild. The upgrade migration backfills
+  them from stored form counts; it does not read or reanalyze EPUBs.
 - **`author` / `analysis_run_author`**: preserve Grimmory author IDs when
   available and link them to run-time metadata. When no author ID is supplied,
   keep the fallback identity book-scoped rather than merging names silently.

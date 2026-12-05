@@ -25,6 +25,8 @@ POSITIONS = {
     "WORD": (30, 740),
     "BOOK_WORD_FORM": (700, 760),
     "WORD_FORM": (30, 1040),
+    "DISTINCTIVE_BASELINE_WORD": (365, 1250),
+    "DISTINCTIVE_BASELINE": (700, 1250),
 }
 WIDTH = 280
 
@@ -41,6 +43,9 @@ RELATIONSHIPS = {
     ("WORD", "WORD_FORM"): ("M170 880 V1040", "1", 178, 898, "0..*", 178, 1030),
     ("BOOK_WORD", "BOOK_WORD_FORM"): ("M645 815 H700", "1", 650, 805, "0..*", 672, 805),
     ("WORD_FORM", "BOOK_WORD_FORM"): ("M310 1095 H840 V882", "1", 315, 1085, "0..*", 848, 899),
+    ("DISTINCTIVE_BASELINE", "DISTINCTIVE_BASELINE_WORD"): (
+        "M700 1310 H645", "1", 663, 1300, "0..*", 642, 1330,
+    ),
 }
 
 
@@ -66,10 +71,10 @@ def render() -> str:
         raise ValueError("Update the SVG layout for the changed data-model entities or relationships.")
 
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1220" role="img" aria-labelledby="title desc">',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1500" role="img" aria-labelledby="title desc">',
         '<title id="title">Companion database entity-relationship diagram</title>',
-        '<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, and forms. Numbers indicate cardinality.</desc>',
-        '<rect width="1020" height="1220" fill="#141518"/>',
+        '<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, forms, and shared distinctive-word baselines. Numbers indicate cardinality.</desc>',
+        '<rect width="1020" height="1500" fill="#141518"/>',
         '<g fill="none" stroke="#a4a1a0" stroke-width="2">',
     ]
     for path, *_ in RELATIONSHIPS.values():
