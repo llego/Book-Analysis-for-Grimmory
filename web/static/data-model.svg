@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1220" role="img" aria-labelledby="title desc">
+<title id="title">Companion database entity-relationship diagram</title>
+<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, and forms. Numbers indicate cardinality.</desc>
+<rect width="1020" height="1220" fill="#141518"/>
+<g fill="none" stroke="#a4a1a0" stroke-width="2">
+<path d="M310 125 H365"/>
+<path d="M700 125 H645"/>
+<path d="M840 324 V450"/>
+<path d="M750 324 V395 H505 V450"/>
+<path d="M310 510 H365"/>
+<path d="M980 260 H1000 V700 H505 V740"/>
+<path d="M310 795 H365"/>
+<path d="M170 880 V1040"/>
+<path d="M645 815 H700"/>
+<path d="M310 1095 H840 V882"/>
+</g><g fill="#d7a665" font-family="sans-serif" font-size="12">
+<text x="315" y="115">1</text>
+<text x="337" y="115">0..*</text>
+<text x="663" y="115">0..1</text>
+<text x="642" y="145">0..*</text>
+<text x="848" y="348">1</text>
+<text x="848" y="440">0..*</text>
+<text x="755" y="348">1</text>
+<text x="510" y="440">0..*</text>
+<text x="315" y="500">1</text>
+<text x="337" y="500">0..*</text>
+<text x="984" y="250">1</text>
+<text x="512" y="730">0..*</text>
+<text x="315" y="785">1</text>
+<text x="337" y="785">0..*</text>
+<text x="178" y="898">1</text>
+<text x="178" y="1030">0..*</text>
+<text x="650" y="805">1</text>
+<text x="672" y="805">0..*</text>
+<text x="315" y="1085">1</text>
+<text x="848" y="899">0..*</text>
+</g>
+<rect x="700" y="40" width="280" height="284" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M700 75 H980" stroke="#676166"/>
+<text x="712" y="63" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">analysis_run</text>
+<text x="712" y="95" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="712" y="113" fill="#f3f0e9" font-family="monospace" font-size="12">grimmory_book_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">UK</tspan></text>
+<text x="712" y="131" fill="#f3f0e9" font-family="monospace" font-size="12">title: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="149" fill="#f3f0e9" font-family="monospace" font-size="12">author_display: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="167" fill="#f3f0e9" font-family="monospace" font-size="12">metadata_snapshot: <tspan fill="#8ec5de">json</tspan></text>
+<text x="712" y="185" fill="#f3f0e9" font-family="monospace" font-size="12">language_code: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="203" fill="#f3f0e9" font-family="monospace" font-size="12">source_sha256: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="221" fill="#f3f0e9" font-family="monospace" font-size="12">analyzer_version: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="239" fill="#f3f0e9" font-family="monospace" font-size="12">lemmatizer_name: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="257" fill="#f3f0e9" font-family="monospace" font-size="12">lemmatizer_version: <tspan fill="#8ec5de">string</tspan></text>
+<text x="712" y="275" fill="#f3f0e9" font-family="monospace" font-size="12">total_words: <tspan fill="#8ec5de">bigint</tspan></text>
+<text x="712" y="293" fill="#f3f0e9" font-family="monospace" font-size="12">total_chapters: <tspan fill="#8ec5de">int</tspan></text>
+<text x="712" y="311" fill="#f3f0e9" font-family="monospace" font-size="12">created_at: <tspan fill="#8ec5de">datetime</tspan></text>
+<rect x="700" y="450" width="280" height="104" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M700 485 H980" stroke="#676166"/>
+<text x="712" y="473" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">analysis_result</text>
+<text x="712" y="505" fill="#f3f0e9" font-family="monospace" font-size="12">analysis_run_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="712" y="523" fill="#f3f0e9" font-family="monospace" font-size="12">name: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="712" y="541" fill="#f3f0e9" font-family="monospace" font-size="12">payload: <tspan fill="#8ec5de">json</tspan></text>
+<rect x="30" y="40" width="280" height="248" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M30 75 H310" stroke="#676166"/>
+<text x="42" y="63" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">library_analysis_batch</text>
+<text x="42" y="95" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="42" y="113" fill="#f3f0e9" font-family="monospace" font-size="12">active_key: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">UK</tspan></text>
+<text x="42" y="131" fill="#f3f0e9" font-family="monospace" font-size="12">mode: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="149" fill="#f3f0e9" font-family="monospace" font-size="12">status: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="167" fill="#f3f0e9" font-family="monospace" font-size="12">scan_completed: <tspan fill="#8ec5de">boolean</tspan></text>
+<text x="42" y="185" fill="#f3f0e9" font-family="monospace" font-size="12">total: <tspan fill="#8ec5de">int</tspan></text>
+<text x="42" y="203" fill="#f3f0e9" font-family="monospace" font-size="12">unsupported: <tspan fill="#8ec5de">int</tspan></text>
+<text x="42" y="221" fill="#f3f0e9" font-family="monospace" font-size="12">already_analyzed: <tspan fill="#8ec5de">int</tspan></text>
+<text x="42" y="239" fill="#f3f0e9" font-family="monospace" font-size="12">message: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="257" fill="#f3f0e9" font-family="monospace" font-size="12">created_at: <tspan fill="#8ec5de">datetime</tspan></text>
+<text x="42" y="275" fill="#f3f0e9" font-family="monospace" font-size="12">finished_at: <tspan fill="#8ec5de">datetime</tspan></text>
+<rect x="365" y="40" width="280" height="176" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M365 75 H645" stroke="#676166"/>
+<text x="377" y="63" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">library_analysis_item</text>
+<text x="377" y="95" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="377" y="113" fill="#f3f0e9" font-family="monospace" font-size="12">batch_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">FK</tspan></text>
+<text x="377" y="131" fill="#f3f0e9" font-family="monospace" font-size="12">grimmory_book_id: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="149" fill="#f3f0e9" font-family="monospace" font-size="12">title: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="167" fill="#f3f0e9" font-family="monospace" font-size="12">status: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="185" fill="#f3f0e9" font-family="monospace" font-size="12">error: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="203" fill="#f3f0e9" font-family="monospace" font-size="12">analysis_run_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">FK</tspan></text>
+<rect x="30" y="450" width="280" height="122" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M30 485 H310" stroke="#676166"/>
+<text x="42" y="473" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">author</text>
+<text x="42" y="505" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="42" y="523" fill="#f3f0e9" font-family="monospace" font-size="12">identity_key: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">UK</tspan></text>
+<text x="42" y="541" fill="#f3f0e9" font-family="monospace" font-size="12">grimmory_author_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">UK</tspan></text>
+<text x="42" y="559" fill="#f3f0e9" font-family="monospace" font-size="12">display_name: <tspan fill="#8ec5de">string</tspan></text>
+<rect x="365" y="450" width="280" height="86" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M365 485 H645" stroke="#676166"/>
+<text x="377" y="473" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">analysis_run_author</text>
+<text x="377" y="505" fill="#f3f0e9" font-family="monospace" font-size="12">analysis_run_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="377" y="523" fill="#f3f0e9" font-family="monospace" font-size="12">author_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<rect x="30" y="740" width="280" height="140" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M30 775 H310" stroke="#676166"/>
+<text x="42" y="763" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">word</text>
+<text x="42" y="795" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="42" y="813" fill="#f3f0e9" font-family="monospace" font-size="12">language_code: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="831" fill="#f3f0e9" font-family="monospace" font-size="12">lemma: <tspan fill="#8ec5de">text</tspan></text>
+<text x="42" y="849" fill="#f3f0e9" font-family="monospace" font-size="12">lemma_hash: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="867" fill="#f3f0e9" font-family="monospace" font-size="12">pos: <tspan fill="#8ec5de">string</tspan></text>
+<rect x="30" y="1040" width="280" height="122" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M30 1075 H310" stroke="#676166"/>
+<text x="42" y="1063" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">word_form</text>
+<text x="42" y="1095" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="42" y="1113" fill="#f3f0e9" font-family="monospace" font-size="12">word_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">FK</tspan></text>
+<text x="42" y="1131" fill="#f3f0e9" font-family="monospace" font-size="12">normalized_form: <tspan fill="#8ec5de">text</tspan></text>
+<text x="42" y="1149" fill="#f3f0e9" font-family="monospace" font-size="12">form_hash: <tspan fill="#8ec5de">string</tspan></text>
+<rect x="365" y="740" width="280" height="140" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M365 775 H645" stroke="#676166"/>
+<text x="377" y="763" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">book_word</text>
+<text x="377" y="795" fill="#f3f0e9" font-family="monospace" font-size="12">analysis_run_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="377" y="813" fill="#f3f0e9" font-family="monospace" font-size="12">word_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="377" y="831" fill="#f3f0e9" font-family="monospace" font-size="12">occurrences: <tspan fill="#8ec5de">bigint</tspan></text>
+<text x="377" y="849" fill="#f3f0e9" font-family="monospace" font-size="12">relative_frequency: <tspan fill="#8ec5de">float</tspan></text>
+<text x="377" y="867" fill="#f3f0e9" font-family="monospace" font-size="12">document_frequency: <tspan fill="#8ec5de">int</tspan></text>
+<rect x="700" y="760" width="280" height="122" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M700 795 H980" stroke="#676166"/>
+<text x="712" y="783" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">book_word_form</text>
+<text x="712" y="815" fill="#f3f0e9" font-family="monospace" font-size="12">analysis_run_id: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="712" y="833" fill="#f3f0e9" font-family="monospace" font-size="12">word_form_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK, FK</tspan></text>
+<text x="712" y="851" fill="#f3f0e9" font-family="monospace" font-size="12">word_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">FK</tspan></text>
+<text x="712" y="869" fill="#f3f0e9" font-family="monospace" font-size="12">occurrences: <tspan fill="#8ec5de">bigint</tspan></text>
+</svg>

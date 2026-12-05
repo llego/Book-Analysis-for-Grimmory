@@ -12,7 +12,9 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-The **Library analysis** tab can analyze new books or reanalyze the entire library in the background. See [DESIGN.md](DESIGN.md#analysis-flow) for details.
+The **Library analysis** tab can analyze new books or reanalyze the entire library in the background. It also shows saved-analysis and vocabulary counts by analysis language, estimated companion database sizes and row counts, table previews, and a data-model diagram. See [DESIGN.md](DESIGN.md#analysis-flow) for details.
+
+Only the latest successful analysis is kept per book. Reanalysis replaces the previous result only when the new one commits. **Before upgrading to the version that introduces this policy, back up and verify the companion database**: the migration automatically and permanently removes older analyses and unreferenced vocabulary. It does not change Grimmory's data. MariaDB may reuse freed pages rather than immediately returning disk space to the operating system.
 
 Author comparisons using MATTR (moving-average type–token ratio) for length-adjusted vocabulary diversity are planned but not yet available.
 
@@ -55,7 +57,7 @@ uv run pytest tests/ -v
 
 Copy `.env.example` to `.env`, replace every placeholder, set `GRIMMORY_BOOKS_DIR` to the host's Grimmory library path, and ensure the `analysis-reader` account exists in Grimmory with the library/download access needed by the companion. For this standalone example, keep the root password in `ANALYSIS_DB_ADMIN_URL` synchronized with `MYSQL_ROOT_PASSWORD`.
 
-The analysis container does not mount Grimmory's library. Before starting Uvicorn, its entrypoint runs `storage.bootstrap`: it creates or reconciles the `grimmory_book_analysis` database and restricted app account, then applies pending Alembic migrations. This runs on each container start, is safe to repeat, and does not drop existing data. If bootstrap fails, the web server does not start. The app account and password come from `ANALYSIS_DATABASE_URL`; startup never writes or generates `.env` values.
+The analysis container does not mount Grimmory's library. Before starting Uvicorn, its entrypoint runs `storage.bootstrap`: it creates or reconciles the `grimmory_book_analysis` database and restricted app account, then applies pending Alembic migrations. Bootstrap is safe to repeat, but migrations may change or remove data as documented above. If bootstrap fails, the web server does not start. The app account and password come from `ANALYSIS_DATABASE_URL`; startup never writes or generates `.env` values.
 
 Set `ANALYSIS_DB_ADMIN_URL` in the stack's `.env` to a separate MariaDB administrator URL, for example `mysql+pymysql://db_admin:URL_ENCODED_ADMIN_PASSWORD@mariadb:3306/mysql`. This account must connect from the Compose network, create a database and user, and grant access to that database. This must be different from the restricted account in `ANALYSIS_DATABASE_URL`; do not use Grimmory's application account. URL-encode special characters in the password. The admin URL is passed to the analysis container for bootstrap and is visible in its Docker configuration metadata to Docker administrators. The entrypoint unsets it before starting Uvicorn, so the web-server process does not inherit it. Restrict access to the host `.env` and Docker accordingly.
 

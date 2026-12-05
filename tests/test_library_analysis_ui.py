@@ -85,7 +85,7 @@ def test_reanalysis_requires_confirmation_and_failure_details_are_safe(browser_p
     page.locator("#reanalyze-all-books").click()
     dialog = page.get_by_role("dialog", name="Reanalyze all books?")
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("Previous results stay saved")
+    expect(dialog).to_contain_text("Previous results are replaced only after a successful analysis")
     dialog.get_by_role("button", name="Cancel").click()
     assert not any(method == "POST" for method, _path, _body, _marker in requests)
 
@@ -132,3 +132,74 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     expect(details_tab).to_be_focused()
     expect(page).to_have_url("http://book-analysis.test/books/2")
     assert not any(method == "POST" for method, _path in requests)
+
+
+def test_database_overview_previews_sorting_and_private_content(browser_page):
+    page = browser_page
+    mock_app(page)
+    requests = []
+    preview_text = "<img src=x onerror=alert(1)>" + "private content " * 20
+    overview = {
+        "refreshed_at": "2026-12-05T12:00:00+00:00",
+        "summary": {"data_bytes": 3145728, "index_bytes": 1048576, "total_bytes": 4194304,
+                    "analyzed_books": 2, "lemmas": 42, "word_forms": 50,
+                    "total_words": 500, "last_analysis": "2026-12-05T11:00:00Z"},
+        "languages": [
+            {"language": "fi", "analyzed_books": 1, "lemmas": 22, "word_forms": 20, "total_words": 300},
+            {"language": "en", "analyzed_books": 1, "lemmas": 20, "word_forms": 30, "total_words": 200},
+        ],
+        "tables": [
+            {"name": "word", "estimated_rows": 42, "data_bytes": 524288,
+             "index_bytes": 524288, "total_bytes": 1048576},
+            {"name": "book_word", "estimated_rows": 200, "data_bytes": 2621440,
+             "index_bytes": 524288, "total_bytes": 3145728},
+        ],
+    }
+
+    def database_api(route):
+        path = urlsplit(route.request.url).path
+        requests.append(path)
+        payload = overview if path.endswith("/overview") else {
+            "table": "book_word", "columns": ["id", "payload"], "order": ["id"],
+            "no_primary_key": False,
+            "rows": [[{"value": 1, "truncated": False}, {"value": preview_text, "truncated": False}]],
+        }
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
+
+    page.context.route("**/api/database/**", database_api)
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.get_by_role("tab", name="Library analysis").click()
+    expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
+    language_cards = page.locator("#database-language-summary .stat")
+    expect(language_cards).to_have_count(4)
+    for index, (label, total, counts) in enumerate([
+        ("Analyzed books", "2", ["1", "1"]),
+        ("Lemmas", "42", ["20", "22"]),
+        ("Word forms", "50", ["30", "20"]),
+        ("Words in saved books", "500", ["200", "300"]),
+    ]):
+        card = language_cards.nth(index)
+        expect(card.locator(".stat-label")).to_have_text(label)
+        expect(card.locator(".stat-value")).to_have_text(total)
+        assert card.locator("dt").all_text_contents() == ["English", "Finnish"]
+        assert card.locator("dd").all_text_contents() == counts
+    expect(page.locator("#database-tables tbody tr").first).to_contain_text("book_word")
+    assert not any(path.endswith("/sample") for path in requests)
+
+    page.get_by_role("button", name="Preview book_word rows").click()
+    expect(page.locator(".database-sample")).to_contain_text("First 1 row, ordered by id")
+    expect(page.locator(".database-sample")).to_contain_text("<img src=x")
+    expect(page.locator(".database-sample img")).to_have_count(0)
+    more = page.get_by_role("button", name="Show more")
+    more.click()
+    expect(page.get_by_role("button", name="Show less")).to_be_visible()
+    expect(page.locator(".database-sample")).to_contain_text(preview_text)
+    assert sum(path.endswith("/sample") for path in requests) == 1
+
+    page.get_by_role("button", name="Table", exact=True).click()
+    expect(page.locator("#database-tables tbody tr").first).to_contain_text("book_word")
+    expect(page.locator("#database-model-heading")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
+    assert sum(path.endswith("/overview") for path in requests) == 2
