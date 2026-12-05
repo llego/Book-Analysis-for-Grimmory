@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.exc import IntegrityError
 import pytest
 
 from analyzer.frequency import calculate_word_frequencies
@@ -223,7 +224,7 @@ def test_persists_full_lexicon_forms_results_and_author_link(tmp_path):
     assert latest["analysis"] == payload
 
 
-def test_reanalysis_keeps_history_and_reuses_canonical_words(tmp_path):
+def test_reanalysis_replaces_old_result_and_reuses_canonical_words(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
     first_run = repository.persist_analysis(
@@ -240,25 +241,94 @@ def test_reanalysis_keeps_history_and_reuses_canonical_words(tmp_path):
     )
 
     with sessions() as session:
-        assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2
+        assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 1
         assert session.scalar(
             select(func.count()).select_from(Word).where(Word.lemma == "talo")
         ) == 1
-        assert session.scalar(select(func.count()).select_from(BookWord)) == len(lexical_index) * 2
-        assert {first_run, second_run} == {
-            row[0] for row in session.execute(select(AnalysisRun.id)).all()
-        }
+        assert session.scalar(select(func.count()).select_from(BookWord)) == len(lexical_index)
+        assert session.get(AnalysisRun, first_run) is None
+        assert session.get(AnalysisResult, (first_run, "analysis")) is None
+        assert session.get(AnalysisRun, second_run) is not None
+
+
+def test_reanalysis_removes_only_unreferenced_lexicon_and_authors(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    book, payload, lexical_index = sample_analysis()
+    original = repository.persist_analysis(
+        book=book, source_sha256="a" * 64, analysis_payload=payload, lexical_index=lexical_index,
+    )
+    other_book = {**book, "id": 18}
+    repository.persist_analysis(
+        book=other_book, source_sha256="b" * 64, analysis_payload=payload, lexical_index=lexical_index,
+    )
+    replacement = {
+        "id": 17, "title": "Replacement", "language": "fi",
+        "author_records": [{"id": "author-8", "name": "New Author"}],
+    }
+    new_lexicon = [{"lemma": "uusisana", "pos": "UNKNOWN", "count": 1,
+                    "forms": [{"form": "uusisana", "count": 1}]}]
+    repository.persist_analysis(
+        book=replacement, source_sha256="c" * 64,
+        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_lexicon,
+    )
+    with sessions() as session:
+        assert session.get(AnalysisRun, original) is None
+        assert session.scalar(select(Word.id).where(Word.lemma == "talo")) is not None
+        assert session.scalar(select(Author.id).where(Author.grimmory_author_id == "author-7")) is not None
+
+    # Once the other book is replaced, its old vocabulary and author are unused.
+    repository.persist_analysis(
+        book={**replacement, "id": 18}, source_sha256="d" * 64,
+        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_lexicon,
+    )
+    with sessions() as session:
+        assert session.scalar(select(Word.id).where(Word.lemma == "talo")) is None
+        assert session.scalar(select(WordForm.id).where(WordForm.normalized_form == "talossa")) is None
+        assert session.scalar(select(Author.id).where(Author.grimmory_author_id == "author-7")) is None
+        assert session.scalar(select(Word.id).where(Word.lemma == "uusisana")) is not None
+
+
+def test_failed_reanalysis_restores_previous_result_and_lexicon(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    book, payload, lexical_index = sample_analysis()
+    previous = repository.persist_analysis(
+        book=book, source_sha256="a" * 64, analysis_payload=payload, lexical_index=lexical_index,
+    )
+    with pytest.raises(ValueError, match="no longer running"):
+        repository.persist_analysis(
+            book=book, source_sha256="b" * 64, analysis_payload=payload,
+            lexical_index=lexical_index, library_item_id=999,
+        )
+    assert repository.get_latest_analysis(17)["analysis_run_id"] == previous
+    with sessions() as session:
+        assert session.get(AnalysisResult, (previous, "analysis")).payload == payload
+        assert session.scalar(select(func.count()).select_from(BookWord)) == len(lexical_index)
+
+
+def test_database_rejects_two_runs_for_the_same_book(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    saved = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    with pytest.raises(IntegrityError):
+        with sessions.begin() as session:
+            old = session.get(AnalysisRun, saved)
+            session.add(AnalysisRun(
+                id="duplicate", grimmory_book_id=old.grimmory_book_id, title=old.title,
+                author_display=old.author_display, metadata_snapshot=old.metadata_snapshot,
+                language_code=old.language_code, source_sha256=old.source_sha256,
+                analyzer_version=old.analyzer_version, lemmatizer_name=old.lemmatizer_name,
+                total_words=old.total_words, total_chapters=old.total_chapters,
+            ))
+            session.flush()
 
 
 def test_comparison_lists_latest_run_per_book_with_compact_statistics(tmp_path):
     repository, sessions = make_repository(tmp_path)
     assert repository.list_comparison_books() == []
 
-    first = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
     latest = persist_comparison_book(repository, 1, {"word": 3}, total_words=150)
     other = persist_comparison_book(repository, 2, {"word": 4}, language="fi", total_words=200)
     with sessions.begin() as session:
-        session.get(AnalysisRun, first).created_at = datetime(2020, 1, 1)
         latest_run = session.get(AnalysisRun, latest)
         latest_run.created_at = datetime(2021, 1, 1)
         latest_run.total_chapters = 3
@@ -392,16 +462,18 @@ def test_comparison_preserves_zero_statistics(tmp_path):
     assert statistics["estimated_reading_minutes"] == 0
 
 
-def test_comparison_breaks_timestamp_ties_like_latest_analysis(tmp_path):
+def test_comparison_uses_replacement_even_with_the_same_timestamp(tmp_path, monkeypatch):
+    ids = iter(["z-old", "a-new"])
+    monkeypatch.setattr("storage.repository.uuid4", lambda: next(ids))
     repository, sessions = make_repository(tmp_path)
     first = persist_comparison_book(repository, 1, {"word": 1}, total_words=10)
+    with sessions.begin() as session:
+        session.get(AnalysisRun, first).created_at = datetime(2022, 1, 1)
     second = persist_comparison_book(repository, 1, {"word": 1}, total_words=20)
     with sessions.begin() as session:
-        for run_id in (first, second):
-            session.get(AnalysisRun, run_id).created_at = datetime(2022, 1, 1)
-        expected = session.get(AnalysisRun, max(first, second)).total_words
-
-    assert repository.list_comparison_books()[0]["statistics"]["total_words"] == expected
+        assert session.get(AnalysisRun, first) is None
+        session.get(AnalysisRun, second).created_at = datetime(2022, 1, 1)
+    assert repository.list_comparison_books()[0]["statistics"]["total_words"] == 20
 
 
 def test_distinctive_lemma_stats_use_latest_compatible_peer_books(tmp_path):

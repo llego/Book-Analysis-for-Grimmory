@@ -8,7 +8,7 @@ from importlib.metadata import PackageNotFoundError, version
 from threading import Lock
 from uuid import uuid4
 
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, delete, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
@@ -23,6 +23,7 @@ from storage.models import (
     Word,
     WordForm,
 )
+from storage.retention import collect_run_references, delete_unreferenced_candidates
 
 
 def analyzer_version() -> str:
@@ -74,7 +75,7 @@ class AnalysisRepository:
         progress_callback: Callable[[int, int], None] | None = None,
         library_item_id: int | None = None,
     ) -> str:
-        """Save one completed run and its complete vocabulary atomically."""
+        """Atomically replace a book's saved run and complete vocabulary."""
         run_id = str(uuid4())
         language = normalize_language_code(book.get("language"))
         lemmatizer = analysis_payload.get("lemmatizer") or {}
@@ -124,6 +125,16 @@ class AnalysisRepository:
             progress_callback(0, progress_total)
 
         with self._write_lock, self._sessions.begin() as session:
+            previous_run_ids = list(session.scalars(
+                select(AnalysisRun.id).where(AnalysisRun.grimmory_book_id == str(book["id"]))
+            ))
+            previous_references = collect_run_references(session, previous_run_ids)
+            if previous_run_ids:
+                # The unique book key requires deleting first. Both the delete
+                # and the replacement are in the same transaction, so a failed
+                # save restores the old result and job references on rollback.
+                session.execute(delete(AnalysisRun).where(AnalysisRun.id.in_(previous_run_ids)))
+                session.flush()
             run = AnalysisRun(
                 id=run_id,
                 grimmory_book_id=str(book["id"]),
@@ -203,6 +214,8 @@ class AnalysisRepository:
                 # successful reanalysis whose result had already committed.
                 item.status = "succeeded"
                 item.analysis_run_id = run_id
+
+            delete_unreferenced_candidates(session, previous_references)
 
         return run_id
 

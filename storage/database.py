@@ -12,6 +12,7 @@ from storage.config import (
 )
 from storage.repository import AnalysisRepository
 from storage.library_jobs import LibraryJobRepository
+from storage.database_overview import DatabaseOverviewRepository
 
 
 @lru_cache(maxsize=4)
@@ -34,6 +35,11 @@ def _library_jobs_for_url(database_url: str) -> LibraryJobRepository:
     return LibraryJobRepository(_sessions_for_url(database_url))
 
 
+@lru_cache(maxsize=4)
+def _database_overview_for_url(database_url: str) -> DatabaseOverviewRepository:
+    return DatabaseOverviewRepository(_sessions_for_url(database_url))
+
+
 def get_analysis_repository() -> AnalysisRepository:
     """Return the repository configured for the dedicated analysis schema."""
     return _repository_for_url(_configured_url())
@@ -42,6 +48,11 @@ def get_analysis_repository() -> AnalysisRepository:
 def get_library_job_repository() -> LibraryJobRepository:
     """Return the library queue in the same dedicated companion schema."""
     return _library_jobs_for_url(_configured_url())
+
+
+def get_database_overview_repository() -> DatabaseOverviewRepository:
+    """Inspect only the validated, companion-owned schema."""
+    return _database_overview_for_url(_configured_url())
 
 
 def _configured_url() -> str:

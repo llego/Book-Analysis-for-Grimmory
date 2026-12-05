@@ -249,8 +249,8 @@ should have clear boundaries:
    snapshots Grimmory's current list. It counts non-EPUB primary files as
    unsupported. In `new` mode, it excludes book IDs with a saved analysis and
    retries failures without one; it does not detect changed files or analyzer
-   versions. The `all` mode reanalyzes supported books and keeps previous runs,
-   which can increase database use. Books added after the snapshot are
+   versions. The `all` mode reanalyzes supported books and replaces each previous
+   result only after its replacement is saved successfully. Books added after the snapshot are
    considered on the next scan.
 3. One worker downloads, validates, parses, and analyzes each queued EPUB. It
    stores each result and its successful item checkpoint in one transaction.
@@ -268,6 +268,33 @@ individual analyses share the worker's in-process lock. Do not run multiple
 replicas or Uvicorn worker processes with this queue. No Redis/Celery is needed.
 Batch and item history is retained; there is no automatic history cleanup.
 
+The companion retains one successful run per Grimmory book ID, enforced by a
+database unique key. Replacement, old-run deletion, and the library item
+checkpoint occur in one transaction; failed saves roll back to the previous run.
+Unreferenced word forms, words, and authors touched by the old run are removed,
+while shared rows remain. Historical batch items retain their status but their
+run reference is cleared when that run is replaced. The upgrade migration
+automatically prunes older results (preferring a complete result, then newest
+timestamp and run ID) and unreferenced dictionary records. Back up and verify
+the companion database before this upgrade; a downgrade cannot restore deleted
+results. The migration must run before the worker starts.
+
+The Library analysis tab also displays a read-only database overview. MariaDB
+`information_schema` supplies approximate row counts and table/data/index
+allocation for the current companion schema only; allocation is not total disk
+usage or reclaimable space. Summary book and token totals use retained complete
+runs; lemma and form totals count stored vocabulary, including stopwords. Each
+of these four metrics is shown by analysis language with exact grouped counts,
+and the summary total is the sum of those groups. Missing or unsupported book
+language metadata uses the normal English fallback. The per-table row counts
+remain MariaDB estimates, so they need not match the exact vocabulary totals.
+Statistics refresh on tab entry, manually, and after a batch finishes, not on
+each progress poll. Table previews fetch up to three primary-key-ordered rows
+on demand, limit long values at the database, and render them as text. They may
+contain private library metadata and vocabulary and are subject to the same
+private-network access controls as the rest of the app. A locally generated SVG
+shows the ER model; `DATA_MODEL.md` is its source.
+
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
 cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header. See
@@ -284,7 +311,8 @@ companion database tables and their foreign-key relationships.
   enable retry after interruption without duplicating a committed run.
 - **`analysis_run` (implemented)**: UUID, Grimmory book ID, source SHA-256,
   analyzer and lemmatizer versions, language, metadata snapshot, totals, and
-  creation timestamp. Each successful individual or library analysis creates a new run.
+  creation timestamp. Each successful individual or library analysis replaces
+  the previous run for that book.
 - **`analysis_result`**: run ID, result name, and JSON payload. Keep
   heterogeneous results as JSON initially instead of creating a
   table for every analysis output. Store large future artifacts (for example,
@@ -298,7 +326,7 @@ companion database tables and their foreign-key relationships.
   consistently without stripping diacritics.
 - **`book_word`**: join table from an analysis run to a `word`, with token count
   and relative frequency. This is the persistent word-to-book link; the run
-  identifies the Grimmory book and preserves history when a book is reanalyzed.
+  identifies the Grimmory book; older run links are removed on reanalysis.
 - **`book_word_form`**: per-run counts for observed forms under a lemma, so the
   UI can explain that e.g. *walk*, *walking*, and *walked* contributed to one
   underlying word count.
@@ -315,7 +343,7 @@ them but must not remove them from the lexicon. Store language, lemmatizer
 name/version, and MATTR window with the run. Word search should support looking
 up a lemma and listing the books/runs where it appears, and opening a book to
 see its indexed lemmas and observed forms. Default book lookup to the latest
-successful run per Grimmory book while retaining historical run links.
+successful run per Grimmory book.
 
 Use the Grimmory book ID as the external identity, never title/author strings.
 For author comparisons, use Grimmory author IDs where provided; do not silently
@@ -343,8 +371,9 @@ Grimmory's library mount.
    from a word to the Grimmory books in which it appears (and back).
 6. **Author comparison:** select authors and compare lemma-based MATTR with the
    window size, language, eligible book count, and per-book scores visible.
-7. **History:** show previous runs, timestamps, analyzer/model version, and
-   whether the run matches the current source file.
+7. **Analysis provenance:** show the retained run's timestamp, analyzer/model
+   version, and whether it matches the current source file. Previous runs are
+   not retained.
 
 Keep the existing static UI and FastAPI initially; this avoids introducing a
 second frontend build stack. Replace the Gutenberg catalog/ID controls with a

@@ -9,7 +9,7 @@ or write path reaches Grimmory.
 erDiagram
     ANALYSIS_RUN {
         string id PK
-        string grimmory_book_id
+        string grimmory_book_id UK
         string title
         string author_display
         json metadata_snapshot
@@ -109,8 +109,10 @@ erDiagram
 
 ## Keys and interpretation
 
-- `analysis_run` preserves each successful analysis, so reanalyzing a Grimmory
-  book creates another run rather than overwriting history.
+- `analysis_run` holds at most one successful analysis per Grimmory book ID.
+  A successful reanalysis replaces the previous run atomically; failures leave
+  the old run intact. Older analyses are removed during the upgrade to this
+  policy and cannot be recovered without a backup.
 - `analysis_result` stores named JSON result payloads for a run.
 - `library_analysis_batch` records each library scan, mode, state, and summary.
   A nullable unique `active_key` permits only one active batch. Items represent
@@ -119,8 +121,8 @@ erDiagram
 - `library_analysis_item` tracks an individual book's status, safe failure
   message, and successful run. A successful result and its item checkpoint
   commit in the same transaction, so restart recovery does not repeat a
-  committed reanalysis. Batch and item history is retained until explicitly
-  removed; no automatic deletion is implemented.
+  committed reanalysis. Batch and item history is retained; when an older run
+  is replaced, its historical items remain but their run references are cleared.
 - `analysis_run_author` connects runs and authors. Authors use Grimmory IDs when
   available; otherwise their identity is scoped to the book.
 - `word` stores a canonical lemma per language and part of speech. Its unique
@@ -159,3 +161,7 @@ Each form is stored once in `word_form` under `hon_id`; `book_word_form` records
 its count for `run_id`. `book_word` holds the run's full lexical counts, while
 the frequency lists in `analysis_result` are presentation results and can
 exclude stopwords.
+
+The diagram on the Library analysis page is generated from this Mermaid source
+with `python scripts/render_data_model.py`. Update the diagram layout in that
+script when adding or changing relationships.

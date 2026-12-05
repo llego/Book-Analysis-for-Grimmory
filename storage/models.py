@@ -31,6 +31,7 @@ class Base(DeclarativeBase):
 class AnalysisRun(Base):
     __tablename__ = "analysis_run"
     __table_args__ = (
+        UniqueConstraint("grimmory_book_id", name="uq_analysis_run_book"),
         Index("ix_analysis_run_book_created", "grimmory_book_id", "created_at"),
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
     )

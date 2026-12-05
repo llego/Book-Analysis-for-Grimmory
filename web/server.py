@@ -27,8 +27,10 @@ from web.library_analysis import LibraryAnalysisWorker
 from storage.database import (
     AnalysisDatabaseConfigurationError,
     get_analysis_repository,
+    get_database_overview_repository,
     get_library_job_repository,
 )
+from storage.database_overview import UnknownCompanionTable
 from storage.library_jobs import ActiveLibraryAnalysisError
 
 logger = logging.getLogger(__name__)
@@ -326,6 +328,28 @@ async def get_library_analysis():
         return {"batch": batch}
     except Exception as exc:
         raise _library_storage_error(exc) from exc
+
+
+@app.get("/api/database/overview")
+async def get_database_overview():
+    try:
+        result = await asyncio.to_thread(get_database_overview_repository().overview)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    except Exception as exc:
+        logger.warning("Database overview unavailable (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Database overview is unavailable.") from exc
+
+
+@app.get("/api/database/tables/{table_name}/sample")
+async def get_database_table_sample(table_name: str):
+    try:
+        result = await asyncio.to_thread(get_database_overview_repository().sample, table_name)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    except UnknownCompanionTable as exc:
+        raise HTTPException(status_code=404, detail="Database table was not found.") from exc
+    except Exception as exc:
+        logger.warning("Database sample unavailable (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Database table preview is unavailable.") from exc
 
 
 @app.post("/api/library-analysis", status_code=202)

@@ -57,6 +57,31 @@
     .library-failures { margin-top: .7rem; color: var(--muted); font-size: .85rem; }
     .library-failures summary { color: var(--accent); cursor: pointer; }
     .library-failures li { margin: .4rem 0; overflow-wrap: anywhere; }
+    .database-note { color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    #database-summary, #database-language-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
+    #database-summary .stat-value, #database-language-summary .stat-value { font-size: 1.1rem; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+    .database-subheading { margin: 1.3rem 0 .4rem; font-size: 1rem; font-weight: 650; }
+    .database-language-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .6rem; margin: .7rem 0 0; padding-top: .6rem; border-top: 1px solid var(--line); }
+    .database-language-list dt { min-width: 0; font-size: .75rem; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
+    .database-language-list dd { margin: 0; font-size: .78rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .database-status { min-height: 1.3rem; margin: .8rem 0; color: var(--muted); font-size: .82rem; }
+    .database-status.error { color: var(--danger); }
+    .database-tables { border: 1px solid var(--line); border-radius: 8px; background: #141518; }
+    .database-tables table { min-width: 46rem; }
+    .database-tables th, .database-tables td { width: auto; text-align: right; white-space: nowrap; }
+    .database-tables th:first-child, .database-tables td:first-child { width: auto; color: inherit; text-align: left; }
+    .database-sort, .database-table-toggle, .database-more { min-height: 0; padding: .2rem; color: var(--accent); background: transparent; font-size: inherit; text-align: left; }
+    .database-sort:hover, .database-table-toggle:hover, .database-more:hover { text-decoration: underline; }
+    .database-sample-cell { white-space: normal !important; text-align: left !important; }
+    .database-sample { padding: .35rem .5rem 1rem; }
+    .database-sample h3 { margin: .9rem 0 .4rem; font-size: .9rem; }
+    .database-sample dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .3rem .8rem; margin: 0; }
+    .database-sample dt { padding-top: .2rem; font-size: .72rem; text-transform: none; overflow-wrap: anywhere; }
+    .database-sample dd { min-width: 0; margin: 0; font-size: .8rem; }
+    .database-sample pre { margin: 0; font: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .database-model { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
+    .database-model img { display: block; width: 100%; min-width: 900px; height: auto; }
+    @media (max-width: 34rem) { .database-sample dl { grid-template-columns: 1fr; gap: .15rem; } .database-sample dd { margin-bottom: .6rem; } }
     dialog { width: min(32rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; color: inherit; background: var(--panel); }
     dialog::backdrop { background: #000a; }
     dialog p { color: var(--muted); line-height: 1.55; }
@@ -307,12 +332,31 @@
         </details>
         <dialog id="reanalyze-dialog" aria-labelledby="reanalyze-dialog-title">
           <h2 id="reanalyze-dialog-title">Reanalyze all books?</h2>
-          <p>All supported books will be analyzed, including books already analyzed. Previous results stay saved. This may take a long time and use more database space.</p>
+          <p>All supported books will be analyzed, including books already analyzed. Previous results are replaced only after a successful analysis. This may take a long time.</p>
           <div class="dialog-actions">
             <button id="reanalyze-dialog-cancel" class="secondary-button" type="button">Cancel</button>
             <button id="reanalyze-dialog-confirm" type="button">Reanalyze all books</button>
           </div>
         </dialog>
+      </section>
+      <section aria-labelledby="database-heading">
+        <div class="panel-heading">
+          <h2 id="database-heading">Database overview</h2>
+          <button id="database-refresh" class="secondary-button" type="button">Refresh</button>
+        </div>
+        <p class="database-note">Companion database only. Table row counts and allocated sizes are estimates.</p>
+        <div id="database-summary" class="stats"></div>
+        <h3 class="database-subheading">Analysis by language</h3>
+        <div id="database-language-summary" class="stats"></div>
+        <p id="database-status" class="database-status" role="status" aria-live="polite">Open this tab to load database statistics.</p>
+        <div id="database-tables" class="table-wrap database-tables" hidden></div>
+      </section>
+      <section aria-labelledby="database-model-heading">
+        <h2 id="database-model-heading">Data model</h2>
+        <div class="database-model" tabindex="0" role="region" aria-label="Scrollable entity-relationship diagram">
+          <img src="/static/data-model.svg" alt="Entity-relationship diagram of the analysis, library job, author, word, and word-form tables">
+        </div>
+        <p class="database-note"><a href="/static/data-model.svg" target="_blank" rel="noopener noreferrer">Open full-size diagram</a></p>
       </section>
     </div>
 
@@ -348,7 +392,7 @@
     </section>
     </div>
 
-    <p class="footnote">Analysis results and lexical counts are saved in the companion database. Original EPUB files and full text are not retained, and Grimmory is never modified. <a href="/docs">API documentation</a></p>
+    <p class="footnote"><a href="/docs">API documentation</a></p>
   </main>
   <script>
     const bookPicker = document.getElementById("book-picker");
@@ -418,6 +462,12 @@
     let libraryPollTimer = null;
     let libraryRequestVersion = 0;
     let libraryFailureOffset = 0;
+    let databaseOverview = null;
+    let databaseLoadVersion = 0;
+    let databaseSampleVersion = 0;
+    let databaseSortKey = "total_bytes";
+    let databaseSortAscending = false;
+    let databaseOpenTable = null;
     const unspecifiedLanguage = "__unspecified__";
 
     async function api(url, options) {
@@ -850,6 +900,8 @@
       setBookPickerOpen(false);
       if (tab.id === "tab-comparison" && !alreadySelected) {
         void loadComparisonBooks();
+      } else if (tab.id === "tab-library-analysis" && !alreadySelected) {
+        void loadDatabaseOverview();
       } else if (tab.id === "tab-analysis" && !wordCloudSection.hidden) {
         layoutWordCloud(document.getElementById("word-cloud"));
       }
@@ -1571,6 +1623,215 @@
       updateTabLinks();
     }
 
+    function databaseSize(bytes) {
+      return bytes == null ? "—" : `${(bytes / 1048576).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MiB`;
+    }
+
+    function databaseCount(value, approximate = false) {
+      return value == null ? "—" : `${approximate ? "≈" : ""}${Number(value).toLocaleString()}`;
+    }
+
+    function databaseCard(label, value) {
+      const card = document.createElement("div");
+      card.className = "stat";
+      const title = document.createElement("div");
+      title.className = "stat-label";
+      title.textContent = label;
+      const number = document.createElement("div");
+      number.className = "stat-value";
+      number.textContent = value;
+      card.append(title, number);
+      return card;
+    }
+
+    async function loadDatabaseOverview() {
+      const version = ++databaseLoadVersion;
+      ++databaseSampleVersion;
+      databaseOpenTable = null;
+      const refresh = document.getElementById("database-refresh");
+      const message = document.getElementById("database-status");
+      refresh.disabled = true;
+      message.classList.remove("error");
+      message.textContent = "Loading database statistics…";
+      try {
+        const result = await api("/api/database/overview");
+        if (version !== databaseLoadVersion) return;
+        databaseOverview = result;
+        const summary = result.summary;
+        const last = summary.last_analysis ? new Date(summary.last_analysis) : null;
+        const entries = [
+          ["Allocated total", databaseSize(summary.total_bytes)],
+          ["Data", databaseSize(summary.data_bytes)],
+          ["Indexes", databaseSize(summary.index_bytes)],
+          ["Last analysis", last && !Number.isNaN(last.valueOf()) ? last.toLocaleString() : "—"],
+        ];
+        const cards = document.getElementById("database-summary");
+        cards.replaceChildren();
+        for (const [label, value] of entries) cards.append(databaseCard(label, value));
+        const languageCards = document.getElementById("database-language-summary");
+        languageCards.replaceChildren();
+        const languages = (Array.isArray(result.languages) ? [...result.languages] : []).sort((a, b) => {
+          const label = (entry) => entry.language ? languageLabel(entry.language) : "Unknown language";
+          return label(a).localeCompare(label(b));
+        });
+        for (const [label, key] of [
+          ["Analyzed books", "analyzed_books"], ["Lemmas", "lemmas"],
+          ["Word forms", "word_forms"], ["Words in saved books", "total_words"],
+        ]) {
+          const card = databaseCard(label, databaseCount(summary[key]));
+          if (languages.length) {
+            const list = document.createElement("dl");
+            list.className = "database-language-list";
+            for (const entry of languages) {
+              const language = document.createElement("dt");
+              language.textContent = entry.language ? languageLabel(entry.language) : "Unknown language";
+              const count = document.createElement("dd");
+              count.textContent = databaseCount(entry[key]);
+              list.append(language, count);
+            }
+            card.append(list);
+          }
+          languageCards.append(card);
+        }
+        const refreshed = new Date(result.refreshed_at);
+        message.textContent = Number.isNaN(refreshed.valueOf()) ? "Statistics loaded." : `Refreshed ${refreshed.toLocaleString()}.`;
+        renderDatabaseTables();
+      } catch (error) {
+        if (version !== databaseLoadVersion) return;
+        databaseOverview = null;
+        document.getElementById("database-summary").replaceChildren();
+        document.getElementById("database-language-summary").replaceChildren();
+        document.getElementById("database-tables").hidden = true;
+        message.classList.add("error");
+        message.textContent = `Could not load database statistics: ${error.message}`;
+      } finally {
+        if (version === databaseLoadVersion) refresh.disabled = false;
+      }
+    }
+
+    function renderDatabaseTables() {
+      const target = document.getElementById("database-tables");
+      target.replaceChildren();
+      target.hidden = false;
+      const table = document.createElement("table");
+      const header = table.createTHead().insertRow();
+      const columns = [
+        ["name", "Table"], ["estimated_rows", "Approx. rows"], ["data_bytes", "Data"],
+        ["index_bytes", "Indexes"], ["total_bytes", "Total"], ["share", "Share"],
+      ];
+      for (const [key, label] of columns) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        if (databaseSortKey === key) th.setAttribute("aria-sort", databaseSortAscending ? "ascending" : "descending");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "database-sort";
+        button.dataset.sortKey = key;
+        button.textContent = `${label}${databaseSortKey === key ? (databaseSortAscending ? " ↑" : " ↓") : ""}`;
+        button.addEventListener("click", () => {
+          databaseSortAscending = databaseSortKey === key ? !databaseSortAscending : key === "name";
+          databaseSortKey = key;
+          renderDatabaseTables();
+          target.querySelector(`[data-sort-key="${key}"]`)?.focus();
+        });
+        th.append(button);
+        header.append(th);
+      }
+      const body = table.createTBody();
+      const total = databaseOverview.summary.total_bytes;
+      const sortValue = (row) => databaseSortKey === "share" ? row.total_bytes : row[databaseSortKey];
+      const sorted = [...databaseOverview.tables].sort((a, b) => {
+        const left = sortValue(a), right = sortValue(b);
+        if (left == null || right == null) return left == null && right == null ? a.name.localeCompare(b.name) : left == null ? 1 : -1;
+        const order = typeof left === "string" ? left.localeCompare(right) : left - right;
+        return (databaseSortAscending ? order : -order) || a.name.localeCompare(b.name);
+      });
+      for (const item of sorted) {
+        const row = body.insertRow();
+        const name = row.insertCell();
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "database-table-toggle";
+        toggle.dataset.tableName = item.name;
+        toggle.textContent = `${databaseOpenTable === item.name ? "▾" : "▸"} ${item.name}`;
+        toggle.setAttribute("aria-expanded", String(databaseOpenTable === item.name));
+        toggle.setAttribute("aria-label", `Preview ${item.name} rows`);
+        toggle.addEventListener("click", () => {
+          databaseOpenTable = databaseOpenTable === item.name ? null : item.name;
+          ++databaseSampleVersion;
+          renderDatabaseTables();
+          [...target.querySelectorAll(".database-table-toggle")].find((button) => button.dataset.tableName === item.name)?.focus();
+        });
+        name.append(toggle);
+        const values = [databaseCount(item.estimated_rows, true), databaseSize(item.data_bytes),
+          databaseSize(item.index_bytes), databaseSize(item.total_bytes),
+          item.total_bytes == null || !total ? "—" : `${(item.total_bytes / total * 100).toFixed(1)}%`];
+        for (const value of values) row.insertCell().textContent = value;
+        if (databaseOpenTable === item.name) {
+          const detail = body.insertRow().insertCell();
+          detail.colSpan = columns.length;
+          detail.className = "database-sample-cell";
+          const container = document.createElement("div");
+          container.className = "database-sample";
+          container.textContent = "Loading rows…";
+          detail.append(container);
+          void loadDatabaseSample(item.name, container);
+        }
+      }
+      target.append(table);
+    }
+
+    async function loadDatabaseSample(tableName, container) {
+      const version = ++databaseSampleVersion;
+      try {
+        const sample = await api(`/api/database/tables/${encodeURIComponent(tableName)}/sample`);
+        if (version !== databaseSampleVersion || databaseOpenTable !== tableName) return;
+        container.replaceChildren();
+        const note = document.createElement("p");
+        note.className = "database-note";
+        note.textContent = sample.no_primary_key ? "Preview unavailable: this table has no primary key."
+          : `First ${sample.rows.length} ${sample.rows.length === 1 ? "row" : "rows"}, ordered by ${sample.order.join(", ")}.`;
+        container.append(note);
+        if (!sample.no_primary_key && sample.rows.length === 0) note.textContent = "This table has no rows.";
+        sample.rows.forEach((row, index) => {
+          const heading = document.createElement("h3");
+          heading.textContent = `Row ${index + 1}`;
+          const fields = document.createElement("dl");
+          sample.columns.forEach((column, position) => {
+            const label = document.createElement("dt");
+            label.textContent = column;
+            const field = document.createElement("dd");
+            const cell = row[position];
+            const value = cell.value == null ? "NULL" : String(cell.value);
+            const text = document.createElement("pre");
+            const long = value.length > 200;
+            text.textContent = long ? `${value.slice(0, 200)}…` : value;
+            field.append(text);
+            if (long) {
+              const more = document.createElement("button");
+              more.type = "button";
+              more.className = "database-more";
+              more.textContent = "Show more";
+              more.setAttribute("aria-expanded", "false");
+              more.addEventListener("click", () => {
+                const expanding = more.getAttribute("aria-expanded") !== "true";
+                more.setAttribute("aria-expanded", String(expanding));
+                text.textContent = expanding ? `${value}${cell.truncated ? "\n[Value truncated at 16,384 characters.]" : ""}` : `${value.slice(0, 200)}…`;
+                more.textContent = expanding ? "Show less" : "Show more";
+              });
+              field.append(more);
+            }
+            fields.append(label, field);
+          });
+          container.append(heading, fields);
+        });
+      } catch (error) {
+        if (version === databaseSampleVersion && databaseOpenTable === tableName) {
+          container.textContent = `Could not load table preview: ${error.message}`;
+        }
+      }
+    }
+
     function libraryBatchIsActive(batch) {
       return !!batch && ["queued", "scanning", "running", "waiting", "cancelling"].includes(batch.status);
     }
@@ -1590,6 +1851,9 @@
         libraryFailureError.hidden = true;
       }
       const active = libraryBatchIsActive(batch);
+      if (libraryBatchIsActive(previous) && !active && !document.getElementById("panel-library-analysis").hidden) {
+        void loadDatabaseOverview();
+      }
       libraryActions.hidden = active;
       libraryJob.hidden = !active;
       analyzeNewBooks.disabled = false;
@@ -1745,6 +2009,7 @@
       if (libraryFailures.open && libraryFailureOffset === 0) void loadLibraryFailures();
     });
     libraryMoreFailures.addEventListener("click", () => { void loadLibraryFailures(); });
+    document.getElementById("database-refresh").addEventListener("click", () => { void loadDatabaseOverview(); });
 
     bookSearch.addEventListener("input", libraryFilterChanged);
     languageFilter.addEventListener("change", libraryFilterChanged);

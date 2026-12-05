@@ -94,10 +94,10 @@ def test_new_then_reanalyze_all_use_real_saved_results_and_report_failures(tmp_p
         assert (rerun["status"], rerun["total"], rerun["succeeded"], rerun["failed"]) == ("completed", 3, 2, 1)
         assert client.downloaded == [2, 3, 2, 1, 2, 3]
         with sessions() as session:
-            assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 4
+            assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2
             assert session.scalar(select(func.count()).select_from(AnalysisRun).where(
                 AnalysisRun.grimmory_book_id == "3"
-            )) == 2
+            )) == 1
 
     asyncio.run(scenario())
 
@@ -153,6 +153,30 @@ def test_result_and_item_checkpoint_roll_back_together(tmp_path):
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 0
         assert session.get(LibraryAnalysisItem, item["id"]).status == "running"
+
+
+def test_reanalysis_keeps_job_history_and_rollback_restores_its_run_link(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    jobs = LibraryJobRepository(sessions)
+    batch_id = jobs.start("all")
+    jobs.begin_scan(batch_id)
+    jobs.save_snapshot(batch_id, books()[:1])
+    item = jobs.claim_next(batch_id)
+    first = save_fixture(repository, 1, library_item_id=item["id"])
+
+    with pytest.raises(ValueError, match="no longer running"):
+        save_fixture(repository, 1, library_item_id=999)
+    with sessions() as session:
+        assert session.get(LibraryAnalysisItem, item["id"]).analysis_run_id == first
+        assert session.get(AnalysisRun, first) is not None
+
+    second = save_fixture(repository, 1)
+    with sessions() as session:
+        historical_item = session.get(LibraryAnalysisItem, item["id"])
+        assert historical_item.status == "succeeded"
+        assert historical_item.analysis_run_id is None
+        assert session.get(AnalysisRun, first) is None
+        assert session.get(AnalysisRun, second) is not None
 
 
 def test_new_batch_skips_book_saved_after_snapshot(tmp_path, monkeypatch):
