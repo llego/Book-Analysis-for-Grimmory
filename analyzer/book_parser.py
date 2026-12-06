@@ -6,15 +6,17 @@ import io
 import re
 import json
 import logging
+import posixpath
 import tempfile
 import zipfile
-import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Any, Optional
 from urllib.parse import unquote, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
+from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
 import ebooklib
 from ebooklib import epub
 
@@ -106,15 +108,82 @@ FEATURED_CATALOG = {
 NIETZSCHE_CATALOG = FEATURED_CATALOG
 
 _CONTAINER_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
+_OPF_NS = "http://www.idpf.org/2007/opf"
 _XMLENC_NS = "http://www.w3.org/2001/04/xmlenc#"
 _FONT_OBFUSCATION_ALGORITHMS = frozenset({
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
 })
+_FONT_MEDIA_TYPES = frozenset({
+    "application/font-sfnt",
+    "application/font-woff",
+    "application/vnd.ms-fontobject",
+    "application/vnd.ms-opentype",
+    "application/x-font-opentype",
+    "application/x-font-otf",
+    "application/x-font-truetype",
+    "application/x-font-ttf",
+    "application/x-font-woff",
+    "application/x-font-woff2",
+    "font/collection",
+    "font/otf",
+    "font/sfnt",
+    "font/ttf",
+    "font/woff",
+    "font/woff2",
+})
 _FONT_EXTENSIONS = frozenset({".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"})
+_MAX_ENCRYPTION_MANIFEST_BYTES = 1024 * 1024
 
 
-def _encryption_manifest_only_obfuscates_fonts(manifest: bytes) -> bool:
+def _resolve_epub_path(base: PurePosixPath, reference: str) -> PurePosixPath | None:
+    """Resolve a package-relative reference without allowing it outside the archive."""
+    try:
+        path = unquote(urlsplit(reference).path).lstrip("/")
+        normalized = posixpath.normpath(str(base / path))
+        if normalized in {"", ".", ".."} or normalized.startswith("../"):
+            return None
+        return PurePosixPath(normalized)
+    except ValueError:
+        return None
+
+
+def _epub_font_resources(
+    archive: zipfile.ZipFile,
+) -> tuple[PurePosixPath, set[PurePosixPath]] | None:
+    """Return the OPF directory and declared font resources, or None if unreadable."""
+    names = {name.casefold(): name for name in archive.namelist()}
+    container_name = names.get("meta-inf/container.xml")
+    if container_name is None:
+        return None
+    try:
+        container = ET.fromstring(archive.read(container_name))
+        rootfile = container.find(f".//{{{_CONTAINER_NS}}}rootfile")
+        if rootfile is None:
+            return None
+        opf_path = rootfile.get("full-path", "").strip()
+        opf_name = names.get(opf_path.casefold())
+        if not opf_name:
+            return None
+        package = ET.fromstring(archive.read(opf_name))
+    except (ET.ParseError, DefusedXmlException):
+        return None
+
+    opf_dir = PurePosixPath(opf_name).parent
+    fonts = set()
+    for item in package.findall(f".//{{{_OPF_NS}}}item"):
+        media_type = item.get("media-type", "").strip().casefold()
+        href = item.get("href", "").strip()
+        if href and media_type in _FONT_MEDIA_TYPES:
+            resolved = _resolve_epub_path(opf_dir, href)
+            if resolved is not None:
+                fonts.add(resolved)
+    return opf_dir, fonts
+
+
+def _encryption_manifest_only_obfuscates_fonts(
+    archive: zipfile.ZipFile, manifest_name: str
+) -> bool:
     """Return True when an EPUB encryption manifest contains no content encryption.
 
     EPUBs may list font obfuscation in META-INF/encryption.xml. That is not DRM
@@ -122,14 +191,22 @@ def _encryption_manifest_only_obfuscates_fonts(manifest: bytes) -> bool:
     encrypted book. Any other EncryptedData entry, unknown algorithm, or
     non-font target is treated as encrypted content.
     """
+    manifest = archive.read(manifest_name)
+    if len(manifest) > _MAX_ENCRYPTION_MANIFEST_BYTES:
+        return False
     try:
         root = ET.fromstring(manifest)
-    except ET.ParseError:
+    except (ET.ParseError, DefusedXmlException):
         return False
     if root.tag != f"{{{_CONTAINER_NS}}}encryption":
         return False
 
-    for entry in root:
+    entries = list(root)
+    if not entries:
+        return False
+
+    font_resources = _epub_font_resources(archive)
+    for entry in entries:
         if entry.tag != f"{{{_XMLENC_NS}}}EncryptedData":
             return False
         methods = entry.findall(f"{{{_XMLENC_NS}}}EncryptionMethod")
@@ -143,12 +220,23 @@ def _encryption_manifest_only_obfuscates_fonts(manifest: bytes) -> bool:
         uri = references[0].get("URI", "").strip()
         if not uri:
             return False
-        try:
-            target = PurePosixPath(unquote(urlsplit(uri).path))
-        except ValueError:
-            return False
-        if target.suffix.casefold() not in _FONT_EXTENSIONS:
-            return False
+
+        if font_resources is not None:
+            opf_dir, fonts = font_resources
+            candidates = {
+                resolved
+                for resolved in (
+                    _resolve_epub_path(PurePosixPath("."), uri),
+                    _resolve_epub_path(opf_dir, uri),
+                )
+                if resolved is not None
+            }
+            if not candidates.intersection(fonts):
+                return False
+        else:
+            target = _resolve_epub_path(PurePosixPath("."), uri)
+            if target is None or target.suffix.casefold() not in _FONT_EXTENSIONS:
+                return False
     return True
 
 
@@ -263,8 +351,7 @@ class BookParser:
                     None,
                 )
                 if encryption_name is not None:
-                    manifest = archive.read(encryption_name)
-                    if not _encryption_manifest_only_obfuscates_fonts(manifest):
+                    if not _encryption_manifest_only_obfuscates_fonts(archive, encryption_name):
                         raise ValueError("Encrypted EPUBs are not supported.")
         except zipfile.BadZipFile as exc:
             raise ValueError("The downloaded file is not a valid EPUB package.") from exc

@@ -73,6 +73,8 @@ def make_epub(
     encrypted=False,
     font_obfuscation=None,
     obfuscated_target="fonts/00001.ttf",
+    opf_font_href="../fonts/00001.ttf",
+    font_media_type="font/ttf",
     raw_encryption_xml=None,
 ):
     """Produce a small valid EPUB fixture without checking in book content."""
@@ -86,6 +88,13 @@ def make_epub(
             '<rootfiles><rootfile full-path="OEBPS/content.opf" '
             'media-type="application/oebps-package+xml"/></rootfiles></container>',
         )
+        manifest_items = [
+            '<item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>'
+        ]
+        if font_obfuscation and opf_font_href:
+            manifest_items.append(
+                f'<item id="font" href="{opf_font_href}" media-type="{font_media_type}"/>'
+            )
         archive.writestr(
             "OEBPS/content.opf",
             '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" '
@@ -93,8 +102,8 @@ def make_epub(
             'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier '
             'id="bookid">fixture-1</dc:identifier><dc:title>Fixture title</dc:title>'
             '<dc:creator>Fixture author</dc:creator></metadata><manifest>'
-            '<item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>'
-            '</manifest><spine><itemref idref="chapter"/></spine></package>',
+            + "".join(manifest_items)
+            + '</manifest><spine><itemref idref="chapter"/></spine></package>',
         )
         archive.writestr(
             "OEBPS/chapter.xhtml",
@@ -111,7 +120,8 @@ def make_epub(
                 _encryption_manifest(CONTENT_ENCRYPTION_ALGORITHM, "OEBPS/chapter.xhtml"),
             )
         elif font_obfuscation:
-            archive.writestr("fonts/00001.ttf", b"obfuscated font fixture")
+            if opf_font_href:
+                archive.writestr(obfuscated_target, b"obfuscated font fixture")
             archive.writestr(
                 "META-INF/encryption.xml",
                 _encryption_manifest(
@@ -471,6 +481,22 @@ def test_parser_accepts_epub_with_font_obfuscation_only(tmp_path, font_obfuscati
     assert "fixture chapter" in parsed["clean_text"]
 
 
+def test_parser_accepts_extensionless_font_declared_in_opf(tmp_path):
+    parser = BookParser(str(tmp_path / "cache"))
+
+    parsed = parser.parse_unencrypted_epub_bytes(
+        make_epub(
+            font_obfuscation="adobe",
+            obfuscated_target="fonts/embedded-font",
+            opf_font_href="../fonts/embedded-font",
+        ),
+        book_id="163",
+    )
+
+    assert parsed["id"] == "163"
+    assert "fixture chapter" in parsed["clean_text"]
+
+
 def test_parser_rejects_font_obfuscation_algorithm_on_non_font_resource(tmp_path):
     parser = BookParser(str(tmp_path / "cache"))
 
@@ -479,6 +505,22 @@ def test_parser_rejects_font_obfuscation_algorithm_on_non_font_resource(tmp_path
             make_epub(
                 font_obfuscation="adobe",
                 obfuscated_target="OEBPS/chapter.xhtml",
+                opf_font_href=None,
+            ),
+            book_id="163",
+        )
+
+
+def test_parser_rejects_empty_encryption_manifest(tmp_path):
+    parser = BookParser(str(tmp_path / "cache"))
+
+    with pytest.raises(ValueError, match="Encrypted EPUBs are not supported"):
+        parser.parse_unencrypted_epub_bytes(
+            make_epub(
+                raw_encryption_xml=(
+                    "<encryption "
+                    "xmlns='urn:oasis:names:tc:opendocument:xmlns:container'/>"
+                )
             ),
             book_id="163",
         )
