@@ -204,7 +204,7 @@
       .word-books-table .word-table { min-width: 40rem; }
     }
     .word-cloud { position: relative; height: clamp(15rem, 28vw, 21rem); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(ellipse at center, #d7a66518, transparent 70%), #141518; }
-    .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
+    .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; text-decoration: none; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
     .word-cloud-term:hover { color: var(--accent); }
     @media (max-width: 34rem) { .word-cloud { height: 22rem; } }
     @media (prefers-reduced-motion: reduce) { .word-cloud-term { transition: none; } }
@@ -240,6 +240,8 @@
     .lemma-table td:first-child { color: #f3f0e9; font-weight: 650; }
     .lemma-table td:last-child, .lemma-table th:last-child { text-align: left; }
     .lemma-label { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+    .lemma-word-link { color: inherit; text-decoration: none; }
+    .lemma-word-link:hover, .lemma-word-link:focus-visible { color: var(--accent); }
     .distinctive-lemma-mark { display: inline-grid; width: 1.15rem; height: 1.15rem; flex: 0 0 auto; place-items: center; border: 1px solid #8e6e42; border-radius: 50%; color: var(--accent); font-size: .72rem; line-height: 1; }
     .distinctive-legend { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .78rem; white-space: nowrap; }
     .lemma-bar-track { height: .55rem; overflow: hidden; border-radius: 99px; background: #2a2b30; }
@@ -740,6 +742,18 @@
 
     function bookUrl(bookId) {
       return `/books/${encodeURIComponent(String(bookId))}`;
+    }
+
+    function wordLookupUrl(word, language, { profile = true } = {}) {
+      const params = new URLSearchParams();
+      if (profile && language) {
+        params.set("lemma", word);
+        params.set("language", language);
+      } else {
+        params.set("q", word);
+        if (language) params.set("language", language);
+      }
+      return `/words?${params.toString()}`;
     }
 
     function routeFromLocation() {
@@ -2708,7 +2722,11 @@
       rows.forEach((item, index) => {
         const label = useLemmas ? item.lemma : item.word;
         const weight = maxLog === minLog ? 0.5 : (Math.log(item.count) - minLog) / (maxLog - minLog);
-        const term = document.createElement("span");
+        const wordUrl = wordLookupUrl(label, currentAnalysisView?.language || "", {
+          profile: useLemmas,
+        });
+        const term = document.createElement("a");
+        term.href = wordUrl;
         term.className = "word-cloud-term";
         term.dataset.weight = String(weight);
         term.style.setProperty("--term-color", colors[index % colors.length]);
@@ -2718,8 +2736,11 @@
         if (peerData) {
           term.title += `; ${peerData.peer_rate_per_10000.toFixed(1)} per 10,000 words in other books (${peerData.lift.toFixed(1)}× here)`;
         }
-        term.setAttribute("role", "listitem");
-        term.setAttribute("aria-label", `${label}, ${item.count.toLocaleString()} occurrences`);
+        term.setAttribute(
+          "aria-label",
+          `${label}, ${item.count.toLocaleString()} occurrences; open word statistics`,
+        );
+        term.addEventListener("click", (event) => followInternalLink(event, wordUrl, true));
         target.append(term);
       });
       layoutWordCloud(target);
@@ -2849,9 +2870,21 @@
         const lemmaCell = row.insertCell();
         const lemmaLabel = document.createElement("div");
         lemmaLabel.className = "lemma-label";
-        const lemmaText = document.createElement("span");
-        lemmaText.textContent = label ?? "—";
-        lemmaLabel.append(lemmaText);
+        if (label) {
+          const wordUrl = wordLookupUrl(label, currentAnalysisView?.language || "", {
+            profile: useLemmas,
+          });
+          const lemmaLink = document.createElement("a");
+          lemmaLink.href = wordUrl;
+          lemmaLink.className = "lemma-word-link";
+          lemmaLink.textContent = label;
+          lemmaLink.addEventListener("click", (event) => followInternalLink(event, wordUrl, true));
+          lemmaLabel.append(lemmaLink);
+        } else {
+          const lemmaText = document.createElement("span");
+          lemmaText.textContent = "—";
+          lemmaLabel.append(lemmaText);
+        }
         const peerData = distinctiveDataFor(item, comparison);
         if (peerData?.distinctive) {
           const marker = document.createElement("span");
@@ -2970,7 +3003,7 @@
       if (currentBookZipf) renderBookZipf();
     }
 
-    function renderAnalysisResult(analysis, title, note, statusMessage, bookId) {
+    function renderAnalysisResult(analysis, title, note, statusMessage, bookId, language = "") {
       const statistics = analysis.statistics;
       const frequencies = analysis.frequencies || [];
       const lemmaFrequencies = analysis.lemma_frequencies || [];
@@ -2978,6 +3011,7 @@
         bookId: String(bookId),
         frequencies,
         lemmaFrequencies,
+        language: analysis.lemmatizer?.language || language || "",
         totalWords: statistics.total_words || 0,
         comparison: null,
       };
@@ -3037,6 +3071,7 @@
             ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
             : "Saved analysis loaded.",
           book.id,
+          saved.book?.language || "",
         );
       } catch (error) {
         if (version !== savedAnalysisLoadVersion || selectedBookId !== requestedBookId) return;
@@ -3821,6 +3856,7 @@
             `Analysis complete for “${result.book.title}”. Results were saved.`,
             "Analysis complete and saved.",
             book.id,
+            result.book?.language || "",
           );
         }
         saved = true;

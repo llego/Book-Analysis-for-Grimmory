@@ -2,7 +2,11 @@
 
 from playwright.sync_api import expect
 
-from tests.test_comparison_ui import browser_page, mock_app
+from tests.test_comparison_ui import (
+    browser_page,
+    hold_distinctive_comparisons,
+    mock_app,
+)
 
 
 def test_words_tab_searches_selects_and_restores_url(browser_page):
@@ -85,6 +89,26 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     )
+
+
+def test_book_word_links_open_word_statistics(browser_page):
+    page = browser_page
+    hold_distinctive_comparisons(page)
+    mock_app(page, path="/books/1")
+
+    cloud_link = page.locator("#word-cloud a.word-cloud-term", has_text="alpha")
+    expect(cloud_link).to_have_attribute("href", "/words?lemma=alpha&language=en")
+    table_link = page.locator("#frequencies a.lemma-word-link", has_text="alpha")
+    expect(table_link).to_have_attribute("href", "/words?lemma=alpha&language=en")
+
+    cloud_link.click()
+    expect(page).to_have_url(
+        "http://book-analysis.test/words?lemma=alpha&language=en"
+    )
+    expect(page.get_by_role("tab", name="Words")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    expect(page.locator("#word-profile-title")).to_have_text("alpha")
 
 
 def test_words_search_requires_two_characters_and_links_to_book(browser_page):

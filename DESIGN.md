@@ -124,8 +124,10 @@ and lift where comparable, and form and part-of-speech breakdowns. Counts
 include every stored form, including stopwords; distinctiveness uses only
 content forms and the same thresholds and peer baseline as the book view.
 Books are compared within their own language/lemmatizer cohort, and the page
-explains when a word is filtered, lacks a baseline, or has too few peers. The
-tab reads only `word`, `book_word`, `book_word_form`, the analysis runs, and
+explains when a word is filtered, lacks a baseline, or has too few peers.
+Book word-cloud terms and lemma-table rows link to the matching `/words`
+profile using the saved analysis language. The tab reads only `word`,
+`book_word`, `book_word_form`, the analysis runs, and
 the distinctive baseline tables; it adds no schema and does not reanalyze
 books.
 

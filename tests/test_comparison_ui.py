@@ -261,7 +261,15 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         elif path == "/api/words/search":
             payload = {"results": WORDS_RESULTS if word_results is None else word_results}
         elif path == "/api/words/profile":
-            payload = WORD_PROFILE if word_profile is None else word_profile
+            if word_profile is None:
+                requested = parse_qs(urlsplit(route.request.url).query)
+                payload = {
+                    **WORD_PROFILE,
+                    "lemma": requested.get("lemma", [WORD_PROFILE["lemma"]])[0],
+                    "language": requested.get("language", [WORD_PROFILE["language"]])[0],
+                }
+            else:
+                payload = word_profile
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -273,8 +281,12 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             book = next(book for book in library if book["id"] == book_id)
             payload = {
                 "persisted": True,
-                "book": {"title": book["title"]},
-                "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
+                "book": {"title": book["title"], "language": book["language"]},
+                "analysis": {
+                    "statistics": {"total_words": book_id * 100},
+                    "frequencies": [],
+                    "lemmatizer": {"language": book["language"]},
+                },
             }
         elif path == "/api/database/overview":
             payload = {
@@ -339,12 +351,13 @@ def hold_distinctive_comparisons(page):
         const lemma = id === '1' ? 'alpha' : 'beta';
         return Promise.resolve(new Response(JSON.stringify({
           persisted: true,
-          book: { title: lemma },
+          book: { title: lemma, language: 'en' },
           analysis: {
             statistics: { total_words: 100 },
             lemma_frequencies: [{
               lemma, word: lemma, count: 10, forms: [{ word: lemma, count: 10 }],
             }],
+            lemmatizer: { language: 'en' },
           },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       };
