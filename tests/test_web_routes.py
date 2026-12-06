@@ -42,7 +42,7 @@ def get_response(path):
 
 @pytest.mark.parametrize(
     "path",
-    ["/", "/books", "/books/17", "/compare", "/words", "/library-analysis", "/database"],
+    ["/", "/books", "/books/17", "/rankings", "/words", "/library-analysis", "/database"],
 )
 def test_ui_paths_serve_the_same_page(path):
     status, body = get_response(path)

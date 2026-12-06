@@ -80,10 +80,12 @@ equivalent spellings. Baselines can be recomputed from saved analyses with
 books. It is a maintenance action for filtering-rule changes or repairing stale
 derived data, not part of routine analysis.
 
-The Compare books tab ranks saved statistics with inline comparison bars without
+The Book rankings tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
 (breaking timestamp ties by run ID, as in the individual view), and offers
-search, analysis-language, metric, and sort-order controls. The API returns
+search, single-select analysis-language and rank-by chips, and sort-order controls.
+The selected metric's definition appears directly above the ranking table, with
+a fuller MATTR explanation. The API returns
 compact statistics and metadata snapshots, not full lexical payloads. The
 comparison query reads only the needed run fields and the statistics JSON
 object, avoiding full analysis payloads and metadata snapshots. Snapshots can
@@ -136,7 +138,7 @@ the distinctive baseline tables; it adds no schema and does not reanalyze
 books.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), words (`/words`), the Library tab (`/library-analysis`), and the
+(`/rankings`), words (`/words`), the Library tab (`/library-analysis`), and the
 Database tab (`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
@@ -279,7 +281,7 @@ score. Books shorter than the window store an unavailable result with a reason
 instead of being scored with a different method. MATTR cannot be backfilled from
 saved analyses because token order is not retained; existing books need
 reanalysis. Compare scores only within the same language, window size, metric
-version, and compatible lemmatizer version. The Compare books tab exposes the
+version, and compatible lemmatizer version. The Book rankings tab exposes the
 score with these caveats, and the per-book value can later feed author
 comparisons as an equal-weight mean across eligible books.
 
@@ -293,7 +295,7 @@ are visible. Also store the token-weighted mean Zipf frequency and the reference
 threshold, and metric versions. Existing analyses need reanalysis. Compare scores
 only within the same language and compatible reference/threshold versions.
 
-The Compare books tab exposes MATTR now. Rare-word share remains future work and
+The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
 
 ### Planned Zipf enhancements (backlog, not yet implemented)
@@ -564,7 +566,7 @@ Grimmory's library mount.
    run. Statistics include the lemma MATTR score, or a short-book/reanalysis
    note when it is unavailable. The Zipf panel can overlay the same-language
    library curve and reports fitted α/R² readouts.
-4. **Compare books (implemented):** rank the latest saved statistics with inline
+4. **Book rankings (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books. MATTR is a
    selectable metric with its window and comparability caveats stated.
 5. **Word index (implemented):** search lemmas/forms, view counts and variants,
@@ -675,7 +677,7 @@ the runtime image.
    Private-network firewall setup and operational deployment verification
    remain.
 8. [x] Add book-level lemma MATTR to saved statistics, the analysis view, and the
-   Compare books ranking. Author-level MATTR comparison remains future work.
+   Book rankings. Author-level MATTR comparison remains future work.
 
 ## References
 

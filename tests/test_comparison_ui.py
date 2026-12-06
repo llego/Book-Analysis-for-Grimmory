@@ -217,7 +217,7 @@ def ui_origin():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/books", "/compare", "/words", "/library-analysis", "/database") or path.startswith("/books/"):
+            if path in ("/", "/books", "/rankings", "/words", "/library-analysis", "/database") or path.startswith("/books/"):
                 body = INDEX_HTML.encode()
                 content_type = "text/html"
             elif path == "/api/books":
@@ -271,7 +271,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         nonlocal comparison_requests
         path = urlsplit(route.request.url).path
         requests.append((route.request.method, path))
-        if path in ("/", "/books", "/compare", "/words", "/library-analysis", "/database") or (
+        if path in ("/", "/books", "/rankings", "/words", "/library-analysis", "/database") or (
             path.startswith("/books/") and path.removeprefix("/books/").isdigit()
         ):
             route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
@@ -503,7 +503,7 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
     page = browser_page
     mock_app(page)
     analysis_tab = page.get_by_role("tab", name="Book details")
-    comparison_tab = page.get_by_role("tab", name="Compare books")
+    comparison_tab = page.get_by_role("tab", name="Book rankings")
     analysis_tab.focus()
     page.keyboard.press("ArrowRight")
     expect(comparison_tab).to_be_focused()
@@ -530,10 +530,10 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
         "100%", "100%", "50%"
     ]
 
-    page.locator("#comparison-metric").select_option("unique_words")
+    page.locator('label[for="comparison-metric-unique_words"]').click()
     expect(rows).to_have_count(2)
     expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
-    expect(page.locator("#ranking-note")).to_be_visible()
+    expect(page.locator("#ranking-note")).to_contain_text("Distinct word count")
     sort_button.focus()
     page.keyboard.press("Enter")
     expect(sort_button).to_be_focused()
@@ -553,7 +553,7 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
     assert page.evaluate("new URLSearchParams(location.search).get('order')") is None
     assert "Beta" in rows.nth(0).inner_text()
     sort_button.click()
-    page.locator("#comparison-language").select_option("fi")
+    page.locator('label[for="comparison-language-fi"]').click()
     page.locator("#comparison-search").fill("bea")
     expect(rows).to_have_count(1)
     page.get_by_role("link", name="Beta", exact=True).click()
@@ -562,7 +562,7 @@ def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browse
 
     comparison_tab.click()
     expect(page.locator("#comparison-search")).to_have_value("bea")
-    expect(page.locator("#comparison-language")).to_have_value("fi")
+    expect(page.get_by_role("radio", name="Finnish")).to_be_checked()
     expect(rows).to_have_count(1)
     page.keyboard.press("Home")
     expect(analysis_tab).to_have_attribute("aria-selected", "true")
@@ -573,7 +573,7 @@ def test_comparison_empty_error_retry_and_mobile_layout(browser_page):
     page = browser_page
     page.set_viewport_size({"width": 360, "height": 800})
     mock_app(page, comparisons=[], fail_first=True)
-    page.get_by_role("tab", name="Compare books").click()
+    page.get_by_role("tab", name="Book rankings").click()
     expect(page.locator("#comparison-status")).to_contain_text("Storage unavailable")
     expect(page.locator("#comparison-retry")).to_be_visible()
     page.locator("#comparison-retry").click()
@@ -586,7 +586,7 @@ def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browse
     page = browser_page
     page.set_viewport_size({"width": 360, "height": 800})
     mock_app(page)
-    page.get_by_role("tab", name="Compare books").click()
+    page.get_by_role("tab", name="Book rankings").click()
     expect(page.locator("#ranking-table tbody tr")).to_have_count(3)
     expect(page.locator("#ranking-table tbody tr").first.locator("td:last-child")).to_be_visible()
     expect(page.locator("#ranking-table .ranking-author").first).to_be_visible()
@@ -594,7 +594,7 @@ def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browse
     expect(page.locator("#ranking-sort")).to_be_visible()
     assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
 
-    page.locator("#comparison-metric").select_option("mattr")
+    page.locator('label[for="comparison-metric-mattr"]').click()
     expect(page.locator("#ranking-table tbody tr")).to_have_count(2)
     assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -608,7 +608,7 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
         for book in LIBRARY
     ]
     mock_app(page, comparisons=comparisons)
-    page.get_by_role("tab", name="Compare books").click()
+    page.get_by_role("tab", name="Book rankings").click()
     bars = page.locator("#ranking-table .bar-fill")
     expect(bars).to_have_count(2)
     assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
@@ -617,8 +617,11 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
 def test_comparison_mattr_metric_ranks_saved_scores_and_explains_them(browser_page):
     page = browser_page
     mock_app(page)
-    page.get_by_role("tab", name="Compare books").click()
-    page.locator("#comparison-metric").select_option("mattr")
+    page.get_by_role("tab", name="Book rankings").click()
+    mattr_radio = page.get_by_role("radio", name="Vocabulary diversity (MATTR)")
+    expect(mattr_radio).to_be_enabled()
+    page.locator('label[for="comparison-metric-mattr"]').click()
+    expect(mattr_radio).to_be_checked()
 
     rows = page.locator("#ranking-table tbody tr")
     expect(rows).to_have_count(2)
@@ -628,8 +631,13 @@ def test_comparison_mattr_metric_ranks_saved_scores_and_explains_them(browser_pa
     assert rows.locator(".ranking-value").all_text_contents() == ["55%", "42.5%"]
     note = page.locator("#ranking-note")
     expect(note).to_be_visible()
+    expect(note).to_contain_text("Moving-Average Type–Token Ratio")
     expect(note).to_contain_text("500-lemma windows")
     assert page.evaluate("new URLSearchParams(location.search).get('metric')") == "mattr"
+    assert page.evaluate("location.pathname") == "/rankings"
+    mattr_option = page.locator('label[for="comparison-metric-mattr"]')
+    assert "Vocabulary diversity (MATTR)" in mattr_option.get_attribute("title")
+    assert "Moving-Average Type–Token Ratio" in mattr_option.get_attribute("title")
 
 
 def test_book_stats_show_lemma_mattr_score(browser_page):
@@ -965,12 +973,12 @@ def test_book_title_is_plain_text_without_safe_public_url(browser_page, public_u
 
 def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(browser_page, ui_origin):
     page = browser_page
-    path = "/compare?q=bea&language=fi&metric=unique_words&order=ascending"
+    path = "/rankings?q=bea&language=fi&metric=unique_words&order=ascending"
     requests = mock_app(page, path=path, origin=ui_origin)
-    expect(page.get_by_role("tab", name="Compare books")).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("tab", name="Book rankings")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#comparison-search")).to_have_value("bea")
-    expect(page.locator("#comparison-language")).to_have_value("fi")
-    expect(page.locator("#comparison-metric")).to_have_value("unique_words")
+    expect(page.get_by_role("radio", name="Finnish")).to_be_checked()
+    expect(page.get_by_role("radio", name="Unique words")).to_be_checked()
     expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
 
@@ -990,8 +998,8 @@ def test_comparison_filter_url_round_trips_and_book_links_open_in_new_tabs(brows
     page.go_back()
     expect(page).to_have_url(f"{ui_origin}{path}")
     expect(page.locator("#comparison-search")).to_have_value("bea")
-    expect(page.locator("#comparison-language")).to_have_value("fi")
-    expect(page.locator("#comparison-metric")).to_have_value("unique_words")
+    expect(page.get_by_role("radio", name="Finnish")).to_be_checked()
+    expect(page.get_by_role("radio", name="Unique words")).to_be_checked()
     expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     expect(page.locator("#ranking-table tbody tr")).to_have_count(1)
     assert not any(method == "POST" for method, _path in requests)
@@ -1001,24 +1009,25 @@ def test_comparison_filter_changes_update_url_and_back_forward_restore_them(brow
     page = browser_page
     mock_app(page)
     expect(page).to_have_url("http://book-analysis.test/")
-    page.get_by_role("tab", name="Compare books").click()
-    expect(page).to_have_url("http://book-analysis.test/compare")
-    page.locator("#comparison-metric").select_option("unique_words")
+    page.get_by_role("tab", name="Book rankings").click()
+    expect(page).to_have_url("http://book-analysis.test/rankings")
+    expect(page.get_by_role("radio", name="Unique words")).to_be_enabled()
+    page.locator('label[for="comparison-metric-unique_words"]').click()
     page.locator("#ranking-sort").click()
-    page.locator("#comparison-language").select_option("fi")
+    page.locator('label[for="comparison-language-fi"]').click()
     page.locator("#comparison-search").fill("Bea & co")
-    expect(page).to_have_url("http://book-analysis.test/compare?q=Bea+%26+co&language=fi&metric=unique_words&order=ascending")
+    expect(page).to_have_url("http://book-analysis.test/rankings?q=Bea+%26+co&language=fi&metric=unique_words&order=ascending")
     assert parse_qs(urlsplit(page.url).query) == {
         "q": ["Bea & co"], "language": ["fi"],
         "metric": ["unique_words"], "order": ["ascending"],
     }
     page.go_back()
     expect(page.locator("#comparison-search")).to_have_value("")
-    expect(page.locator("#comparison-language")).to_have_value("")
+    expect(page.get_by_role("radio", name="All languages")).to_be_checked()
     expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     page.go_forward()
     expect(page.locator("#comparison-search")).to_have_value("Bea & co")
-    expect(page.locator("#comparison-language")).to_have_value("fi")
+    expect(page.get_by_role("radio", name="Finnish")).to_be_checked()
 
 
 def test_missing_book_url_shows_error_without_selecting_another_book(browser_page):
@@ -1049,12 +1058,12 @@ def test_book_url_can_display_unsupported_library_book_without_analyzing(browser
 
 def test_invalid_filters_use_safe_defaults_and_unavailable_language_stays_selected(browser_page):
     page = browser_page
-    mock_app(page, path="/compare?language=zz&metric=__proto__&order=invalid")
-    expect(page.locator("#comparison-language")).to_have_value("zz")
-    expect(page.locator("#comparison-metric")).to_have_value("total_words")
+    mock_app(page, path="/rankings?language=zz&metric=__proto__&order=invalid")
+    expect(page.locator('input[name="comparison-language"][value="zz"]')).to_be_checked()
+    expect(page.get_by_role("radio", name="Words", exact=True)).to_be_checked()
     expect(page.locator("#comparison-status")).to_contain_text("No books match")
-    expect(page).to_have_url("http://book-analysis.test/compare?language=zz")
-    page.locator("#comparison-language").select_option("")
+    expect(page).to_have_url("http://book-analysis.test/rankings?language=zz")
+    page.locator('label[for="comparison-language-all"]').click()
     expect(page.locator("#ranking-table th[aria-sort]")).to_have_attribute("aria-sort", "descending")
 
 

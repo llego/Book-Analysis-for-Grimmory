@@ -265,6 +265,17 @@
     .comparison-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
     .comparison-controls label { display: grid; gap: .4rem; color: var(--muted); font-size: .8rem; }
     .comparison-controls input, .comparison-controls select { width: 100%; min-width: 0; margin: 0; color: #f3f0e9; background: #111215; font-size: .95rem; }
+    .comparison-metrics { margin: 1rem 0 0; padding: 0; border: 0; min-width: 0; }
+    .comparison-metrics legend { margin: 0 0 .45rem; padding: 0; color: var(--muted); font-size: .8rem; }
+    .comparison-chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+    .comparison-chip { position: relative; display: inline-flex; }
+    .comparison-chip input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+    .comparison-chip span { display: inline-flex; align-items: center; min-height: 2.3rem; padding: .35rem .75rem; border: 1px solid #49484b; border-radius: 99px; color: var(--muted); font-size: .8rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .comparison-chip span:hover { border-color: var(--accent); color: var(--accent); }
+    .comparison-chip input:checked + span { border-color: var(--accent); color: #171513; background: var(--accent); }
+    .comparison-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .comparison-chip input:disabled + span { opacity: .48; cursor: not-allowed; }
+    .comparison-chip input:disabled:not(:checked) + span:hover { border-color: #49484b; color: var(--muted); }
     .comparison-status { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
     .comparison-status.error { color: var(--danger); }
     .comparison-retry { margin-top: .8rem; }
@@ -278,7 +289,8 @@
     .ranking-visual { display: flex; align-items: center; gap: .75rem; }
     .ranking-visual .bar-track { flex: 1 1 auto; min-width: 0; }
     .ranking-value { flex: 0 0 auto; min-width: 7rem; font-variant-numeric: tabular-nums; }
-    .ranking-note { margin: .7rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+    .ranking-note { margin: 0 0 1rem; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+    #ranking-caption { margin: -.45rem 0 .35rem; }
     @media (max-width: 34rem) {
       .frequency-list-box .ranking-table { min-width: 0; table-layout: fixed; }
       .ranking-table th:first-child, .ranking-table td:first-child { width: 3rem; }
@@ -301,7 +313,7 @@
   <main>
     <div class="tabs" role="tablist" aria-label="Book analysis views">
       <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book details</a>
-      <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
+      <a id="tab-comparison" class="tab" href="/rankings" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Book rankings</a>
       <a id="tab-words" class="tab" href="/words" role="tab" aria-selected="false" aria-controls="panel-words" tabindex="-1">Words</a>
       <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library</a>
       <a id="tab-database" class="tab" href="/database" role="tab" aria-selected="false" aria-controls="panel-database" tabindex="-1">Database</a>
@@ -497,36 +509,30 @@
     </div>
 
     <div id="panel-comparison" role="tabpanel" aria-labelledby="tab-comparison" tabindex="0" hidden>
-      <section aria-label="Comparison filters">
+      <section aria-label="Ranking filters">
         <div class="comparison-controls">
           <label for="comparison-search">Search title or author
             <input id="comparison-search" type="search" placeholder="Search analyzed books…" disabled>
           </label>
-          <label for="comparison-language">Analysis language
-            <select id="comparison-language" disabled><option value="">All languages</option></select>
-          </label>
-          <label for="comparison-metric">Rank by
-            <select id="comparison-metric" disabled>
-              <option value="total_words">Words</option>
-              <option value="unique_words">Unique words</option>
-              <option value="mattr">Vocabulary diversity (MATTR)</option>
-              <option value="total_sentences">Sentences</option>
-              <option value="total_chapters">Chapters</option>
-              <option value="median_sentence_length">Median sentence length</option>
-              <option value="estimated_reading_minutes">Estimated reading time</option>
-            </select>
-          </label>
         </div>
+        <fieldset id="comparison-language-fieldset" class="comparison-metrics" disabled>
+          <legend>Analysis language</legend>
+          <div id="comparison-language-options" class="comparison-chips"></div>
+        </fieldset>
+        <fieldset id="comparison-metric-fieldset" class="comparison-metrics" disabled>
+          <legend>Rank by</legend>
+          <div id="comparison-metric-options" class="comparison-chips"></div>
+        </fieldset>
         <p id="comparison-status" class="comparison-status" role="status" aria-live="polite">Open this tab to load saved analyses.</p>
         <button id="comparison-retry" class="comparison-retry" type="button" hidden>Try again</button>
       </section>
 
       <section id="ranking-section" aria-labelledby="ranking-heading" hidden>
         <h2 id="ranking-heading">Book rankings</h2>
-      <p id="ranking-caption" class="chart-caption"></p>
-      <div id="ranking-table" class="table-wrap frequency-list-box"></div>
-      <p id="ranking-note" class="ranking-note" hidden></p>
-    </section>
+        <p id="ranking-caption" class="chart-caption"></p>
+        <p id="ranking-note" class="ranking-note"></p>
+        <div id="ranking-table" class="table-wrap frequency-list-box"></div>
+      </section>
     </div>
 
     <div id="panel-words" role="tabpanel" aria-labelledby="tab-words" tabindex="0" hidden>
@@ -677,23 +683,28 @@
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
     const comparisonSearch = document.getElementById("comparison-search");
-    const comparisonLanguage = document.getElementById("comparison-language");
-    const comparisonMetric = document.getElementById("comparison-metric");
+    const comparisonLanguageFieldset = document.getElementById("comparison-language-fieldset");
+    const comparisonLanguageOptions = document.getElementById("comparison-language-options");
+    const comparisonMetricFieldset = document.getElementById("comparison-metric-fieldset");
+    const comparisonMetricOptions = document.getElementById("comparison-metric-options");
     const comparisonStatus = document.getElementById("comparison-status");
     const comparisonRetry = document.getElementById("comparison-retry");
     const rankingSection = document.getElementById("ranking-section");
-    const comparisonControls = [comparisonSearch, comparisonLanguage, comparisonMetric];
+    const comparisonControls = [comparisonSearch, comparisonLanguageFieldset, comparisonMetricFieldset];
     const comparisonMetrics = {
       total_words: {
-        label: "Words", unit: "words",
+        label: "Words", shortLabel: "Words", unit: "words",
+        description: "Total token count in the latest saved analysis.",
         value: (statistics) => statistics.total_words,
       },
       unique_words: {
-        label: "Unique words", unit: "unique words",
+        label: "Unique words", shortLabel: "Unique words", unit: "unique words",
+        description: "Distinct word count in the latest saved analysis. It depends on book length and language, so it is not a length-adjusted variant of vocabulary diversity.",
         value: (statistics) => statistics.unique_words,
       },
       mattr: {
-        label: "Vocabulary diversity (MATTR)", unit: "%",
+        label: "Vocabulary diversity (MATTR)", shortLabel: "MATTR", unit: "%",
+        description: `MATTR stands for Moving-Average Type–Token Ratio. It measures lemma vocabulary diversity in ${MATTR_WINDOW_TOKENS}-lemma windows, including stopwords; higher scores mean more varied vocabulary. Compare only books in the same language and lemmatizer version. Books shorter than ${MATTR_WINDOW_TOKENS} words are unscored, and analyses saved before MATTR was added need reanalysis.`,
         value: (statistics) => (
           statistics.vocabulary_diversity?.available === true
             ? statistics.vocabulary_diversity.mattr
@@ -701,22 +712,99 @@
         ),
       },
       total_sentences: {
-        label: "Sentences", unit: "sentences",
+        label: "Sentences", shortLabel: "Sentences", unit: "sentences",
+        description: "Number of sentences detected in the latest saved analysis.",
         value: (statistics) => statistics.total_sentences,
       },
       total_chapters: {
-        label: "Chapters", unit: "chapters",
+        label: "Chapters", shortLabel: "Chapters", unit: "chapters",
+        description: "Number of chapters detected in the source EPUB.",
         value: (statistics) => statistics.total_chapters,
       },
       median_sentence_length: {
-        label: "Median sentence length", unit: "words",
+        label: "Median sentence length", shortLabel: "Median sentence", unit: "words",
+        description: "Median number of words per sentence; half the sentences are shorter and half are longer.",
         value: (statistics) => statistics.median_sentence_length,
       },
       estimated_reading_minutes: {
-        label: "Estimated reading time", unit: "hours",
+        label: "Estimated reading time", shortLabel: "Reading time", unit: "hours",
+        description: "Estimated reading time at 200 words per minute, displayed in hours.",
         value: (statistics) => statistics.estimated_reading_minutes,
       },
     };
+
+    function buildComparisonMetricOptions() {
+      comparisonMetricOptions.replaceChildren();
+      for (const [key, metric] of Object.entries(comparisonMetrics)) {
+        const label = document.createElement("label");
+        label.className = "comparison-chip";
+        label.htmlFor = `comparison-metric-${key}`;
+        label.title = `${metric.label} — ${metric.description}`;
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "comparison-metric";
+        input.id = `comparison-metric-${key}`;
+        input.value = key;
+        input.checked = key === "total_words";
+        input.setAttribute("aria-label", metric.label);
+        input.addEventListener("change", () => updateComparisonUrl());
+        const text = document.createElement("span");
+        text.textContent = metric.shortLabel;
+        label.append(input, text);
+        comparisonMetricOptions.append(label);
+      }
+    }
+
+    let comparisonLanguageInputs = [];
+
+    function addComparisonLanguageOption(value, labelText) {
+      const label = document.createElement("label");
+      label.className = "comparison-chip";
+      label.htmlFor = `comparison-language-${value || "all"}`;
+      label.title = value
+        ? `Show books analyzed as ${labelText}.`
+        : "Show books in every language.";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "comparison-language";
+      input.id = label.htmlFor;
+      input.value = value;
+      input.addEventListener("change", () => updateComparisonUrl());
+      const text = document.createElement("span");
+      text.textContent = labelText;
+      label.append(input, text);
+      comparisonLanguageOptions.append(label);
+      comparisonLanguageInputs.push(input);
+      return input;
+    }
+
+    function setComparisonLanguage(value) {
+      let target = comparisonLanguageInputs.find((input) => input.value === value);
+      if (!target && value) {
+        target = addComparisonLanguageOption(value, languageLabel(value));
+      }
+      target = target || comparisonLanguageInputs[0];
+      for (const input of comparisonLanguageInputs) input.checked = input === target;
+    }
+
+    function renderComparisonLanguageOptions(languages, selected) {
+      comparisonLanguageInputs = [];
+      comparisonLanguageOptions.replaceChildren();
+      addComparisonLanguageOption("", "All languages");
+      for (const language of languages) addComparisonLanguageOption(language, languageLabel(language));
+      if (selected && !languages.includes(selected)) {
+        addComparisonLanguageOption(selected, languageLabel(selected));
+      }
+      setComparisonLanguage(selected);
+    }
+
+    function selectedComparisonLanguage() {
+      return comparisonLanguageInputs.find((input) => input.checked)?.value || "";
+    }
+
+    buildComparisonMetricOptions();
+    const comparisonMetricInputs = [...comparisonMetricOptions.querySelectorAll('input[name="comparison-metric"]')];
+    renderComparisonLanguageOptions([], "");
     let books = [];
     let grimmoryPublicUrl = null;
     let grimmoryAuthorIds = {};
@@ -731,7 +819,7 @@
     let savedAnalysisLoadVersion = 0;
     let activeAnalysisBook = null;
     let lastAnalysisUrl = "/books";
-    let lastComparisonUrl = "/compare";
+    let lastComparisonUrl = "/rankings";
     let lastWordsUrl = "/words";
     let wordLanguagesLoaded = false;
     let wordSearchTimer = null;
@@ -785,7 +873,7 @@
 
     function routeFromLocation() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
-      if (path === "/compare") return { view: "comparison" };
+      if (path === "/rankings") return { view: "comparison" };
       if (path === "/words") return { view: "words" };
       if (path === "/library-analysis") return { view: "library-analysis" };
       if (path === "/database") return { view: "database" };
@@ -804,21 +892,20 @@
       document.getElementById("tab-words").setAttribute("href", lastWordsUrl);
     }
 
-    function setComparisonLanguage(value) {
-      if (value && ![...comparisonLanguage.options].some((option) => option.value === value)) {
-        comparisonLanguage.append(new Option(languageLabel(value), value));
-      }
-      comparisonLanguage.value = value;
+    function selectedComparisonMetric() {
+      return comparisonMetricInputs.find((input) => input.checked)?.value || "total_words";
     }
 
     function comparisonUrl() {
       const params = new URLSearchParams();
       if (comparisonSearch.value) params.set("q", comparisonSearch.value);
-      if (comparisonLanguage.value) params.set("language", comparisonLanguage.value);
-      if (comparisonMetric.value !== "total_words") params.set("metric", comparisonMetric.value);
+      const language = selectedComparisonLanguage();
+      if (language) params.set("language", language);
+      const metric = selectedComparisonMetric();
+      if (metric !== "total_words") params.set("metric", metric);
       if (comparisonOrder !== "descending") params.set("order", comparisonOrder);
       const query = params.toString();
-      return `/compare${query ? `?${query}` : ""}`;
+      return `/rankings${query ? `?${query}` : ""}`;
     }
 
     function applyComparisonUrl() {
@@ -826,7 +913,8 @@
       comparisonSearch.value = params.get("q") || "";
       setComparisonLanguage(params.get("language") || "");
       const metric = params.get("metric");
-      comparisonMetric.value = Object.hasOwn(comparisonMetrics, metric) ? metric : "total_words";
+      const selected = Object.hasOwn(comparisonMetrics, metric) ? metric : "total_words";
+      for (const input of comparisonMetricInputs) input.checked = input.value === selected;
       const order = params.get("order");
       comparisonOrder = order === "ascending" ? order : "descending";
       lastComparisonUrl = comparisonUrl();
@@ -1292,14 +1380,10 @@
         const result = await api("/api/analysis/books");
         if (version !== comparisonLoadVersion) return;
         comparisonBooks = Array.isArray(result.books) ? result.books : [];
-        const selectedLanguage = comparisonLanguage.value;
+        const selectedLanguage = selectedComparisonLanguage();
         const languages = [...new Set(comparisonBooks.map((book) => book.language).filter(Boolean))]
           .sort((left, right) => languageLabel(left).localeCompare(languageLabel(right)));
-        comparisonLanguage.replaceChildren(new Option("All languages", ""));
-        for (const language of languages) {
-          comparisonLanguage.append(new Option(languageLabel(language), language));
-        }
-        setComparisonLanguage(selectedLanguage);
+        renderComparisonLanguageOptions(languages, selectedLanguage);
         comparisonLoading = false;
         comparisonControls.forEach((control) => { control.disabled = comparisonBooks.length === 0; });
         renderComparison();
@@ -1333,9 +1417,10 @@
       }
 
       const query = comparisonSearch.value.trim().toLocaleLowerCase();
-      const metric = comparisonMetric.value;
+      const metric = selectedComparisonMetric();
+      const language = selectedComparisonLanguage();
       const matching = comparisonBooks.filter((book) => (
-        (!comparisonLanguage.value || book.language === comparisonLanguage.value)
+        (!language || book.language === language)
         && `${book.title} ${book.author}`.toLocaleLowerCase().includes(query)
       ));
       const rows = matching.filter((book) => {
@@ -1360,17 +1445,7 @@
       ));
       const metricLabel = comparisonMetrics[metric].label;
       document.getElementById("ranking-caption").textContent = `${metricLabel} · ${comparisonOrder === "ascending" ? "lowest" : "highest"} first · latest saved analysis per book`;
-      const rankingNote = document.getElementById("ranking-note");
-      if (metric === "unique_words") {
-        rankingNote.textContent = "Unique word counts depend on book length and language; they are not a length-adjusted measure of vocabulary diversity.";
-        rankingNote.hidden = false;
-      } else if (metric === "mattr") {
-        rankingNote.textContent = `MATTR averages type–token ratios over ${MATTR_WINDOW_TOKENS}-lemma windows, including stopwords. Compare books in the same language and lemmatizer version; books under ${MATTR_WINDOW_TOKENS} words have no score, and analyses saved before MATTR was added need reanalysis.`;
-        rankingNote.hidden = false;
-      } else {
-        rankingNote.textContent = "";
-        rankingNote.hidden = true;
-      }
+      document.getElementById("ranking-note").textContent = comparisonMetrics[metric].description;
 
       const table = document.createElement("table");
       table.className = "ranking-table";
@@ -3833,8 +3908,6 @@
       });
     }
     comparisonSearch.addEventListener("input", () => updateComparisonUrl(true));
-    comparisonLanguage.addEventListener("change", () => updateComparisonUrl());
-    comparisonMetric.addEventListener("change", () => updateComparisonUrl());
     comparisonRetry.addEventListener("click", () => { void loadComparisonBooks(); });
     wordSearch.addEventListener("input", () => {
       activeWord = null;
