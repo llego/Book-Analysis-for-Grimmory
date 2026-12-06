@@ -8,8 +8,10 @@ import json
 import logging
 import tempfile
 import zipfile
-from pathlib import Path
+import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
 from typing import Dict, List, Any, Optional
+from urllib.parse import unquote, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
@@ -102,6 +104,52 @@ FEATURED_CATALOG = {
     },
 }
 NIETZSCHE_CATALOG = FEATURED_CATALOG
+
+_CONTAINER_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
+_XMLENC_NS = "http://www.w3.org/2001/04/xmlenc#"
+_FONT_OBFUSCATION_ALGORITHMS = frozenset({
+    "http://www.idpf.org/2008/embedding",
+    "http://ns.adobe.com/pdf/enc#RC",
+})
+_FONT_EXTENSIONS = frozenset({".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"})
+
+
+def _encryption_manifest_only_obfuscates_fonts(manifest: bytes) -> bool:
+    """Return True when an EPUB encryption manifest contains no content encryption.
+
+    EPUBs may list font obfuscation in META-INF/encryption.xml. That is not DRM
+    and does not affect the readable text, so it must not be rejected as an
+    encrypted book. Any other EncryptedData entry, unknown algorithm, or
+    non-font target is treated as encrypted content.
+    """
+    try:
+        root = ET.fromstring(manifest)
+    except ET.ParseError:
+        return False
+    if root.tag != f"{{{_CONTAINER_NS}}}encryption":
+        return False
+
+    for entry in root:
+        if entry.tag != f"{{{_XMLENC_NS}}}EncryptedData":
+            return False
+        methods = entry.findall(f"{{{_XMLENC_NS}}}EncryptionMethod")
+        references = entry.findall(
+            f"{{{_XMLENC_NS}}}CipherData/{{{_XMLENC_NS}}}CipherReference"
+        )
+        if len(methods) != 1 or len(references) != 1:
+            return False
+        if methods[0].get("Algorithm", "").strip() not in _FONT_OBFUSCATION_ALGORITHMS:
+            return False
+        uri = references[0].get("URI", "").strip()
+        if not uri:
+            return False
+        try:
+            target = PurePosixPath(unquote(urlsplit(uri).path))
+        except ValueError:
+            return False
+        if target.suffix.casefold() not in _FONT_EXTENSIONS:
+            return False
+    return True
 
 
 class BookParser:
@@ -210,8 +258,14 @@ class BookParser:
                 mimetype_name = next(name for name in archive.namelist() if name.casefold() == "mimetype")
                 if archive.read(mimetype_name).strip() != b"application/epub+zip":
                     raise ValueError("The downloaded file is not an EPUB.")
-                if "meta-inf/encryption.xml" in names:
-                    raise ValueError("Encrypted EPUBs are not supported.")
+                encryption_name = next(
+                    (name for name in archive.namelist() if name.casefold() == "meta-inf/encryption.xml"),
+                    None,
+                )
+                if encryption_name is not None:
+                    manifest = archive.read(encryption_name)
+                    if not _encryption_manifest_only_obfuscates_fonts(manifest):
+                        raise ValueError("Encrypted EPUBs are not supported.")
         except zipfile.BadZipFile as exc:
             raise ValueError("The downloaded file is not a valid EPUB package.") from exc
 

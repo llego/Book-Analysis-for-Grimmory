@@ -225,11 +225,15 @@ restored independently of Grimmory's schema.
 ### File support: unencrypted EPUB only
 
 Only analyze unencrypted EPUB files. Reject DRM/content-encrypted EPUBs with a
-clear explanation; do not attempt to decrypt them. Books in other formats remain
-visible in the library but cannot be analyzed. Do not silently fall back to
-plain text or treat another binary format as EPUB. Validate the downloaded file
-type and EPUB package before parsing, and make encryption detection part of the
-parser's tested input validation.
+clear explanation; do not attempt to decrypt them. The OCF encryption manifest
+may list only the standard IDPF or Adobe font-obfuscation algorithms for font
+resources; those fonts do not affect the readable text and are accepted. Reject
+the EPUB if the manifest encrypts another resource, uses another algorithm, or
+cannot be parsed. Books in other formats remain visible in the library but
+cannot be analyzed. Do not silently fall back to plain text or treat another
+binary format as EPUB. Validate the downloaded file type and EPUB package before
+parsing, and make encryption detection part of the parser's tested input
+validation.
 
 ### Language-aware lemmatization and lexical diversity
 
