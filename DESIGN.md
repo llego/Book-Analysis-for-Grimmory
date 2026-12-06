@@ -23,9 +23,9 @@ refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
 analysis runs, summary results, and full per-book lexical counts are persisted
 in the companion-owned MariaDB schema. Individual-book analysis is synchronous;
 library analysis uses the persistent worker described below. Cross-book lookup
-endpoints and MATTR remain future work. The parser
-uses a short-lived temporary file; no Grimmory metadata or library file is
-changed. Analysis uses NFC-normalized Unicode tokenization
+endpoints and MATTR remain future work. The parser uses a short-lived temporary
+file; downloaded books are otherwise held in memory; no Grimmory metadata or
+library file is changed. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
@@ -520,6 +520,8 @@ Add an `analysis` service to the existing Grimmory Compose project. It should:
   `grimmory_book_analysis` database and its dedicated account, then applies
   Alembic migrations using `ANALYSIS_DATABASE_URL`. Startup must stop if
   bootstrap fails and must never generate or write `.env` values.
+- Bootstrap is safe to repeat, but migrations may change or remove data; back
+  up the companion schema before upgrades.
 - The admin URL is present in the analysis container's Docker configuration
   metadata, where Docker administrators can inspect it. The entrypoint unsets
   it before starting Uvicorn, so the web-server process does not inherit it.
@@ -591,8 +593,8 @@ the runtime image.
    index and comparison endpoints are implemented.
 7. [x] Add the companion and one-shot database bootstrap services to the stack
    Compose file, with an app-only DB URL and an initializer-only admin secret.
-   Private-network firewall setup, backup/restore notes, and operational deployment
-   verification remain.
+   Private-network firewall setup and operational deployment verification
+   remain.
 
 ## References
 

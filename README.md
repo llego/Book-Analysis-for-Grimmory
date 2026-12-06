@@ -1,50 +1,112 @@
 # Grimmory Book Analysis Companion
 
-A self-hosted, read-only companion for exploring unencrypted EPUBs from a Grimmory library.
+A self-hosted, read-only fork of the [Gutenberg corpus analysis app](https://github.com/nichsedge/gutenberg), adapted to explore EPUBs from a [Grimmory](https://grimmory.org) library. It reads books through Grimmory's REST API and stores results in its own MariaDB schema. It never changes Grimmory metadata, library files, or Grimmory's database.
 
 ## What it does
 
-Understand and compare the vocabulary and structure of your Grimmory library. The app analyzes unencrypted EPUBs by:
+Understand and compare the vocabulary and structure of your library. The app analyzes unencrypted EPUBs by:
 
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time at 200 words per minute.
-- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency results but still count toward book totals.
+- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency.
 - **Finding distinctive words:** comparing lemma frequencies per 10,000 words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
-- **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language, using saved lemma counts and log-binned ranks to show the full tail, with a dashed ideal 1/rank reference line, a fitted exponent/R² readout, frequent and sampled lemma labels, and up to 20 distinctive-word labels on book charts.
-- **Looking up saved words:** searching lemmas and observed forms across saved analyses, then viewing a word's library Zipf rank, per-book counts and rates, forms, parts of speech, and the books where it is distinctive.
+- **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language.
+- **Looking up saved words:** searching lemmas and observed forms across books, viewing a word's library Zipf rank and the books where it is distinctive.
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-The **Words** tab searches the saved lemma/form index and shows one word's exact library Zipf position, book counts and normalized rates, forms, parts of speech, and distinctiveness by book. Counts include every form and stopword; distinctiveness uses the same filtered content-form rule as the book view. It reads saved results only and does not reanalyze books. Word-cloud terms and lemma-table entries in a book's details open the matching word statistics there.
-
-The **Library** tab's **Summary** section shows vocabulary counts by analysis language, followed by Zipf word-distribution charts split by analysis language.
-
-The **Database** tab's **Controls** box can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. The tab also shows estimated companion database sizes and row counts, table previews, and a data-model diagram.
-
 Lemma-based MATTR vocabulary diversity and word-rarity (rare-word share) metrics are specified in [DESIGN.md](DESIGN.md) but are not yet implemented. Zipf charts need no reanalysis because they are built from saved lemma counts.
 
-Results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server/docker container as Grimmory's database; EPUBs and full text are not retained after analysis. Note that the app does not make any queries to Grimmory's database; the app talks to Grimmory over Grimmory's API. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
+Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
+
+## Requirements
+
+- Docker Engine with Compose v2.
+- An existing Grimmory installation running in Docker Compose, with a MariaDB database the companion can reach.
+- A Grimmory account with library and download access. A dedicated read-only account is recommended.
+- MariaDB administrator credentials that can create the `grimmory_book_analysis` database and its user.
+- No need to mount your book library into the analysis container.
+
+## Deploy with Docker Compose
+
+The companion runs as an additional service in your existing Grimmory Compose project. It does not modify Grimmory or its database.
+
+### 1. Clone this repository
+
+The checkout is used for the image build and as a reference for the service definition.
+
+```bash
+git clone git@github.com:llego/Book-Analysis-for-Grimmory.git
+cd Book-Analysis-for-Grimmory
+```
+
+### 2. Add the analysis service
+
+Copy the `analysis` service from [`compose.example.yaml`](compose.example.yaml) into your Grimmory Compose stack or a new Compose stack. Adjust:
+
+- **Build context:** set `build.context` to this checkout, for example `/opt/Book-Analysis-for-Grimmory`. Alternatively, build once with `docker build -t grimmory-book-analysis:local /opt/Book-Analysis-for-Grimmory` and remove the `build:` block.
+- **Service names:** update `depends_on` to match your MariaDB and Grimmory services. If your MariaDB service has no healthcheck, use `condition: service_started` instead of `service_healthy`.
+- **Network:** if your stack uses custom networks, attach `analysis` to the same network as Grimmory and MariaDB.
+- **Grimmory URL:** set the service's `GRIMMORY_BASE_URL` to Grimmory's internal URL, for example `http://grimmory:6060`.
+- **Database host:** use your MariaDB service name, for example `mariadb`, in both database URLs.
+- **Port:** the UI is published on `${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:8455`. Change the host side if `8455` is already in use.
+
+### 3. Configure the environment
+
+Add these values to the `.env` file next to your existing Compose file, or set them directly in the `analysis` service's `environment:` block. A variable in `.env` reaches the container only if the Compose file references it. The repository's `.env.example` contains the same analysis values with placeholders; its lower section is only for the bundled reference stack.
+
+| Variable                | Required | Description                                                                                                                                                                         | Example                                                                                      |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GRIMMORY_BASE_URL`     | Yes      | Internal URL the container uses to call Grimmory's API.                                                                                                                             | `http://grimmory:6060`                                                                       |
+| `GRIMMORY_USERNAME`     | Yes      | Grimmory account used by the companion. Needs library and download access.                                                                                                          | `analysis-reader`                                                                            |
+| `GRIMMORY_PASSWORD`     | Yes      | Password for that account.                                                                                                                                                          | `change-me-to-a-long-random-password`                                                        |
+| `ANALYSIS_DATABASE_URL` | Yes      | Connection URL for the companion's own schema and restricted account. Must use `mysql+pymysql` and database `grimmory_book_analysis`.                                               | `mysql+pymysql://analysis_app:change-me@mariadb:3306/grimmory_book_analysis?charset=utf8mb4` |
+| `ANALYSIS_DB_ADMIN_URL` | Yes      | MariaDB administrator URL used only during startup to create the schema/user and apply migrations. Must target the same server as `ANALYSIS_DATABASE_URL` and use a different user. | `mysql+pymysql://root:change-me@mariadb:3306/mysql`                                          |
+| `GRIMMORY_PUBLIC_URL`   | No       | Browser-facing Grimmory URL for links from book titles and authors. Leave empty to show plain text.                                                                                 | `https://grimmory.example.com`                                                               |
+| `ANALYSIS_BIND_ADDRESS` | No       | Host interface for the companion UI. Defaults to loopback.                                                                                                                          | `127.0.0.1`                                                                                  |
+| `ANALYSIS_DB_USER_HOST` | No       | MariaDB host pattern for the app account. The example sets `%`.                                                                                                                     | `%`                                                                                          |
+
+Notes:
+
+- URL-encode special characters in database passwords, for example `@` as `%40`.
+- Use different passwords for the MariaDB admin account, Grimmory's database user, and the analysis app user.
+- The analysis app password is defined inside `ANALYSIS_DATABASE_URL`. Do not reuse Grimmory's database user or password.
+- `compose.example.yaml` also defines variables for its bundled MariaDB and Grimmory (for example `MYSQL_ROOT_PASSWORD`, `GRIMMORY_DB_PASSWORD`, and `GRIMMORY_BOOKS_DIR`). Ignore those when adding only the analysis service to an existing stack; the file is also available as a complete reference stack.
+
+### 4. Start the companion
+
+From your existing stack directory:
+
+```bash
+docker compose up -d --build --wait analysis
+```
+
+Open <http://localhost:8455/>, or the configured address. To follow startup or troubleshoot:
+
+```bash
+docker compose logs -f analysis
+```
+
+You do not need to create the analysis database or its user manually. The entrypoint creates or reconciles them on every start. See [DESIGN.md](DESIGN.md) for startup, backup, and access details.
 
 ## Development
 
 `compose.dev.yaml` runs a separate, automatically reloading companion and a private development MariaDB with its own persistent Docker volume. It reads books through an existing Grimmory API, never mounts the library, and saves analyses only to the development database.
 
-If `.env.dev` does not already exist, copy `.env.dev.example` to `.env.dev` and restrict access to the file. Set `GRIMMORY_DEV_BASE_URL` to an API URL reachable from the development container and provide a Grimmory account with library and download access. Set `ANALYSIS_DEV_DB_ROOT_PASSWORD` and `ANALYSIS_DEV_DB_PASSWORD` to different, randomly generated URL-safe values; do not reuse production database credentials. Set `ANALYSIS_DEV_UID` and `ANALYSIS_DEV_GID` to the non-root checkout owner's IDs (`id -u` and `id -g`) so the container can read private source files. The file is untracked and contains secrets.
+Copy `.env.dev.example` to `.env.dev`, restrict access to the file, and set `GRIMMORY_DEV_BASE_URL` to an API URL reachable from the development container. Generate different values for `ANALYSIS_DEV_DB_ROOT_PASSWORD` and `ANALYSIS_DEV_DB_PASSWORD`, and set `ANALYSIS_DEV_UID` and `ANALYSIS_DEV_GID` to the checkout owner's IDs (`id -u` and `id -g`). The example URL uses `host.docker.internal` to reach a Grimmory instance on the Docker host; it cannot reach a service bound only to the host's loopback interface. Optionally set `GRIMMORY_DEV_PUBLIC_URL` for links back to Grimmory.
 
-The example URL uses `host.docker.internal` to reach a Grimmory instance listening on the Docker host. It cannot reach a service bound only to the host's loopback interface; use a private address reachable from the container instead. Optionally set `GRIMMORY_DEV_PUBLIC_URL` for links back to Grimmory.
-
-The development UI binds to `127.0.0.1:8456` by default. For headless remote development, set `ANALYSIS_DEV_BIND_ADDRESS` to a private host interface and restrict the port to trusted clients with the host firewall or a VPN; do not expose it publicly. Start the development services from the repository root:
+The development UI binds to `127.0.0.1:8456` by default. For headless remote development, set `ANALYSIS_DEV_BIND_ADDRESS` to a private host interface and restrict the port with the host firewall or a VPN; do not expose it publicly.
 
 ```bash
 docker compose --env-file .env.dev -f compose.dev.yaml up -d --build --wait
 ```
 
-Open `http://localhost:8456/` on the host, or use the configured private address from an allowed client. Mounted source is read-only in the container; changes in the mounted Python packages reload automatically, and static-file changes appear after a browser refresh. Rebuild the development image after changing dependencies, the Dockerfile, the entrypoint, or other unmounted files. Restart `analysis-dev` after changing migrations so the entrypoint applies them to the development database.
+Open `http://localhost:8456/` on the host, or use the configured private address. Mounted source is read-only in the container; changes in the mounted Python packages reload automatically, and static-file changes appear after a browser refresh. Rebuild after changing dependencies, the Dockerfile, the entrypoint, or other unmounted files. Restart `analysis-dev` after changing migrations:
 
 ```bash
 docker compose --env-file .env.dev -f compose.dev.yaml restart analysis-dev
 ```
 
-Stopping the development services does not remove their database volume. Do not remove the volume unless you intend to delete development analysis data. The production container and database are not restarted or modified by this development stack.
+Stopping the development services does not remove their database volume. Do not remove the volume unless you intend to delete development analysis data. The production container and database are not modified by this stack.
 
 Run tests on the host using the Nix development shell and locked Python dependencies. The NLTK data download requires network access and can be skipped once the data is present:
 
@@ -55,33 +117,7 @@ uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng 
 uv run pytest tests/ -v
 ```
 
-## Container startup and database provisioning
-
-[`compose.example.yaml`](compose.example.yaml) is a standalone example that includes MariaDB, the Grimmory container, and the analysis companion. It keeps MariaDB private to the Compose network and binds both web ports to loopback by default. It is a reference deployment; do not run it alongside another stack using the same host ports or data directories.
-
-Copy `.env.example` to `.env`, replace every placeholder, set `GRIMMORY_BOOKS_DIR` to the host's Grimmory library path, and ensure the `analysis-reader` account exists in Grimmory with the library/download access needed by the companion. For this standalone example, keep the root password in `ANALYSIS_DB_ADMIN_URL` synchronized with `MYSQL_ROOT_PASSWORD`.
-
-The analysis container does not mount Grimmory's library. Before starting Uvicorn, its entrypoint runs `storage.bootstrap`: it creates or reconciles the `grimmory_book_analysis` database and restricted app account, then applies pending Alembic migrations. Bootstrap is safe to repeat, but migrations may change or remove data; see [DESIGN.md](DESIGN.md#analysis-flow). If bootstrap fails, the web server does not start. The app account and password come from `ANALYSIS_DATABASE_URL`; startup never writes or generates `.env` values.
-
-Set `ANALYSIS_DB_ADMIN_URL` in the stack's `.env` to a separate MariaDB administrator URL, for example `mysql+pymysql://db_admin:URL_ENCODED_ADMIN_PASSWORD@mariadb:3306/mysql`. This account must connect from the Compose network, create a database and user, and grant access to that database. This must be different from the restricted account in `ANALYSIS_DATABASE_URL`; do not use Grimmory's application account. URL-encode special characters in the password. The admin URL is passed to the analysis container for bootstrap and is visible in its Docker configuration metadata to Docker administrators. The entrypoint unsets it before starting Uvicorn, so the web-server process does not inherit it. Restrict access to the host `.env` and Docker accordingly.
-
-Set both `ANALYSIS_DATABASE_URL` and `ANALYSIS_DB_ADMIN_URL` in `.env`, then start the standalone example with:
-
-```bash
-docker compose -f compose.example.yaml up -d --build
-```
-
-On an existing stack, rebuild/restart the analysis service with `docker compose up -d --build analysis`.
-
-The standalone example binds the UI to loopback by default; open `http://localhost:8455/` on the Docker host. For access from another machine, set `ANALYSIS_BIND_ADDRESS` to a private host interface and restrict access to trusted clients with a firewall or private VPN. Do not expose the app publicly.
-
-The Grimmory integration uses its REST API from the backend. The account should have only the library and download access needed for analysis. No credentials are sent to the browser. The app does not write to Grimmory. Analysis results and full lexical counts are stored only in the companion's separate database; downloaded EPUBs are held only in memory except for a short-lived temporary file required by the EPUB parser.
-
-Optionally set `GRIMMORY_PUBLIC_URL` to the browser-accessible Grimmory base URL, for example `https://grimmory.example.com`, to link book titles and author names to Grimmory. This must be an HTTP(S) URL without credentials, a query, or a fragment, and is separate from the internal `GRIMMORY_BASE_URL` used for API requests. If it is unset or invalid, names and titles remain plain text. Author names also remain plain text when Grimmory's author directory is unavailable or the name cannot be matched uniquely. When adding this to an existing Compose stack, pass `GRIMMORY_PUBLIC_URL` into the `analysis` service's environment as shown in `compose.example.yaml`; setting it in the stack's `.env` alone does not pass it to the container.
-
-## Visual UI checks
-
-The x86_64 Linux dev shell includes headless Chromium. With the development server running on its default loopback address, use the `capture_ui.py` helper to capture the library screen; if it is bound to another interface, replace the URL with that address:
+The x86_64 Linux dev shell includes headless Chromium. With the development server running on its default loopback address, capture the library screen with:
 
 ```bash
 uv run python scripts/capture_ui.py --url http://127.0.0.1:8456/ --output "$HOME/grimmory-library.png"
@@ -93,7 +129,7 @@ To capture analysis results too, replace `BOOK_ID` with a Grimmory book ID. This
 uv run python scripts/capture_ui.py --url http://127.0.0.1:8456/ --output "$HOME/grimmory-book.png" --book-id BOOK_ID
 ```
 
-Screenshots can be read locally during UI review and may contain private book metadata and analysis output; do not attach them to public issues.
+Screenshots may contain private book metadata and analysis output; do not attach them to public issues.
 
 ## Project constraints
 
