@@ -163,6 +163,9 @@ def test_search_escapes_wildcards_and_requires_two_characters(tmp_path):
     save_book(repository, 1, [("100%", "NOUN", {"100%": 5})])
 
     assert repository.search_words("0%")[0]["lemma"] == "100%"
+    assert repository.search_words("1%0") == []
+    assert repository.search_words("1_0") == []
+    assert repository.search_words("%%") == []
     assert repository.search_words("zz%") == []
     assert repository.search_words("a") == []
     with pytest.raises(ValueError):
