@@ -171,7 +171,6 @@ def search_words(
             "parts_of_speech": set(),
             "word_ids": [],
         })
-        group["parts_of_speech"].add(match["pos"])
         group["word_ids"].append(word_id)
         grouped_word_ids.add(word_id)
         if match["match_rank"] < group["match_rank"]:
@@ -179,7 +178,9 @@ def search_words(
             group["matched_form"] = match["matched_form"]
 
     # Counts cover every part of speech for a matched lemma, not just the
-    # candidates that happened to match the substring.
+    # candidates that happened to match the substring. Only forms that occur
+    # in a latest run contribute parts of speech, so removed analyses cannot
+    # leave misleading POS labels behind.
     group_filters = [
         and_(
             Word.language_code == group["language"],
@@ -187,13 +188,23 @@ def search_words(
         )
         for group in groups.values()
     ]
+    latest_runs = _latest_runs_subquery()
     for row in session.execute(
         select(
             Word.id,
             Word.language_code,
             Word.lemma_hash,
             Word.pos,
-        ).where(or_(*group_filters))
+        )
+        .select_from(Word)
+        .join(BookWord, BookWord.word_id == Word.id)
+        .join(AnalysisRun, AnalysisRun.id == BookWord.analysis_run_id)
+        .join(latest_runs, latest_runs.c.id == AnalysisRun.id)
+        .where(
+            latest_runs.c.position == 1,
+            or_(*group_filters),
+        )
+        .distinct()
     ).all():
         group = groups[(row.language_code, row.lemma_hash)]
         group["parts_of_speech"].add(row.pos)
@@ -201,11 +212,9 @@ def search_words(
             group["word_ids"].append(row.id)
             grouped_word_ids.add(row.id)
 
-    latest_runs = _latest_runs_subquery()
     aggregate_query = (
         select(
             Word.language_code,
-            Word.lemma,
             Word.lemma_hash,
             func.sum(BookWord.occurrences).label("occurrences"),
             func.count(func.distinct(BookWord.analysis_run_id)).label("book_count"),
@@ -224,7 +233,6 @@ def search_words(
         for row in session.execute(
             aggregate_query.group_by(
                 Word.language_code,
-                Word.lemma,
                 Word.lemma_hash,
             )
         ).all()

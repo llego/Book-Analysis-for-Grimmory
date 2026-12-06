@@ -1,8 +1,13 @@
 """Read-only lemma search and per-word profile checks."""
 
 import pytest
+from sqlalchemy import select
 
-from storage.models import DistinctiveBaseline, DistinctiveBaselineWord
+from storage.models import (
+    DistinctiveBaseline,
+    DistinctiveBaselineWord,
+    Word,
+)
 from tests.test_storage import make_repository
 
 
@@ -117,6 +122,40 @@ def test_search_prioritizes_exact_forms_over_substring_lemmas(tmp_path):
     assert results[0]["matched_form"] == "henne"
     assert results[1]["lemma"] == "lyhennetty"
     assert results[1]["match"] == "lemma"
+
+
+def test_search_aggregates_rows_that_share_a_lemma_hash(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    save_book(repository, 1, [
+        ("lemon", "NOUN", {"lemon": 5}),
+        ("lemon", "VERB", {"lemon": 7}),
+    ])
+    with sessions.begin() as session:
+        verb = session.scalar(select(Word).where(Word.pos == "VERB"))
+        verb.lemma = "Lemon"
+
+    results = repository.search_words("lemon")
+
+    assert len(results) == 1
+    assert results[0]["occurrences"] == 12
+    assert results[0]["book_count"] == 1
+
+
+def test_search_parts_of_speech_come_from_latest_runs(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    save_book(repository, 1, [("lemon", "NOUN", {"lemon": 5})])
+    with sessions.begin() as session:
+        noun = session.scalar(select(Word).where(Word.pos == "NOUN"))
+        session.add(Word(
+            language_code="en",
+            lemma="lemon",
+            lemma_hash=noun.lemma_hash,
+            pos="ADJ",
+        ))
+
+    results = repository.search_words("lemon")
+
+    assert results[0]["parts_of_speech"] == ["NOUN"]
 
 
 def test_search_escapes_wildcards_and_requires_two_characters(tmp_path):
