@@ -60,6 +60,24 @@ def _json_safe(value: object) -> object:
     return json.loads(json.dumps(value, ensure_ascii=False, default=str, allow_nan=False))
 
 
+def _saved_vocabulary_diversity(statistics: dict) -> dict | None:
+    """Return the saved MATTR result without unrelated statistics fields."""
+    value = statistics.get("vocabulary_diversity")
+    if not isinstance(value, dict):
+        return None
+    available = value.get("available") is True
+    return {
+        "metric": value.get("metric"),
+        "version": value.get("version"),
+        "available": available,
+        "mattr": value.get("mattr") if available else None,
+        "window": value.get("window"),
+        "tokens": value.get("tokens"),
+        "windows": value.get("windows"),
+        "reason": None if available else value.get("reason"),
+    }
+
+
 def _chunks(items: list, size: int = 300) -> Iterable[list]:
     for start in range(0, len(items), size):
         yield items[start:start + size]
@@ -386,6 +404,7 @@ class AnalysisRepository:
                         "total_sentences": statistics.get("total_sentences"),
                         "median_sentence_length": statistics.get("median_sentence_length"),
                         "estimated_reading_minutes": statistics.get("estimated_reading_minutes"),
+                        "vocabulary_diversity": _saved_vocabulary_diversity(statistics),
                     },
                 })
             return books

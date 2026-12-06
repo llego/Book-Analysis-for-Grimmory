@@ -597,6 +597,10 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
                 "document_frequency": 1,
                 "forms": [{"form": "fixture", "count": 2}],
             }],
+            "vocabulary_diversity": {
+                "metric": "lemma_mattr", "version": 1, "available": False,
+                "reason": "book_shorter_than_window", "window": 500, "tokens": 22,
+            },
         }
 
     monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
@@ -615,12 +619,17 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
     assert result["analysis"]["frequencies"][0]["word"] == "fixture"
     assert result["analysis"]["lemma_frequencies"][0]["lemma"] == "fixture"
     assert result["analysis"]["lemmatizer"]["name"] == "simplemma"
+    assert result["analysis"]["statistics"]["vocabulary_diversity"] == {
+        "metric": "lemma_mattr", "version": 1, "available": False,
+        "reason": "book_shorter_than_window", "window": 500, "tokens": 22,
+    }
     assert analysis_languages == {"statistics": "sv", "frequency": "sv"}
     assert frequency_options["limit"] == 100
     assert result["persisted"] is True
     assert result["analysis_run_id"] == "00000000-0000-0000-0000-000000000017"
     assert len(result["source_sha256"]) == 64
     assert persisted["lexical_index"][0]["lemma"] == "fixture"
+    assert persisted["analysis_payload"]["statistics"]["vocabulary_diversity"]["tokens"] == 22
     assert persisted["source_sha256"] == result["source_sha256"]
     assert progress_during_save == {"stage": "saving", "percentage": 99}
     assert asyncio.run(server.get_analysis_progress(request_id)) == {

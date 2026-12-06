@@ -1,6 +1,7 @@
 import math
 from typing import Dict, Any, List, Optional
 from collections import Counter
+from analyzer.diversity import calculate_mattr
 from analyzer.nltk_helper import (
     lemmatize,
     lemmatizer_metadata,
@@ -38,6 +39,7 @@ def calculate_word_frequencies(
             "frequencies": [],
             "lemma_frequencies": [],
             "lexical_index": [],
+            "vocabulary_diversity": calculate_mattr([]),
             "lemmatizer": lemmatizer,
         }
 
@@ -74,6 +76,12 @@ def calculate_word_frequencies(
         )
         group["count"] += count
         group["forms"][word] += count
+
+    # MATTR is length-adjusted by using a fixed-size moving window. It uses the
+    # same lemma assignment as the saved index and intentionally collapses parts
+    # of speech so scores are comparable across the supported languages.
+    lemma_tokens = [word_lexemes[word][0] for word in words]
+    vocabulary_diversity = calculate_mattr(lemma_tokens)
 
     lexical_document_frequencies = Counter()
     for chapter_word_set in chapter_words:
@@ -209,5 +217,6 @@ def calculate_word_frequencies(
         "frequencies": ranked_results,
         "lemma_frequencies": ranked_lemmas,
         "lexical_index": lexical_index,
+        "vocabulary_diversity": vocabulary_diversity,
         "lemmatizer": lemmatizer,
     }

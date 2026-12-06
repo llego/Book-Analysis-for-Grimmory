@@ -302,6 +302,9 @@ async def _perform_grimmory_book_analysis(
         logger.exception("Analysis failed for Grimmory book %s", book_id)
         raise HTTPException(status_code=500, detail="Book analysis failed.") from exc
 
+    if "vocabulary_diversity" in frequency:
+        stats["vocabulary_diversity"] = frequency["vocabulary_diversity"]
+
     analysis_payload = {
         "statistics": stats,
         "frequencies": frequency.get("frequencies", []),

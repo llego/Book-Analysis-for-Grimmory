@@ -23,7 +23,8 @@ refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
 analysis runs, summary results, and full per-book lexical counts are persisted
 in the companion-owned MariaDB schema. Individual-book analysis is synchronous;
 library analysis uses the persistent worker described below. Cross-book lookup
-endpoints and MATTR remain future work. The parser uses a short-lived temporary
+endpoints and book-level lemma MATTR are implemented; author-level MATTR
+comparison remains future work. The parser uses a short-lived temporary
 file; downloaded books are otherwise held in memory; no Grimmory metadata or
 library file is changed. Analysis uses NFC-normalized Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
@@ -87,7 +88,8 @@ comparison query reads only the needed run fields and the statistics JSON
 object, avoiding full analysis payloads and metadata snapshots. Snapshots can
 include books no longer available from Grimmory; only books in the current
 library can be opened in the individual view. Unique-word counts depend on book
-length and language and are not presented as length-adjusted diversity scores.
+length and language and are not presented as length-adjusted diversity scores;
+the same tab offers lemma MATTR as the length-adjusted measure.
 
 Zipf's-law graphs show lemma rank-frequency distributions from saved analyses
 without reading or reanalyzing EPUBs. The selected-book chart can overlay the
@@ -260,19 +262,27 @@ or wrong, allow an analysis-only language override stored by this companion;
 never write it back to Grimmory. Compare lexical statistics only between
 corpora processed with the same language and compatible model versions.
 
-### Planned lexical metrics (backlog, not yet implemented)
+### Lexical metrics
 
-**Vocabulary diversity: lemma MATTR.** Calculate only lemma-based moving-average
-type–token ratio using a fixed 500-token sliding window over all word tokens,
-including stopwords. Store the mean window TTR as a percentage. Do not implement
-surface-form MATTR. Books shorter than the window are marked unavailable rather
-than scored with a different method. MATTR cannot be backfilled from saved
-analyses because token order is not retained; existing books need reanalysis.
-Compare scores only within the same language, window size, and compatible
-lemmatizer version. Per-book scores can later feed author comparisons as an
-equal-weight mean across eligible books.
+**Vocabulary diversity: lemma MATTR (implemented).** Each saved analysis scores
+lemma-based moving-average type–token ratio with a fixed 500-token sliding
+window over all word tokens, including stopwords. The token stream is the same
+normalized sequence used for the saved word index; parts of speech collapse so
+the metric stays lemma-based in every supported language. The score is the mean
+type–token ratio of every fully contained window, reported as a percentage, and
+incremental counts keep the calculation linear in the number of tokens.
 
-**Word rarity: rare-word share.** Calculate the token-weighted percentage of
+The result is stored in the run's statistics JSON as `vocabulary_diversity`,
+with the metric name, metric version, window, token and window counts, and the
+score. Books shorter than the window store an unavailable result with a reason
+instead of being scored with a different method. MATTR cannot be backfilled from
+saved analyses because token order is not retained; existing books need
+reanalysis. Compare scores only within the same language, window size, metric
+version, and compatible lemmatizer version. The Compare books tab exposes the
+score with these caveats, and the per-book value can later feed author
+comparisons as an equal-weight mean across eligible books.
+
+**Word rarity: rare-word share (planned).** Calculate the token-weighted percentage of
 content-word tokens whose lemma has a Zipf frequency at or below 4.0 in a bundled
 word-frequency reference. Use `wordfreq`, which supports English, Swedish, and
 Finnish locally; do not send text or lemmas to an external service. Exclude
@@ -282,9 +292,8 @@ are visible. Also store the token-weighted mean Zipf frequency and the reference
 threshold, and metric versions. Existing analyses need reanalysis. Compare scores
 only within the same language and compatible reference/threshold versions.
 
-These metrics are not implemented yet and do not affect the current Zipf charts.
-The Compare books tab will gain them as additional selectable metrics when they
-are implemented.
+The Compare books tab exposes MATTR now. Rare-word share remains future work and
+does not affect the current Zipf charts.
 
 ### Planned Zipf enhancements (backlog, not yet implemented)
 
@@ -331,8 +340,9 @@ should have clear boundaries:
   provides word-to-book and book-to-word lookups across completed runs.
 - **Zipf distribution service:** aggregates saved lemma counts into book and
   language-level rank-frequency bins for the charts.
-- **Author comparison service:** groups books by Grimmory author identity and
-  calculates comparable MATTR summaries from persisted per-book results.
+- **Author comparison service (future work):** will group books by Grimmory
+  author identity and calculate comparable MATTR summaries from persisted
+  per-book results.
 - **Persistence/job service:** records requested work, status, timestamps,
   errors, analysis version, and results.
 - **FastAPI/UI:** exposes same-origin endpoints and the book selection/results
@@ -455,8 +465,9 @@ companion database tables and their foreign-key relationships.
   the live metadata from the run-time snapshot.
 
 Index all lexical tokens, including stopwords; presentation filters may hide
-them but must not remove them from the lexicon. Store language, lemmatizer
-name/version, and MATTR window with the run. Word search should support looking
+them but must not remove them from the lexicon. Store language and lemmatizer
+name/version with the run; the MATTR result in the run's statistics JSON carries
+its window and metric version. Word search should support looking
 up a lemma and listing the books/runs where it appears, and opening a book to
 see its indexed lemmas and observed forms. Default book lookup to the latest
 successful run per Grimmory book.
@@ -483,10 +494,12 @@ Grimmory's library mount.
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,
    frequency, Zipf, and chapter panels using the saved result for the selected
-   run. The Zipf panel can overlay the same-language library curve and reports
-   fitted α/R² readouts.
+   run. Statistics include the lemma MATTR score, or a short-book/reanalysis
+   note when it is unavailable. The Zipf panel can overlay the same-language
+   library curve and reports fitted α/R² readouts.
 4. **Compare books (implemented):** rank the latest saved statistics with inline
-   comparison bars, filters, and links back to available books.
+   comparison bars, filters, and links back to available books. MATTR is a
+   selectable metric with its window and comparability caveats stated.
 5. **Word index (implemented):** search lemmas/forms, view counts and variants,
    and navigate from a word to the Grimmory books in which it appears (and
    back). Each word gets a library Zipf marker, normalized per-book rates,
@@ -585,9 +598,8 @@ the runtime image.
 4. [x] Add Finnish/Swedish lemmatization with a pinned offline dictionary and
    fixture tests for inflected forms; preserve surface forms and expose grouped
    lemma frequencies.
-5. Add word lookup/link endpoints and MATTR author-comparison endpoints. The
-   persistent single-worker library analysis flow is implemented; individual
-   book analysis remains synchronous.
+5. [x] Add word lookup/link endpoints and the persistent single-worker library
+   analysis flow; individual book analysis remains synchronous.
 6. [x] Replace the prototype selector with a Grimmory library UI and display
    metadata with saved analysis results. Add word and author views after the
    index and comparison endpoints are implemented.
@@ -595,6 +607,8 @@ the runtime image.
    Compose file, with an app-only DB URL and an initializer-only admin secret.
    Private-network firewall setup and operational deployment verification
    remain.
+8. [x] Add book-level lemma MATTR to saved statistics, the analysis view, and the
+   Compare books ranking. Author-level MATTR comparison remains future work.
 
 ## References
 

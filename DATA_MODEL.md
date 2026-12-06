@@ -133,7 +133,11 @@ erDiagram
   A successful reanalysis replaces the previous run atomically; failures leave
   the old run intact. Older analyses are removed during the upgrade to this
   policy and cannot be recovered without a backup.
-- `analysis_result` stores named JSON result payloads for a run.
+- `analysis_result` stores named JSON result payloads for a run. The `analysis`
+  payload's `statistics` object includes `vocabulary_diversity` with the lemma
+  MATTR score, window, metric version, token count, and window count. Books
+  shorter than the window have `available: false` and a reason. Older payloads
+  lack the key; MATTR requires reanalysis because token order is not retained.
 - `library_analysis_batch` records each library scan, mode, state, and summary.
   A nullable unique `active_key` permits only one active batch. Items represent
   eligible books in the scan snapshot; unsupported or previously analyzed
@@ -171,7 +175,7 @@ stand for the generated primary keys for that run and lemma.
 | Table | Example values |
 |---|---|
 | `analysis_run` | `grimmory_book_id=17`, `title="Malma station"`, `language_code=sv`, `total_words=61807`, `lemmatizer=simplemma 2.0.0` |
-| `analysis_result` | `name=analysis`, with the summary statistics and frequency lists in `payload` |
+| `analysis_result` | `name=analysis`, with the summary statistics and frequency lists in `payload`; `statistics.vocabulary_diversity` holds `mattr=47.83`, `window=500`, `version=1` |
 | `word` | `id=hon_id`, `language_code=sv`, `lemma=hon`, `pos=UNKNOWN` |
 | `book_word` | `analysis_run_id=run_id`, `word_id=hon_id`, `occurrences=2989`, `relative_frequency=0.0483602` |
 
