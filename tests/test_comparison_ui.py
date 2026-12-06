@@ -720,7 +720,7 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
 
     page.get_by_role("tab", name="Library").click()
-    expect(page.locator("#library-zipf-language")).to_have_value("en")
+    expect(page.locator('#library-zipf-language-options input[value="en"]')).to_be_checked()
     expect(page.locator("#library-zipf-chart path.zipf-series")).to_have_count(1)
     expect(page.locator("#library-zipf-chart line.zipf-ideal")).to_have_count(1)
     expect(page.locator("#library-zipf-status")).to_contain_text("2 books")
@@ -733,7 +733,7 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
         "Top lemmas (English): the (1)"
     )
 
-    page.locator("#library-zipf-language").select_option("fi")
+    page.locator('label[for="library-zipf-language-fi"]').click()
     expect(page.locator("#library-zipf-status")).to_contain_text("1 book")
     expect(page.locator("#library-zipf-status")).to_contain_text("500 tokens")
 
@@ -742,6 +742,22 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     )
+
+
+def test_library_language_filter_uses_chips(browser_page):
+    page = browser_page
+    mock_app(page, path="/")
+    expect(page.locator('#language-filter-options input[value="fi"]')).to_be_enabled()
+
+    page.locator('label[for="language-filter-fi"]').click()
+    expect(page.locator('#language-filter-options input[value="fi"]')).to_be_checked()
+    options = page.locator("#book-picker-menu .book-option")
+    expect(options).to_have_count(1)
+    expect(options.first).to_have_text("Beta — Bea")
+
+    page.locator('label[for="language-filter-all"]').click()
+    expect(page.locator('#language-filter-options input[value=""]')).to_be_checked()
+    expect(options).to_have_count(2)
 
 
 def test_searching_highlights_first_result_without_selecting_it(browser_page):

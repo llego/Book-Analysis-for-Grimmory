@@ -102,7 +102,7 @@ def test_words_search_remains_available_without_saved_languages(browser_page):
     mock_app(page, path="/words", languages=[], word_results=[])
 
     expect(page.locator("#word-search")).to_be_enabled()
-    expect(page.locator("#word-language")).to_be_disabled()
+    expect(page.locator("#word-language-fieldset")).to_have_js_property("disabled", True)
     expect(page.locator("#words-search-status")).to_contain_text(
         "No saved analyses yet"
     )
@@ -110,6 +110,23 @@ def test_words_search_remains_available_without_saved_languages(browser_page):
     page.locator("#word-search").fill("lem")
     expect(page.locator("#words-search-status")).to_have_text(
         "No saved words match the search."
+    )
+
+
+def test_word_language_selector_uses_chips(browser_page):
+    page = browser_page
+    mock_app(page, path="/words")
+    all_languages = page.locator('#word-language-options input[value=""]')
+    expect(all_languages).to_be_checked()
+
+    page.locator('label[for="word-language-fi"]').click()
+    expect(page.locator('#word-language-options input[value="fi"]')).to_be_checked()
+    expect(page.locator('label[for="word-language-fi"]')).to_have_attribute(
+        "title", "Finnish · 1 book"
+    )
+    assert page.evaluate("new URLSearchParams(location.search).get('language')") == "fi"
+    expect(page.locator("#words-search-status")).to_have_text(
+        "Type at least two characters to search saved words."
     )
 
 

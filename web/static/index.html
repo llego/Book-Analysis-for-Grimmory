@@ -39,12 +39,11 @@
     input { width: 100%; margin-bottom: .7rem; color: inherit; background: #111215; }
     .library-filters { display: flex; gap: .7rem; margin-bottom: .7rem; }
     .library-filters input { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
-    .library-filters select { flex: 0 1 12rem; min-width: 9rem; color: inherit; background: #111215; }
+    .library-language-chips { margin: 0 0 .85rem; }
     @media (max-width: 34rem) {
       .tabs { gap: .3rem; }
       .tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: .65rem .1rem; font-size: .8rem; line-height: 1.2; text-align: center; white-space: normal; }
       .library-filters { flex-direction: column; }
-      .library-filters select { width: 100%; }
     }
     button { color: #171513; background: var(--accent); border: 0; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .48; cursor: not-allowed; }
@@ -178,9 +177,11 @@
     .zipf-toggle input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
     .zipf-select select { min-height: 2.3rem; padding: .35rem .6rem; color: inherit; background: #111215; }
     .zipf-legend-swatch.focus { width: .55rem; height: .55rem; background: #f2b880; }
-    .words-filter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); gap: .75rem; margin: .8rem 0 0; }
+    .words-filter { margin: .8rem 0 0; }
     .words-filter label { display: grid; gap: .35rem; color: var(--muted); font-size: .8rem; }
-    .words-filter input, .words-filter select { width: 100%; min-width: 0; margin: 0; color: inherit; background: #111215; }
+    .words-filter input { width: 100%; min-width: 0; margin: 0; color: inherit; background: #111215; }
+    .zipf-language-chips { margin: 0; }
+    .words-language-chips { margin: .85rem 0 1rem; }
     .word-results { display: grid; gap: .35rem; margin: .85rem 0 0; }
     .word-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .7rem; width: 100%; min-height: 2.8rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 7px; color: inherit; background: #141518; font-weight: 400; text-align: left; }
     .word-result:hover, .word-result:focus-visible { border-color: var(--accent); }
@@ -209,7 +210,6 @@
     .word-form { white-space: nowrap; }
     .word-form.filtered { color: #8e8b89; font-style: italic; }
     @media (max-width: 34rem) {
-      .words-filter { grid-template-columns: 1fr; }
       .word-result-match { flex-basis: 100%; margin-left: 0; }
       .words-controls { align-items: flex-start; flex-direction: column; }
       .word-books-table .word-table { min-width: 40rem; }
@@ -323,10 +323,11 @@
       <h2 id="choose-heading">Your library</h2>
       <div class="library-filters">
         <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
-        <select id="language-filter" aria-label="Filter books by language" disabled>
-          <option value="">All languages</option>
-        </select>
       </div>
+      <fieldset id="language-filter-fieldset" class="comparison-metrics library-language-chips" disabled>
+        <legend>Language</legend>
+        <div id="language-filter-options" class="comparison-chips"></div>
+      </fieldset>
       <div class="picker">
         <div id="book-picker" class="book-picker">
           <button id="book-picker-trigger" class="book-picker-trigger" type="button" aria-expanded="false" aria-controls="book-picker-menu" disabled>
@@ -437,10 +438,10 @@
       <section id="library-zipf-section" aria-labelledby="library-zipf-heading">
         <div class="panel-heading">
           <h2 id="library-zipf-heading">Word frequency (Zipf)</h2>
-          <label class="zipf-select" for="library-zipf-language">
-            Language
-            <select id="library-zipf-language" disabled><option>Loading…</option></select>
-          </label>
+          <fieldset id="library-zipf-language-fieldset" class="comparison-metrics zipf-language-chips" disabled>
+            <legend>Language</legend>
+            <div id="library-zipf-language-options" class="comparison-chips"></div>
+          </fieldset>
         </div>
         <p class="chart-caption">Lemma rank versus frequency per million tokens on log–log axes. Token-weighted across all saved books in the language, including stopwords; ranks are binned at 10 per decade to show the full tail. The dashed line is the ideal Zipf 1/rank distribution through the top lemma.</p>
         <p id="library-zipf-status" class="database-status" role="status" aria-live="polite">Open this tab to load word distribution.</p>
@@ -543,10 +544,11 @@
           <label for="word-search">Search lemma or form
             <input id="word-search" type="search" placeholder="e.g. hon or henne" autocomplete="off" disabled>
           </label>
-          <label for="word-language">Analysis language
-            <select id="word-language" disabled><option value="">All languages</option></select>
-          </label>
         </div>
+        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" disabled>
+          <legend>Analysis language</legend>
+          <div id="word-language-options" class="comparison-chips"></div>
+        </fieldset>
         <p id="words-search-status" class="database-status" role="status" aria-live="polite">Open this tab to search saved analyses.</p>
         <div id="word-results" class="word-results" role="list" aria-label="Matching lemmas" hidden></div>
       </section>
@@ -614,7 +616,8 @@
     const analysisProgress = document.getElementById("analysis-progress");
     const analysisProgressFill = analysisProgress.querySelector("span");
     const bookSearch = document.getElementById("book-search");
-    const languageFilter = document.getElementById("language-filter");
+    const languageFilterFieldset = document.getElementById("language-filter-fieldset");
+    const languageFilterOptions = document.getElementById("language-filter-options");
     const analyzeButton = document.getElementById("analyze-button");
     const libraryActions = document.getElementById("library-actions");
     const analyzeNewBooks = document.getElementById("analyze-new-books");
@@ -648,7 +651,8 @@
     const zipfTopLemmas = document.getElementById("zipf-top-lemmas");
     const zipfDistinctiveNote = document.getElementById("zipf-distinctive-note");
     const zipfShowLibrary = document.getElementById("zipf-show-library");
-    const libraryZipfLanguageSelect = document.getElementById("library-zipf-language");
+    const libraryZipfLanguageFieldset = document.getElementById("library-zipf-language-fieldset");
+    const libraryZipfLanguageOptions = document.getElementById("library-zipf-language-options");
     const libraryZipfChart = document.getElementById("library-zipf-chart");
     const libraryZipfStatus = document.getElementById("library-zipf-status");
     const libraryZipfFitLine = document.getElementById("library-zipf-fit");
@@ -657,7 +661,8 @@
     const libraryLanguageStatus = document.getElementById("library-language-status");
     const wordsPanel = document.getElementById("panel-words");
     const wordSearch = document.getElementById("word-search");
-    const wordLanguage = document.getElementById("word-language");
+    const wordLanguageFieldset = document.getElementById("word-language-fieldset");
+    const wordLanguageOptions = document.getElementById("word-language-options");
     const wordsSearchStatus = document.getElementById("words-search-status");
     const wordResults = document.getElementById("word-results");
     const wordProfileSection = document.getElementById("word-profile-section");
@@ -691,6 +696,70 @@
     const comparisonRetry = document.getElementById("comparison-retry");
     const rankingSection = document.getElementById("ranking-section");
     const comparisonControls = [comparisonSearch, comparisonLanguageFieldset, comparisonMetricFieldset];
+
+    function createChipOption({ name, id, value, text, title = "", ariaLabel = "", onChange }) {
+      const label = document.createElement("label");
+      label.className = "comparison-chip";
+      label.htmlFor = id;
+      if (title) label.title = title;
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = name;
+      input.id = id;
+      input.value = value;
+      if (ariaLabel) input.setAttribute("aria-label", ariaLabel);
+      input.addEventListener("change", onChange);
+      const span = document.createElement("span");
+      span.textContent = text;
+      label.append(input, span);
+      return { label, input };
+    }
+
+    function renderChipGroup(container, { name, idPrefix, options, selected = "", onChange }) {
+      container.replaceChildren();
+      const inputs = [];
+      for (const option of options) {
+        const { label, input } = createChipOption({
+          ...option,
+          name,
+          id: `${idPrefix}-${option.value || "all"}`,
+          onChange,
+        });
+        container.append(label);
+        inputs.push(input);
+      }
+      setChipSelection(inputs, selected);
+      return inputs;
+    }
+
+    function appendChipOption(container, inputs, {
+      name, idPrefix, value, text, title = "", ariaLabel = "", onChange,
+    }) {
+      const { label, input } = createChipOption({
+        name,
+        id: `${idPrefix}-${value || "all"}`,
+        value,
+        text,
+        title,
+        ariaLabel,
+        onChange,
+      });
+      container.append(label);
+      inputs.push(input);
+      return input;
+    }
+
+    function setChipSelection(inputs, value) {
+      let target = inputs.find((input) => input.value === value);
+      target = target || inputs[0] || null;
+      for (const input of inputs) input.checked = input === target;
+      return target;
+    }
+
+    function selectedChipValue(inputs) {
+      return inputs.find((input) => input.checked)?.value || "";
+    }
+
     const comparisonMetrics = {
       total_words: {
         label: "Words", shortLabel: "Words", unit: "words",
@@ -733,79 +802,79 @@
       },
     };
 
-    function buildComparisonMetricOptions() {
-      comparisonMetricOptions.replaceChildren();
-      for (const [key, metric] of Object.entries(comparisonMetrics)) {
-        const label = document.createElement("label");
-        label.className = "comparison-chip";
-        label.htmlFor = `comparison-metric-${key}`;
-        label.title = `${metric.label} — ${metric.description}`;
-        const input = document.createElement("input");
-        input.type = "radio";
-        input.name = "comparison-metric";
-        input.id = `comparison-metric-${key}`;
-        input.value = key;
-        input.checked = key === "total_words";
-        input.setAttribute("aria-label", metric.label);
-        input.addEventListener("change", () => updateComparisonUrl());
-        const text = document.createElement("span");
-        text.textContent = metric.shortLabel;
-        label.append(input, text);
-        comparisonMetricOptions.append(label);
-      }
-    }
+    const comparisonMetricInputs = renderChipGroup(comparisonMetricOptions, {
+      name: "comparison-metric",
+      idPrefix: "comparison-metric",
+      options: Object.entries(comparisonMetrics).map(([value, metric]) => ({
+        value,
+        text: metric.shortLabel,
+        title: `${metric.label} — ${metric.description}`,
+        ariaLabel: metric.label,
+      })),
+      selected: "total_words",
+      onChange: () => updateComparisonUrl(),
+    });
 
     let comparisonLanguageInputs = [];
 
     function addComparisonLanguageOption(value, labelText) {
-      const label = document.createElement("label");
-      label.className = "comparison-chip";
-      label.htmlFor = `comparison-language-${value || "all"}`;
-      label.title = value
-        ? `Show books analyzed as ${labelText}.`
-        : "Show books in every language.";
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "comparison-language";
-      input.id = label.htmlFor;
-      input.value = value;
-      input.addEventListener("change", () => updateComparisonUrl());
-      const text = document.createElement("span");
-      text.textContent = labelText;
-      label.append(input, text);
-      comparisonLanguageOptions.append(label);
-      comparisonLanguageInputs.push(input);
-      return input;
+      return appendChipOption(comparisonLanguageOptions, comparisonLanguageInputs, {
+        name: "comparison-language",
+        idPrefix: "comparison-language",
+        value,
+        text: labelText,
+        title: value
+          ? `Show books analyzed as ${labelText}.`
+          : "Show books in every language.",
+        onChange: () => updateComparisonUrl(),
+      });
     }
 
     function setComparisonLanguage(value) {
-      let target = comparisonLanguageInputs.find((input) => input.value === value);
-      if (!target && value) {
-        target = addComparisonLanguageOption(value, languageLabel(value));
+      if (value && !comparisonLanguageInputs.some((input) => input.value === value)) {
+        addComparisonLanguageOption(value, languageLabel(value));
       }
-      target = target || comparisonLanguageInputs[0];
-      for (const input of comparisonLanguageInputs) input.checked = input === target;
+      setChipSelection(comparisonLanguageInputs, value);
     }
 
     function renderComparisonLanguageOptions(languages, selected) {
-      comparisonLanguageInputs = [];
-      comparisonLanguageOptions.replaceChildren();
-      addComparisonLanguageOption("", "All languages");
-      for (const language of languages) addComparisonLanguageOption(language, languageLabel(language));
-      if (selected && !languages.includes(selected)) {
-        addComparisonLanguageOption(selected, languageLabel(selected));
+      const options = [{
+        value: "",
+        text: "All languages",
+        title: "Show books in every language.",
+      }];
+      for (const language of languages) {
+        const label = languageLabel(language);
+        options.push({
+          value: language,
+          text: label,
+          title: `Show books analyzed as ${label}.`,
+        });
       }
-      setComparisonLanguage(selected);
+      if (selected && !languages.includes(selected)) {
+        const label = languageLabel(selected);
+        options.push({
+          value: selected,
+          text: label,
+          title: `Show books analyzed as ${label}.`,
+        });
+      }
+      comparisonLanguageInputs = renderChipGroup(comparisonLanguageOptions, {
+        name: "comparison-language",
+        idPrefix: "comparison-language",
+        options,
+        selected,
+        onChange: () => updateComparisonUrl(),
+      });
     }
 
     function selectedComparisonLanguage() {
-      return comparisonLanguageInputs.find((input) => input.checked)?.value || "";
+      return selectedChipValue(comparisonLanguageInputs);
     }
 
-    buildComparisonMetricOptions();
-    const comparisonMetricInputs = [...comparisonMetricOptions.querySelectorAll('input[name="comparison-metric"]')];
     renderComparisonLanguageOptions([], "");
     let books = [];
+    let languageFilterInputs = [];
     let grimmoryPublicUrl = null;
     let grimmoryAuthorIds = {};
     let selectedBookId = null;
@@ -822,6 +891,7 @@
     let lastComparisonUrl = "/rankings";
     let lastWordsUrl = "/words";
     let wordLanguagesLoaded = false;
+    let wordLanguageInputs = [];
     let wordSearchTimer = null;
     let wordSearchRequestVersion = 0;
     let wordProfileRequestVersion = 0;
@@ -840,6 +910,7 @@
     let libraryZipfRequestVersion = 0;
     let libraryZipfLanguages = null;
     let libraryZipfLanguage = "";
+    let libraryZipfLanguageInputs = [];
     let databaseOverview = null;
     let databaseLoadVersion = 0;
     let databaseSampleVersion = 0;
@@ -1078,21 +1149,31 @@
     }
 
     function renderLanguageFilter() {
-      const selectedLanguage = languageFilter.value;
+      const selectedLanguage = selectedChipValue(languageFilterInputs);
       const availableBooks = epubBooks();
       const languageCodes = [...new Set(availableBooks.map(bookLanguageCode).filter(Boolean))]
         .sort((left, right) => languageLabel(left).localeCompare(languageLabel(right)));
-      languageFilter.replaceChildren(new Option("All languages", ""));
+      const options = [{ value: "", text: "All languages", title: "Show books in every language." }];
       for (const code of languageCodes) {
-        languageFilter.append(new Option(languageLabel(code), code));
+        const label = languageLabel(code);
+        options.push({ value: code, text: label, title: `Show books analyzed as ${label}.` });
       }
       if (availableBooks.some((book) => !bookLanguageCode(book))) {
-        languageFilter.append(new Option("Unspecified language", unspecifiedLanguage));
+        options.push({
+          value: unspecifiedLanguage,
+          text: "Unspecified language",
+          title: "Show books without language metadata.",
+        });
       }
-      languageFilter.value = [...languageFilter.options].some((option) => option.value === selectedLanguage)
-        ? selectedLanguage
-        : "";
-      languageFilter.disabled = availableBooks.length === 0;
+      const selected = options.some((option) => option.value === selectedLanguage) ? selectedLanguage : "";
+      languageFilterInputs = renderChipGroup(languageFilterOptions, {
+        name: "language-filter",
+        idPrefix: "language-filter",
+        options,
+        selected,
+        onChange: libraryFilterChanged,
+      });
+      languageFilterFieldset.disabled = availableBooks.length === 0;
     }
 
     function renderFormatBadge(book) {
@@ -1528,12 +1609,13 @@
     function wordsUrl() {
       const params = new URLSearchParams();
       const query = wordSearch.value.trim();
+      const language = selectedChipValue(wordLanguageInputs);
       if (query) params.set("q", query);
       if (activeWord) {
         params.set("lemma", activeWord.lemma);
         params.set("language", activeWord.language);
-      } else if (wordLanguage.value) {
-        params.set("language", wordLanguage.value);
+      } else if (language) {
+        params.set("language", language);
       }
       const search = params.toString();
       return `/words${search ? `?${search}` : ""}`;
@@ -1545,10 +1627,62 @@
       updateTabLinks();
     }
 
+    function wordLanguageChanged() {
+      activeWord = null;
+      clearWordProfile();
+      updateWordsUrl(true);
+      if (wordSearch.value.trim().length >= 2) {
+        void runWordSearch(wordSearch.value);
+      } else {
+        clearWordResults();
+        wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.textContent = wordSearch.disabled
+          ? ""
+          : "Type at least two characters to search saved words.";
+      }
+    }
+
     function ensureWordLanguageOption(code) {
-      if (!code) return;
-      if ([...wordLanguage.options].some((option) => option.value === code)) return;
-      wordLanguage.append(new Option(languageLabel(code), code));
+      if (!code || wordLanguageInputs.some((input) => input.value === code)) return;
+      appendChipOption(wordLanguageOptions, wordLanguageInputs, {
+        name: "word-language",
+        idPrefix: "word-language",
+        value: code,
+        text: languageLabel(code),
+        title: `Search words in ${languageLabel(code)}.`,
+        onChange: wordLanguageChanged,
+      });
+    }
+
+    function renderWordLanguageOptions(languages, selected) {
+      const options = [{
+        value: "",
+        text: "All languages",
+        title: "Search words in every language.",
+      }];
+      for (const entry of languages) {
+        const label = languageLabel(entry.language);
+        const count = Number(entry.books) || 0;
+        options.push({
+          value: entry.language,
+          text: label,
+          title: `${label} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
+        });
+      }
+      if (selected && !languages.some((entry) => entry.language === selected)) {
+        options.push({
+          value: selected,
+          text: languageLabel(selected),
+          title: `Search words in ${languageLabel(selected)}.`,
+        });
+      }
+      wordLanguageInputs = renderChipGroup(wordLanguageOptions, {
+        name: "word-language",
+        idPrefix: "word-language",
+        options,
+        selected,
+        onChange: wordLanguageChanged,
+      });
     }
 
     async function loadWordLanguages() {
@@ -1557,18 +1691,9 @@
       try {
         const result = await api("/api/library/zipf");
         const languages = Array.isArray(result.languages) ? result.languages : [];
-        const selected = wordLanguage.value;
-        wordLanguage.replaceChildren(new Option("All languages", ""));
-        for (const entry of languages) {
-          const count = Number(entry.books) || 0;
-          wordLanguage.append(new Option(
-            `${languageLabel(entry.language)} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
-            entry.language,
-          ));
-        }
-        ensureWordLanguageOption(selected);
-        wordLanguage.value = selected;
-        wordLanguage.disabled = languages.length === 0;
+        const selected = selectedChipValue(wordLanguageInputs);
+        renderWordLanguageOptions(languages, selected);
+        wordLanguageFieldset.disabled = languages.length === 0;
         wordSearch.disabled = false;
         wordsSearchStatus.classList.remove("error");
         if (!languages.length) {
@@ -1583,7 +1708,7 @@
         }
       } catch (error) {
         wordLanguagesLoaded = false;
-        wordLanguage.disabled = true;
+        wordLanguageFieldset.disabled = true;
         wordSearch.disabled = true;
         wordsSearchStatus.classList.add("error");
         wordsSearchStatus.textContent = `Could not load analysis languages: ${error.message}`;
@@ -1627,7 +1752,7 @@
         button.addEventListener("click", () => {
           activeWord = { lemma: item.lemma, language: item.language };
           ensureWordLanguageOption(item.language);
-          wordLanguage.value = item.language;
+          setChipSelection(wordLanguageInputs, item.language);
           navigate(wordsUrl());
         });
         wrapper.append(button);
@@ -1652,7 +1777,8 @@
       wordResults.hidden = true;
       try {
         const params = new URLSearchParams({ q: normalized, limit: "20" });
-        if (wordLanguage.value) params.set("language", wordLanguage.value);
+        const language = selectedChipValue(wordLanguageInputs);
+        if (language) params.set("language", language);
         const result = await api(`/api/words/search?${params}`);
         if (version !== wordSearchRequestVersion) return;
         const results = Array.isArray(result.results) ? result.results : [];
@@ -2039,7 +2165,7 @@
       const lemma = params.get("lemma") || "";
       wordSearch.value = query;
       if (language) ensureWordLanguageOption(language);
-      wordLanguage.value = language;
+      setChipSelection(wordLanguageInputs, language);
       void loadWordLanguages();
 
       if (query.trim().length >= 2) {
@@ -2758,23 +2884,17 @@
       libraryZipfStatus.classList.remove("error");
       if (reloadLanguages || libraryZipfLanguages === null) {
         libraryZipfStatus.textContent = "Loading languages…";
-        libraryZipfLanguageSelect.disabled = true;
+        libraryZipfLanguageFieldset.disabled = true;
         try {
           const result = await api("/api/library/zipf");
           if (version !== libraryZipfRequestVersion) return;
           libraryZipfLanguages = Array.isArray(result.languages) ? result.languages : [];
           const preferred = libraryZipfLanguage || selectedBookLanguage();
-          libraryZipfLanguageSelect.replaceChildren();
-          for (const entry of libraryZipfLanguages) {
-            const count = Number(entry.books) || 0;
-            libraryZipfLanguageSelect.append(new Option(
-              `${languageLabel(entry.language)} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
-              entry.language,
-            ));
-          }
           if (!libraryZipfLanguages.length) {
             libraryZipfLanguage = "";
-            libraryZipfLanguageSelect.disabled = true;
+            libraryZipfLanguageInputs = [];
+            libraryZipfLanguageOptions.replaceChildren();
+            libraryZipfLanguageFieldset.disabled = true;
             libraryZipfStatus.textContent = "No saved analyses yet. Analyze a book to add it here.";
             libraryZipfChart.replaceChildren();
             libraryZipfLegend.replaceChildren();
@@ -2786,13 +2906,30 @@
           libraryZipfLanguage = languages.includes(preferred)
             ? preferred
             : libraryZipfLanguages[0].language;
-          libraryZipfLanguageSelect.value = libraryZipfLanguage;
-          libraryZipfLanguageSelect.disabled = false;
+          libraryZipfLanguageInputs = renderChipGroup(libraryZipfLanguageOptions, {
+            name: "library-zipf-language",
+            idPrefix: "library-zipf-language",
+            options: libraryZipfLanguages.map((entry) => {
+              const label = languageLabel(entry.language);
+              const count = Number(entry.books) || 0;
+              return {
+                value: entry.language,
+                text: label,
+                title: `${label} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
+              };
+            }),
+            selected: libraryZipfLanguage,
+            onChange: () => {
+              libraryZipfLanguage = selectedChipValue(libraryZipfLanguageInputs);
+              void loadLibraryZipf();
+            },
+          });
+          libraryZipfLanguageFieldset.disabled = false;
         } catch (error) {
           if (version !== libraryZipfRequestVersion) return;
           libraryZipfStatus.classList.add("error");
           libraryZipfStatus.textContent = `Could not load library languages: ${error.message}`;
-          libraryZipfLanguageSelect.disabled = true;
+          libraryZipfLanguageFieldset.disabled = true;
           libraryZipfChart.replaceChildren();
           libraryZipfLegend.replaceChildren();
           renderZipfFit(libraryZipfFitLine, []);
@@ -3220,8 +3357,9 @@
         .toLowerCase()
         .includes(query);
       const code = bookLanguageCode(book);
-      const matchesLanguage = !languageFilter.value
-        || (languageFilter.value === unspecifiedLanguage ? !code : code === languageFilter.value);
+      const selectedLanguage = selectedChipValue(languageFilterInputs);
+      const matchesLanguage = !selectedLanguage
+        || (selectedLanguage === unspecifiedLanguage ? !code : code === selectedLanguage);
       return matchesQuery && matchesLanguage;
     }
 
@@ -3312,7 +3450,7 @@
         const book = books.find((item) => String(item.id) === bookId);
         if (!book || !bookMatchesLibraryFilters(book)) {
           bookSearch.value = "";
-          languageFilter.value = "";
+          setChipSelection(languageFilterInputs, "");
         }
         const previousId = selectedBookId;
         renderBookOptions({ preferredId: bookId });
@@ -3354,7 +3492,7 @@
       } catch (error) {
         renderComparison();
         bookSearch.disabled = true;
-        languageFilter.disabled = true;
+        languageFilterFieldset.disabled = true;
         selectedBookLabel.textContent = "Grimmory library unavailable";
         bookPickerTrigger.disabled = true;
         showStatus(`Could not load Grimmory library: ${error.message} Check the server's Grimmory settings.`, true);
@@ -3835,13 +3973,8 @@
     libraryMoreFailures.addEventListener("click", () => { void loadLibraryFailures(); });
     document.getElementById("database-refresh").addEventListener("click", () => { void loadDatabaseOverview(); });
     zipfShowLibrary.addEventListener("change", renderBookZipf);
-    libraryZipfLanguageSelect.addEventListener("change", () => {
-      libraryZipfLanguage = libraryZipfLanguageSelect.value;
-      void loadLibraryZipf();
-    });
 
     bookSearch.addEventListener("input", libraryFilterChanged);
-    languageFilter.addEventListener("change", libraryFilterChanged);
 
     bookSearch.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -3914,20 +4047,6 @@
       clearWordProfile();
       scheduleWordSearch();
     });
-    wordLanguage.addEventListener("change", () => {
-      activeWord = null;
-      clearWordProfile();
-      updateWordsUrl(true);
-      if (wordSearch.value.trim().length >= 2) {
-        void runWordSearch(wordSearch.value);
-      } else {
-        clearWordResults();
-        wordsSearchStatus.classList.remove("error");
-        wordsSearchStatus.textContent = wordSearch.disabled
-          ? ""
-          : "Type at least two characters to search saved words.";
-      }
-    });
     wordBooksSort.addEventListener("change", () => {
       wordBookSortKey = wordBooksSort.value;
       renderWordBooks();
@@ -3944,7 +4063,7 @@
       analyzeButton.disabled = true;
       bookPickerTrigger.disabled = true;
       bookSearch.disabled = true;
-      languageFilter.disabled = true;
+      languageFilterFieldset.disabled = true;
       setBookPickerOpen(false);
       currentAnalysisView = null;
       currentBookZipf = null;
@@ -4003,7 +4122,7 @@
         resetAnalysisProgress();
         bookPickerTrigger.disabled = !bookPickerMenu.querySelector(".book-option");
         bookSearch.disabled = epubBooks().length === 0;
-        languageFilter.disabled = epubBooks().length === 0;
+        languageFilterFieldset.disabled = epubBooks().length === 0;
         const currentBook = books.find((item) => String(item.id) === selectedBookId);
         analyzeButton.disabled = !currentBook?.supported || currentBook.encrypted === true;
         if (selectedBookId !== String(book.id) && !status.classList.contains("error")) {
