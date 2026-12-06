@@ -15,15 +15,25 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
 from storage.distinctive import (
+    DISTINCTIVE_RATE_SMOOTHING,
+    MIN_DISTINCTIVE_LIFT,
+    MIN_DISTINCTIVE_OCCURRENCES,
+    MIN_DISTINCTIVE_PEER_BOOKS,
     apply_distinctive_contribution,
     baseline_word_statistics,
     cleanup_distinctive_baselines,
     contribution_from_terms,
+    distinctiveness_stats,
     get_distinctive_baseline,
     load_run_contribution,
     normalize_term as _normalize_term,
     rebuild_distinctive_baselines,
     term_hash as _term_hash,
+)
+from storage.word_index import (
+    get_word_profile,
+    library_word_index,
+    search_words,
 )
 from storage.models import (
     AnalysisResult,
@@ -55,10 +65,6 @@ def _chunks(items: list, size: int = 300) -> Iterable[list]:
         yield items[start:start + size]
 
 
-MIN_DISTINCTIVE_PEER_BOOKS = 3
-MIN_DISTINCTIVE_OCCURRENCES = 5
-MIN_DISTINCTIVE_LIFT = 2.0
-DISTINCTIVE_RATE_SMOOTHING = 1.0
 ZIPF_BINS_PER_DECADE = 10
 WRITE_LOCK_NAME = "grimmory_book_analysis.distinctive_write"
 WRITE_LOCK_TIMEOUT_SECONDS = 3600
@@ -93,6 +99,7 @@ class AnalysisRepository:
         self._write_lock = Lock()
         self._zipf_cache_lock = Lock()
         self._zipf_cache: dict[tuple[str, int], dict] = {}
+        self._word_library_cache: dict[str, dict] = {}
         self._zipf_cache_version = 0
 
     @contextmanager
@@ -479,6 +486,20 @@ class AnalysisRepository:
         with self._zipf_cache_lock:
             self._zipf_cache_version += 1
             self._zipf_cache.clear()
+            self._word_library_cache.clear()
+
+    def _cached_word_library_index(self, session: Session, language: str) -> dict:
+        """Cache exact lemma ranks until saved analyses change."""
+        with self._zipf_cache_lock:
+            cached = self._word_library_cache.get(language)
+            version = self._zipf_cache_version
+        if cached is not None:
+            return cached
+        result = library_word_index(session, language)
+        with self._zipf_cache_lock:
+            if self._zipf_cache_version == version:
+                self._word_library_cache[language] = result
+        return result
 
     def _cached_library_zipf(
         self,
@@ -635,6 +656,34 @@ class AnalysisRepository:
             "series": series,
         }
 
+    def search_words(
+        self,
+        query: str,
+        *,
+        language: str | None = None,
+        limit: int = 20,
+    ) -> list[dict]:
+        """Search saved lemmas and observed forms across the library."""
+        with self._sessions() as session:
+            return search_words(
+                session,
+                query,
+                language=language,
+                limit=limit,
+            )
+
+    def get_word_profile(self, language: str, lemma: str) -> dict | None:
+        """Return saved statistics for one lemma in one analysis language."""
+        with self._sessions() as session:
+            return get_word_profile(
+                session,
+                language,
+                lemma,
+                library_index_loader=lambda code: self._cached_word_library_index(
+                    session, code
+                ),
+            )
+
     def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
         """Compare a book's lemmas with the shared language/lemmatizer baseline."""
         with self._sessions() as session:
@@ -789,23 +838,13 @@ class AnalysisRepository:
                 peer_containing_books, peer_rate_sum = peer_stats.get(
                     _term_hash(lemma), (0, 0.0)
                 )
-                book_rate = count / run.total_words * 10_000
-                peer_rate = (peer_rate_sum - book_rate) / peer_books
-                peer_books_containing = max(0, peer_containing_books - 1)
-                lift = (
-                    (book_rate + DISTINCTIVE_RATE_SMOOTHING)
-                    / (peer_rate + DISTINCTIVE_RATE_SMOOTHING)
+                stats = distinctiveness_stats(
+                    count=count,
+                    total_words=run.total_words,
+                    peer_rate_sum=peer_rate_sum,
+                    peer_book_count=baseline.book_count,
+                    peer_containing_books=peer_containing_books,
                 )
-                stats = {
-                    "distinctive": (
-                        count >= MIN_DISTINCTIVE_OCCURRENCES
-                        and lift >= MIN_DISTINCTIVE_LIFT
-                    ),
-                    "peer_books_containing": peer_books_containing,
-                    "peer_rate_per_10000": round(peer_rate, 2),
-                    "book_rate_per_10000": round(book_rate, 2),
-                    "lift": round(lift, 2),
-                }
                 if lemma in visible_lemmas:
                     lemma_stats[lemma] = stats
                 if stats["distinctive"]:
@@ -824,7 +863,7 @@ class AnalysisRepository:
                             {"word": form, "count": form_count}
                             for form, form_count in forms
                         ],
-                        "relative_frequency": round(book_rate, 2),
+                        "relative_frequency": stats["book_rate_per_10000"],
                         "zipf_rank": zipf_rank,
                         "frequency_per_million": (
                             round(full_count / run.total_words * 1_000_000, 4)

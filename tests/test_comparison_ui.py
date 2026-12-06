@@ -71,6 +71,80 @@ ZIPF_DISTINCTIVE = {
 }
 
 
+WORDS_RESULTS = [
+    {
+        "lemma": "lemon", "language": "en", "parts_of_speech": ["NOUN"],
+        "occurrences": 75, "book_count": 3, "match": "form", "matched_form": "lemons",
+    },
+    {
+        "lemma": "lemonade", "language": "en", "parts_of_speech": ["NOUN"],
+        "occurrences": 12, "book_count": 1, "match": "lemma", "matched_form": None,
+    },
+]
+WORD_PROFILE = {
+    "lemma": "lemon",
+    "language": "en",
+    "parts_of_speech": [{"pos": "NOUN", "occurrences": 75}],
+    "forms": [
+        {"form": "lemon", "count": 50, "book_count": 2, "eligible": True},
+        {"form": "lemons", "count": 15, "book_count": 1, "eligible": True},
+        {"form": "the", "count": 10, "book_count": 1, "eligible": False},
+    ],
+    "forms_truncated": False,
+    "books": [
+        {
+            "book_id": "1", "title": "Alpha", "author": "Ada", "language": "en",
+            "created_at": "2026-12-05T12:00:00Z", "total_words": 1000,
+            "occurrences": 50, "rate_per_10000": 500.0, "share_percentage": 5.0,
+            "content_occurrences": 50, "content_rate_per_10000": 500.0,
+            "forms": [{"form": "lemon", "count": 50, "eligible": True}],
+            "forms_truncated": False, "cohort": "wordnet 3.0",
+            "comparison_status": "available", "peer_books": 3,
+            "distinctive": True, "lift": 3.5, "peer_rate_per_10000": 142.86,
+            "peer_books_containing": 2,
+        },
+        {
+            "book_id": "2", "title": "Beta", "author": "Bea", "language": "en",
+            "created_at": "2026-12-05T12:00:00Z", "total_words": 2000,
+            "occurrences": 15, "rate_per_10000": 75.0, "share_percentage": 0.75,
+            "content_occurrences": 15, "content_rate_per_10000": 75.0,
+            "forms": [{"form": "lemons", "count": 15, "eligible": True}],
+            "forms_truncated": False, "cohort": "wordnet 3.0",
+            "comparison_status": "available", "peer_books": 3,
+            "distinctive": False, "lift": 1.2, "peer_rate_per_10000": 62.5,
+            "peer_books_containing": 2,
+        },
+        {
+            "book_id": "3", "title": "Former", "author": "Cee", "language": "en",
+            "created_at": "2026-12-05T12:00:00Z", "total_words": 1000,
+            "occurrences": 10, "rate_per_10000": 100.0, "share_percentage": 1.0,
+            "content_occurrences": 0, "content_rate_per_10000": 0.0,
+            "forms": [{"form": "the", "count": 10, "eligible": False}],
+            "forms_truncated": False, "cohort": "wordnet 3.0",
+            "comparison_status": "filtered", "peer_books": 3,
+            "distinctive": False, "lift": None, "peer_rate_per_10000": None,
+            "peer_books_containing": None,
+        },
+    ],
+    "summary": {
+        "book_count": 3, "language_books": 4, "coverage_percentage": 75.0,
+        "total_occurrences": 75, "content_occurrences": 65,
+        "rate_per_10000": 150.0, "content_rate_per_10000": 130.0,
+        "median_book_rate_per_10000": 100.0, "top_three_share_percentage": 100.0,
+        "library_rank": 4, "library_percentile": 95.0,
+        "frequency_per_million": 15000.0, "library_total_tokens": 5000,
+        "unique_lemmas": 80,
+    },
+    "distinctiveness": {
+        "status": "available", "reason": None,
+        "comparable_books": 2, "distinctive_books": 1, "filtered_books": 1,
+        "insufficient_peer_books": 0, "unprepared_books": 0,
+        "minimum_occurrences": 5, "minimum_lift": 2.0, "minimum_peer_books": 3,
+        "cohorts": ["wordnet 3.0"], "max_lift": 3.5, "max_lift_book": "Alpha",
+    },
+}
+
+
 def zipf_library(language="en", books=2, total_tokens=1000):
     return {
         "language": language,
@@ -118,7 +192,7 @@ def ui_origin():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/books", "/compare", "/library-analysis", "/database") or path.startswith("/books/"):
+            if path in ("/", "/books", "/compare", "/words", "/library-analysis", "/database") or path.startswith("/books/"):
                 body = INDEX_HTML.encode()
                 content_type = "text/html"
             elif path == "/api/books":
@@ -162,7 +236,7 @@ def ui_origin():
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
-             distinctive=None):
+             distinctive=None, word_results=None, word_profile=None, languages=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -171,7 +245,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         nonlocal comparison_requests
         path = urlsplit(route.request.url).path
         requests.append((route.request.method, path))
-        if path in ("/", "/books", "/compare", "/library-analysis", "/database") or (
+        if path in ("/", "/books", "/compare", "/words", "/library-analysis", "/database") or (
             path.startswith("/books/") and path.removeprefix("/books/").isdigit()
         ):
             route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
@@ -184,6 +258,18 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 payload["grimmory_author_ids"] = author_ids
         elif path == "/api/library-analysis":
             payload = {"batch": None}
+        elif path == "/api/words/search":
+            payload = {"results": WORDS_RESULTS if word_results is None else word_results}
+        elif path == "/api/words/profile":
+            if word_profile is None:
+                requested = parse_qs(urlsplit(route.request.url).query)
+                payload = {
+                    **WORD_PROFILE,
+                    "lemma": requested.get("lemma", [WORD_PROFILE["lemma"]])[0],
+                    "language": requested.get("language", [WORD_PROFILE["language"]])[0],
+                }
+            else:
+                payload = word_profile
         elif path == "/api/analysis/books":
             comparison_requests += 1
             if fail_first and comparison_requests == 1:
@@ -195,8 +281,12 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             book = next(book for book in library if book["id"] == book_id)
             payload = {
                 "persisted": True,
-                "book": {"title": book["title"]},
-                "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
+                "book": {"title": book["title"], "language": book["language"]},
+                "analysis": {
+                    "statistics": {"total_words": book_id * 100},
+                    "frequencies": [],
+                    "lemmatizer": {"language": book["language"]},
+                },
             }
         elif path == "/api/database/overview":
             payload = {
@@ -212,7 +302,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         elif path == "/api/library/zipf":
             requested = parse_qs(urlsplit(route.request.url).query).get("language", [None])[0]
             if requested is None:
-                payload = {"languages": ZIPF_LANGUAGES}
+                payload = {"languages": ZIPF_LANGUAGES if languages is None else languages}
             elif requested == "fi":
                 payload = zipf_library("fi", books=1, total_tokens=500)
             else:
@@ -261,12 +351,13 @@ def hold_distinctive_comparisons(page):
         const lemma = id === '1' ? 'alpha' : 'beta';
         return Promise.resolve(new Response(JSON.stringify({
           persisted: true,
-          book: { title: lemma },
+          book: { title: lemma, language: 'en' },
           analysis: {
             statistics: { total_words: 100 },
             lemma_frequencies: [{
               lemma, word: lemma, count: 10, forms: [{ word: lemma, count: 10 }],
             }],
+            lemmatizer: { language: 'en' },
           },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       };

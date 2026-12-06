@@ -25,6 +25,49 @@ from storage.models import (
 DISTINCTIVE_RULES_VERSION = 1
 BASELINE_BATCH_SIZE = 500
 
+MIN_DISTINCTIVE_PEER_BOOKS = 3
+MIN_DISTINCTIVE_OCCURRENCES = 5
+MIN_DISTINCTIVE_LIFT = 2.0
+DISTINCTIVE_RATE_SMOOTHING = 1.0
+
+
+def distinctiveness_stats(
+    *,
+    count: int,
+    total_words: int,
+    peer_rate_sum: float,
+    peer_book_count: int,
+    peer_containing_books: int,
+) -> dict:
+    """Compare one book's filtered lemma rate with its peer baseline.
+
+    The book's own contribution is removed from the peer sum so the comparison
+    matches the book-level distinctive view exactly.
+    """
+    peer_books = max(0, int(peer_book_count) - 1)
+    book_rate = count / total_words * 10_000 if total_words > 0 else 0.0
+    peer_rate = (
+        (peer_rate_sum - book_rate) / peer_books
+        if peer_books > 0
+        else 0.0
+    )
+    peer_books_containing = max(0, int(peer_containing_books) - 1)
+    lift = (
+        (book_rate + DISTINCTIVE_RATE_SMOOTHING)
+        / (peer_rate + DISTINCTIVE_RATE_SMOOTHING)
+    )
+    return {
+        "distinctive": (
+            peer_books >= MIN_DISTINCTIVE_PEER_BOOKS
+            and count >= MIN_DISTINCTIVE_OCCURRENCES
+            and lift >= MIN_DISTINCTIVE_LIFT
+        ),
+        "peer_books_containing": peer_books_containing,
+        "peer_rate_per_10000": round(peer_rate, 2),
+        "book_rate_per_10000": round(book_rate, 2),
+        "lift": round(lift, 2),
+    }
+
 
 @dataclass(frozen=True)
 class BaselineContribution:

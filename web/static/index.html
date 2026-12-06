@@ -40,8 +40,8 @@
     .library-filters input { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
     .library-filters select { flex: 0 1 12rem; min-width: 9rem; color: inherit; background: #111215; }
     @media (max-width: 34rem) {
-      .tabs { gap: .6rem; }
-      .tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: .7rem 0; font-size: .9rem; line-height: 1.2; text-align: center; white-space: normal; }
+      .tabs { gap: .3rem; }
+      .tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: .65rem .1rem; font-size: .8rem; line-height: 1.2; text-align: center; white-space: normal; }
       .library-filters { flex-direction: column; }
       .library-filters select { width: 100%; }
     }
@@ -156,11 +156,52 @@
     .zipf-legend-swatch.ideal { width: 1rem; height: 0; border-top: 1.5px dashed #8f8b93; border-radius: 0; background: none; }
     .zipf-fit { margin: -.35rem 0 .8rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
     .zipf-fit:empty { display: none; }
+    .zipf-focus-point { fill: #f2b880; stroke: #fff8ec; stroke-width: 1.5; }
+    .zipf-focus-ring { fill: none; stroke: #f2b880; stroke-width: 1; opacity: .55; }
+    .zipf-focus-line { stroke: #f2b880; stroke-width: 1; stroke-dasharray: 3 5; opacity: .4; }
+    .zipf-focus-label { fill: #ffd28c; font-size: 11px; font-weight: 700; paint-order: stroke; stroke: #141518; stroke-width: 3px; stroke-linejoin: round; }
     .zipf-toggle, .zipf-select { display: inline-flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; }
     .zipf-toggle input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
     .zipf-select select { min-height: 2.3rem; padding: .35rem .6rem; color: inherit; background: #111215; }
+    .zipf-legend-swatch.focus { width: .55rem; height: .55rem; background: #f2b880; }
+    .words-filter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); gap: .75rem; margin: .8rem 0 0; }
+    .words-filter label { display: grid; gap: .35rem; color: var(--muted); font-size: .8rem; }
+    .words-filter input, .words-filter select { width: 100%; min-width: 0; margin: 0; color: inherit; background: #111215; }
+    .word-results { display: grid; gap: .35rem; margin: .85rem 0 0; }
+    .word-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .7rem; width: 100%; min-height: 2.8rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 7px; color: inherit; background: #141518; font-weight: 400; text-align: left; }
+    .word-result:hover, .word-result:focus-visible { border-color: var(--accent); }
+    .word-result-lemma { color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: 1.02rem; font-weight: 650; }
+    .word-result-meta { color: var(--muted); font-size: .78rem; }
+    .word-result-match { margin-left: auto; color: var(--muted); font-size: .76rem; white-space: nowrap; }
+    .words-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.1rem; }
+    .word-profile-meta { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+    .word-count-note { margin: .4rem 0 1rem; }
+    .word-books-table { max-height: 34rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
+    .word-books-table .word-table { min-width: 48rem; }
+    .word-table th, .word-table td { vertical-align: top; }
+    .word-table th:first-child, .word-table td:first-child { width: auto; color: inherit; }
+    .word-table td:last-child, .word-table th:last-child { text-align: left; }
+    .word-book-title { display: inline-block; padding: .15rem 0; color: var(--accent); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+    .word-book-title:hover { text-decoration: underline; }
+    .word-book-author { display: block; margin-top: .2rem; color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
+    .word-book-forms { color: var(--muted); font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
+    .word-book-content { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+    .word-distinctive { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .45rem; font-size: .8rem; }
+    .word-distinctive-badge { display: inline-flex; align-items: center; gap: .25rem; color: var(--accent); font-weight: 650; }
+    .word-distinctive-muted { color: var(--muted); font-size: .76rem; }
+    .word-forms-table { min-width: 32rem; }
+    .word-forms-table th:first-child, .word-forms-table td:first-child { width: auto; color: #f3f0e9; }
+    .word-forms-table td:last-child, .word-forms-table th:last-child { text-align: left; }
+    .word-form { white-space: nowrap; }
+    .word-form.filtered { color: #8e8b89; font-style: italic; }
+    @media (max-width: 34rem) {
+      .words-filter { grid-template-columns: 1fr; }
+      .word-result-match { flex-basis: 100%; margin-left: 0; }
+      .words-controls { align-items: flex-start; flex-direction: column; }
+      .word-books-table .word-table { min-width: 40rem; }
+    }
     .word-cloud { position: relative; height: clamp(15rem, 28vw, 21rem); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(ellipse at center, #d7a66518, transparent 70%), #141518; }
-    .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
+    .word-cloud-term { position: absolute; display: block; left: 50%; top: 50%; color: var(--term-color); font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; text-decoration: none; transform: translate(-50%, -50%) rotate(var(--term-rotation)); transition: color .16s ease; }
     .word-cloud-term:hover { color: var(--accent); }
     @media (max-width: 34rem) { .word-cloud { height: 22rem; } }
     @media (prefers-reduced-motion: reduce) { .word-cloud-term { transition: none; } }
@@ -196,6 +237,8 @@
     .lemma-table td:first-child { color: #f3f0e9; font-weight: 650; }
     .lemma-table td:last-child, .lemma-table th:last-child { text-align: left; }
     .lemma-label { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+    .lemma-word-link { color: inherit; text-decoration: none; }
+    .lemma-word-link:hover, .lemma-word-link:focus-visible { color: var(--accent); }
     .distinctive-lemma-mark { display: inline-grid; width: 1.15rem; height: 1.15rem; flex: 0 0 auto; place-items: center; border: 1px solid #8e6e42; border-radius: 50%; color: var(--accent); font-size: .72rem; line-height: 1; }
     .distinctive-legend { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .78rem; white-space: nowrap; }
     .lemma-bar-track { height: .55rem; overflow: hidden; border-radius: 99px; background: #2a2b30; }
@@ -245,6 +288,7 @@
     <div class="tabs" role="tablist" aria-label="Book analysis views">
       <a id="tab-analysis" class="tab" href="/books" role="tab" aria-selected="true" aria-controls="panel-analysis">Book details</a>
       <a id="tab-comparison" class="tab" href="/compare" role="tab" aria-selected="false" aria-controls="panel-comparison" tabindex="-1">Compare books</a>
+      <a id="tab-words" class="tab" href="/words" role="tab" aria-selected="false" aria-controls="panel-words" tabindex="-1">Words</a>
       <a id="tab-library-analysis" class="tab" href="/library-analysis" role="tab" aria-selected="false" aria-controls="panel-library-analysis" tabindex="-1">Library</a>
       <a id="tab-database" class="tab" href="/database" role="tab" aria-selected="false" aria-controls="panel-database" tabindex="-1">Database</a>
     </div>
@@ -471,6 +515,73 @@
     </section>
     </div>
 
+    <div id="panel-words" role="tabpanel" aria-labelledby="tab-words" tabindex="0" hidden>
+      <section aria-labelledby="words-heading">
+        <h2 id="words-heading">Words</h2>
+        <p class="chart-caption">Search lemmas and observed word forms in saved analyses. Counts include all forms and stopwords; distinctiveness uses content forms only.</p>
+        <div class="words-filter">
+          <label for="word-search">Search lemma or form
+            <input id="word-search" type="search" placeholder="e.g. hon or henne" autocomplete="off" disabled>
+          </label>
+          <label for="word-language">Analysis language
+            <select id="word-language" disabled><option value="">All languages</option></select>
+          </label>
+        </div>
+        <p id="words-search-status" class="database-status" role="status" aria-live="polite">Open this tab to search saved analyses.</p>
+        <div id="word-results" class="word-results" role="list" aria-label="Matching lemmas" hidden></div>
+      </section>
+
+      <section id="word-profile-section" aria-labelledby="word-profile-title" hidden>
+        <div class="panel-heading">
+          <div>
+            <h2 id="word-profile-title"></h2>
+            <p id="word-profile-meta" class="word-profile-meta"></p>
+          </div>
+        </div>
+        <p id="word-profile-status" class="database-status" role="status" aria-live="polite"></p>
+        <p id="word-count-note" class="footnote word-count-note"></p>
+        <div id="word-profile-summary" class="stats"></div>
+        <p id="word-distinctive-note" class="filter-note" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="word-zipf-section" aria-labelledby="word-zipf-heading" hidden>
+        <h2 id="word-zipf-heading">Zipf position</h2>
+        <p class="chart-caption">Library lemma rank versus frequency per million tokens on log–log axes. The selected word is marked at its exact rank and frequency.</p>
+        <p id="word-zipf-status" class="database-status" role="status" aria-live="polite"></p>
+        <p id="word-zipf-fit" class="zipf-fit"></p>
+        <div id="word-zipf-chart" class="zipf-chart" role="img" aria-label="Selected lemma on the library rank-frequency distribution"></div>
+        <div id="word-zipf-legend" class="zipf-legend"></div>
+        <p id="word-zipf-top-lemmas" class="zipf-top-lemmas"></p>
+      </section>
+
+      <section id="word-books-section" aria-labelledby="word-books-heading" hidden>
+        <div class="panel-heading">
+          <h2 id="word-books-heading">Books</h2>
+          <div class="words-controls">
+            <label class="zipf-toggle" for="word-books-distinctive">
+              <input id="word-books-distinctive" type="checkbox">
+              <span>Distinctive only</span>
+            </label>
+            <label class="zipf-select" for="word-books-sort">Sort
+              <select id="word-books-sort">
+                <option value="rate">Rate per 10,000 words</option>
+                <option value="count">Occurrences</option>
+                <option value="lift">Distinctiveness lift</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <p id="word-books-status" class="database-status" role="status" aria-live="polite"></p>
+        <div id="word-books-table" class="table-wrap word-books-table"></div>
+      </section>
+
+      <section id="word-forms-section" aria-labelledby="word-forms-heading" hidden>
+        <h2 id="word-forms-heading">Forms</h2>
+        <div id="word-forms" class="table-wrap"></div>
+      </section>
+    </div>
+
     <p class="footnote"><a href="/docs">API documentation</a></p>
   </main>
   <script>
@@ -525,6 +636,31 @@
     const libraryZipfLegend = document.getElementById("library-zipf-legend");
     const libraryZipfTopLemmas = document.getElementById("library-zipf-top-lemmas");
     const libraryLanguageStatus = document.getElementById("library-language-status");
+    const wordsPanel = document.getElementById("panel-words");
+    const wordSearch = document.getElementById("word-search");
+    const wordLanguage = document.getElementById("word-language");
+    const wordsSearchStatus = document.getElementById("words-search-status");
+    const wordResults = document.getElementById("word-results");
+    const wordProfileSection = document.getElementById("word-profile-section");
+    const wordProfileTitle = document.getElementById("word-profile-title");
+    const wordProfileMeta = document.getElementById("word-profile-meta");
+    const wordProfileStatus = document.getElementById("word-profile-status");
+    const wordCountNote = document.getElementById("word-count-note");
+    const wordProfileSummary = document.getElementById("word-profile-summary");
+    const wordDistinctiveNote = document.getElementById("word-distinctive-note");
+    const wordZipfSection = document.getElementById("word-zipf-section");
+    const wordZipfChart = document.getElementById("word-zipf-chart");
+    const wordZipfStatus = document.getElementById("word-zipf-status");
+    const wordZipfFit = document.getElementById("word-zipf-fit");
+    const wordZipfLegend = document.getElementById("word-zipf-legend");
+    const wordZipfTopLemmas = document.getElementById("word-zipf-top-lemmas");
+    const wordBooksSection = document.getElementById("word-books-section");
+    const wordBooksDistinctive = document.getElementById("word-books-distinctive");
+    const wordBooksSort = document.getElementById("word-books-sort");
+    const wordBooksStatus = document.getElementById("word-books-status");
+    const wordBooksTable = document.getElementById("word-books-table");
+    const wordFormsSection = document.getElementById("word-forms-section");
+    const wordForms = document.getElementById("word-forms");
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
     const comparisonSearch = document.getElementById("comparison-search");
@@ -556,6 +692,16 @@
     let activeAnalysisBook = null;
     let lastAnalysisUrl = "/books";
     let lastComparisonUrl = "/compare";
+    let lastWordsUrl = "/words";
+    let wordLanguagesLoaded = false;
+    let wordSearchTimer = null;
+    let wordSearchRequestVersion = 0;
+    let wordProfileRequestVersion = 0;
+    let wordResultsData = [];
+    let activeWord = null;
+    let currentWordProfile = null;
+    let currentWordZipf = null;
+    let wordBookSortKey = "rate";
     let libraryBatch = null;
     let libraryPollTimer = null;
     let libraryRequestVersion = 0;
@@ -588,9 +734,22 @@
       return `/books/${encodeURIComponent(String(bookId))}`;
     }
 
+    function wordLookupUrl(word, language, { profile = true } = {}) {
+      const params = new URLSearchParams();
+      if (profile && language) {
+        params.set("lemma", word);
+        params.set("language", language);
+      } else {
+        params.set("q", word);
+        if (language) params.set("language", language);
+      }
+      return `/words?${params.toString()}`;
+    }
+
     function routeFromLocation() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
       if (path === "/compare") return { view: "comparison" };
+      if (path === "/words") return { view: "words" };
       if (path === "/library-analysis") return { view: "library-analysis" };
       if (path === "/database") return { view: "database" };
       const match = /^\/books\/(\d+)$/.exec(path);
@@ -605,6 +764,7 @@
     function updateTabLinks() {
       document.getElementById("tab-analysis").setAttribute("href", lastAnalysisUrl);
       document.getElementById("tab-comparison").setAttribute("href", lastComparisonUrl);
+      document.getElementById("tab-words").setAttribute("href", lastWordsUrl);
     }
 
     function setComparisonLanguage(value) {
@@ -645,6 +805,12 @@
         updateTabLinks();
         activateTab(tab, focus);
         if (alreadySelected) renderComparison();
+        return;
+      }
+      if (route.view === "words") {
+        applyWordsUrl();
+        updateTabLinks();
+        activateTab(document.getElementById("tab-words"), focus);
         return;
       }
       if (route.view === "library-analysis") {
@@ -1031,6 +1197,8 @@
       setBookPickerOpen(false);
       if (tab.id === "tab-comparison" && !alreadySelected) {
         void loadComparisonBooks();
+      } else if (tab.id === "tab-words" && !alreadySelected) {
+        void loadWordLanguages();
       } else if (tab.id === "tab-library-analysis" && !alreadySelected) {
         void loadDatabaseOverview();
         void loadLibraryZipf({ reloadLanguages: true });
@@ -1194,6 +1362,554 @@
       rankingSection.hidden = false;
     }
 
+    function wordsUrl() {
+      const params = new URLSearchParams();
+      const query = wordSearch.value.trim();
+      if (query) params.set("q", query);
+      if (activeWord) {
+        params.set("lemma", activeWord.lemma);
+        params.set("language", activeWord.language);
+      } else if (wordLanguage.value) {
+        params.set("language", wordLanguage.value);
+      }
+      const search = params.toString();
+      return `/words${search ? `?${search}` : ""}`;
+    }
+
+    function updateWordsUrl(replace = false) {
+      lastWordsUrl = wordsUrl();
+      writeLocation(lastWordsUrl, replace);
+      updateTabLinks();
+    }
+
+    function ensureWordLanguageOption(code) {
+      if (!code) return;
+      if ([...wordLanguage.options].some((option) => option.value === code)) return;
+      wordLanguage.append(new Option(languageLabel(code), code));
+    }
+
+    async function loadWordLanguages() {
+      if (wordLanguagesLoaded) return;
+      wordLanguagesLoaded = true;
+      try {
+        const result = await api("/api/library/zipf");
+        const languages = Array.isArray(result.languages) ? result.languages : [];
+        const selected = wordLanguage.value;
+        wordLanguage.replaceChildren(new Option("All languages", ""));
+        for (const entry of languages) {
+          const count = Number(entry.books) || 0;
+          wordLanguage.append(new Option(
+            `${languageLabel(entry.language)} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
+            entry.language,
+          ));
+        }
+        ensureWordLanguageOption(selected);
+        wordLanguage.value = selected;
+        wordLanguage.disabled = languages.length === 0;
+        wordSearch.disabled = false;
+        wordsSearchStatus.classList.remove("error");
+        if (!languages.length) {
+          if (wordSearch.value.trim().length < 2) {
+            wordsSearchStatus.textContent = "No saved analyses yet. Analyze a book to search its words.";
+          }
+        } else if (
+          wordsSearchStatus.textContent === "Open this tab to search saved analyses."
+          || wordsSearchStatus.textContent.startsWith("Could not load analysis languages:")
+        ) {
+          wordsSearchStatus.textContent = "Type at least two characters to search saved words.";
+        }
+      } catch (error) {
+        wordLanguagesLoaded = false;
+        wordLanguage.disabled = true;
+        wordSearch.disabled = true;
+        wordsSearchStatus.classList.add("error");
+        wordsSearchStatus.textContent = `Could not load analysis languages: ${error.message}`;
+      }
+    }
+
+    function clearWordResults() {
+      wordResultsData = [];
+      wordResults.replaceChildren();
+      wordResults.hidden = true;
+    }
+
+    function renderWordResults(results) {
+      wordResultsData = results;
+      wordResults.replaceChildren();
+      if (!results.length) {
+        wordResults.hidden = true;
+        return;
+      }
+      for (const item of results) {
+        const wrapper = document.createElement("div");
+        wrapper.setAttribute("role", "listitem");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "word-result";
+        button.setAttribute(
+          "aria-label",
+          `${item.lemma}, ${languageLabel(item.language)}, ${item.book_count} books, ${item.occurrences} occurrences`
+            + (item.matched_form ? `, matched form ${item.matched_form}` : ""),
+        );
+        const lemma = document.createElement("span");
+        lemma.className = "word-result-lemma";
+        lemma.textContent = item.lemma;
+        const meta = document.createElement("span");
+        meta.className = "word-result-meta";
+        meta.textContent = `${languageLabel(item.language)} · ${item.book_count} ${item.book_count === 1 ? "book" : "books"} · ${item.occurrences.toLocaleString()} occurrences`;
+        const match = document.createElement("span");
+        match.className = "word-result-match";
+        match.textContent = item.match === "form" ? `form: ${item.matched_form}` : "lemma";
+        button.append(lemma, meta, match);
+        button.addEventListener("click", () => {
+          activeWord = { lemma: item.lemma, language: item.language };
+          ensureWordLanguageOption(item.language);
+          wordLanguage.value = item.language;
+          navigate(wordsUrl());
+        });
+        wrapper.append(button);
+        wordResults.append(wrapper);
+      }
+      wordResults.hidden = false;
+    }
+
+    async function runWordSearch(query) {
+      const normalized = query.trim();
+      const version = ++wordSearchRequestVersion;
+      if (normalized.length < 2) {
+        clearWordResults();
+        wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.textContent = wordSearch.disabled
+          ? ""
+          : "Type at least two characters to search saved words.";
+        return;
+      }
+      wordsSearchStatus.classList.remove("error");
+      wordsSearchStatus.textContent = "Searching saved words…";
+      wordResults.hidden = true;
+      try {
+        const params = new URLSearchParams({ q: normalized, limit: "20" });
+        if (wordLanguage.value) params.set("language", wordLanguage.value);
+        const result = await api(`/api/words/search?${params}`);
+        if (version !== wordSearchRequestVersion) return;
+        const results = Array.isArray(result.results) ? result.results : [];
+        renderWordResults(results);
+        wordsSearchStatus.textContent = results.length
+          ? `${results.length} matching ${results.length === 1 ? "word" : "words"}. Select one to see its statistics.`
+          : "No saved words match the search.";
+      } catch (error) {
+        if (version !== wordSearchRequestVersion) return;
+        clearWordResults();
+        wordsSearchStatus.classList.add("error");
+        wordsSearchStatus.textContent = `Could not search saved words: ${error.message}`;
+      }
+    }
+
+    function scheduleWordSearch() {
+      clearTimeout(wordSearchTimer);
+      wordSearchTimer = setTimeout(() => {
+        updateWordsUrl(true);
+        void runWordSearch(wordSearch.value);
+      }, 220);
+    }
+
+    function clearWordProfileDetails() {
+      currentWordProfile = null;
+      currentWordZipf = null;
+      wordProfileSummary.replaceChildren();
+      wordCountNote.textContent = "";
+      wordDistinctiveNote.textContent = "";
+      wordDistinctiveNote.hidden = true;
+      wordZipfSection.hidden = true;
+      wordZipfChart.replaceChildren();
+      wordZipfLegend.replaceChildren();
+      wordZipfFit.textContent = "";
+      wordZipfTopLemmas.textContent = "";
+      wordZipfStatus.textContent = "";
+      wordZipfStatus.classList.remove("error");
+      wordBooksSection.hidden = true;
+      wordBooksTable.replaceChildren();
+      wordBooksStatus.textContent = "";
+      wordFormsSection.hidden = true;
+      wordForms.replaceChildren();
+    }
+
+    function clearWordProfile() {
+      wordProfileRequestVersion += 1;
+      clearWordProfileDetails();
+      wordProfileSection.hidden = true;
+      wordProfileStatus.textContent = "";
+      wordProfileStatus.classList.remove("error");
+      wordProfileTitle.textContent = "";
+      wordProfileMeta.textContent = "";
+    }
+
+    function wordNumber(value, maximumFractionDigits = 2) {
+      return Number(value).toLocaleString(undefined, { maximumFractionDigits });
+    }
+
+    function renderWordSummary(profile) {
+      const summary = profile.summary;
+      wordProfileSummary.replaceChildren();
+      const entries = [
+        ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
+          + ` (${wordNumber(summary.coverage_percentage)}%)`],
+        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`
+          + (summary.content_occurrences !== summary.total_occurrences
+            ? ` · ${wordNumber(summary.content_occurrences, 0)} content`
+            : "")],
+        ["Library rate", `${wordNumber(summary.rate_per_10000)} / 10k words`],
+        ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`],
+        ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`],
+        ["Distinctive books", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
+          + (profile.distinctiveness.comparable_books
+            ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
+            : "")],
+        ["Median book rate", `${wordNumber(summary.median_book_rate_per_10000)} / 10k words`],
+        ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`],
+      ];
+      for (const [label, value] of entries) {
+        wordProfileSummary.append(databaseCard(label, value));
+      }
+    }
+
+    function renderWordDistinctiveness(profile) {
+      const data = profile.distinctiveness;
+      wordDistinctiveNote.hidden = false;
+      wordDistinctiveNote.classList.remove("error");
+      if (data.status !== "available") {
+        wordDistinctiveNote.textContent = data.reason || "Distinctiveness is unavailable for this word.";
+        return;
+      }
+      let text = `Distinctive in ${wordNumber(data.distinctive_books, 0)} of `
+        + `${wordNumber(data.comparable_books, 0)} comparable books. A book qualifies with at least `
+        + `${data.minimum_occurrences} content occurrences and at least `
+        + `${data.minimum_lift}× the smoothed peer rate.`;
+      if (data.max_lift_book) {
+        text += ` Strongest: ${data.max_lift_book} (${wordNumber(data.max_lift)}×).`;
+      }
+      const excluded = [];
+      if (data.filtered_books) excluded.push(`${data.filtered_books} filtered by stopword rules`);
+      if (data.unprepared_books) excluded.push(`${data.unprepared_books} without baseline data`);
+      if (data.insufficient_peer_books) {
+        excluded.push(`${data.insufficient_peer_books} with too few peers`);
+      }
+      if (excluded.length) text += ` Not evaluated: ${excluded.join(", ")}.`;
+      if (data.cohorts.length > 1) {
+        text += ` Comparisons use ${data.cohorts.length} lemmatizer cohorts.`;
+      }
+      wordDistinctiveNote.textContent = text;
+    }
+
+    function renderWordZipf() {
+      const profile = currentWordProfile;
+      if (!profile) return;
+      wordZipfSection.hidden = false;
+      wordZipfStatus.classList.remove("error");
+      if (currentWordZipf === null) {
+        wordZipfStatus.textContent = "Library distribution is unavailable for this word.";
+        renderZipfChart(wordZipfChart, [], { ariaLabel: "No library lemma distribution data" });
+        renderZipfLegend(wordZipfLegend, []);
+        renderZipfFit(wordZipfFit, []);
+        renderZipfTopLemmas(wordZipfTopLemmas, [], "library");
+        return;
+      }
+      const data = currentWordZipf;
+      const points = Array.isArray(data.series) ? data.series : [];
+      if (!points.length) {
+        wordZipfStatus.textContent = "No lemma counts are available for this language.";
+        renderZipfChart(wordZipfChart, [], { ariaLabel: "No library lemma distribution data" });
+        renderZipfLegend(wordZipfLegend, []);
+        renderZipfFit(wordZipfFit, []);
+        renderZipfTopLemmas(wordZipfTopLemmas, [], "library");
+        return;
+      }
+      const books = Number(data.books) || 0;
+      wordZipfStatus.textContent = `${wordNumber(books, 0)} ${books === 1 ? "book" : "books"} · `
+        + `${wordNumber(data.total_tokens, 0)} tokens · `
+        + `${wordNumber(data.unique_lemmas, 0)} unique lemmas.`;
+      const focus = {
+        lemma: profile.lemma,
+        rank: profile.summary.library_rank,
+        frequency_per_million: profile.summary.frequency_per_million,
+        occurrences: profile.summary.total_occurrences,
+      };
+      const series = [{
+        label: `${languageLabel(data.language)} library`,
+        fitLabel: "Library",
+        color: ZIPF_COLORS.library,
+        points,
+        topLemmas: data.top_lemmas,
+        sampleLabels: true,
+      }];
+      renderZipfChart(wordZipfChart, series, {
+        ariaLabel: `Library rank-frequency distribution with ${profile.lemma} marked at rank ${profile.summary.library_rank}`,
+        focus,
+      });
+      renderZipfLegend(wordZipfLegend, series, { ideal: true, focus });
+      renderZipfFit(wordZipfFit, series);
+      renderZipfTopLemmas(wordZipfTopLemmas, data.top_lemmas, languageLabel(data.language));
+    }
+
+    function wordDistinctiveCell(book) {
+      const cell = document.createElement("div");
+      cell.className = "word-distinctive";
+      if (book.distinctive) {
+        const badge = document.createElement("span");
+        badge.className = "word-distinctive-badge";
+        badge.textContent = `✦ ${wordNumber(book.lift)}×`;
+        badge.title = `${wordNumber(book.peer_rate_per_10000)} per 10,000 words in other books; `
+          + `${wordNumber(book.rate_per_10000)} here`;
+        cell.append(badge);
+        return cell;
+      }
+      const muted = document.createElement("span");
+      muted.className = "word-distinctive-muted";
+      if (book.comparison_status === "filtered") {
+        muted.textContent = "Filtered";
+        muted.title = "Forms are stopwords or too short, so distinctiveness is not evaluated.";
+      } else if (book.comparison_status === "insufficient_peers") {
+        muted.textContent = "Needs peers";
+        muted.title = "Needs at least 3 other books with the same language and lemmatizer.";
+      } else if (book.comparison_status === "no_baseline") {
+        muted.textContent = "No baseline";
+        muted.title = "Distinctive word data has not been prepared for this cohort.";
+      } else if (book.comparison_status === "no_baseline_data") {
+        muted.textContent = "Rebuild needed";
+        muted.title = "The baseline has no saved row for this lemma; rebuild distinctive word data.";
+      } else {
+        muted.textContent = "Not distinctive";
+        muted.title = book.peer_rate_per_10000 !== null
+          ? `${wordNumber(book.peer_rate_per_10000)} per 10,000 words in other books; `
+            + `${wordNumber(book.rate_per_10000)} here`
+          : "";
+      }
+      cell.append(muted);
+      return cell;
+    }
+
+    function renderWordBooks() {
+      const profile = currentWordProfile;
+      if (!profile) return;
+      wordBooksSection.hidden = false;
+      const allBooks = Array.isArray(profile.books) ? profile.books : [];
+      const distinctiveOnly = wordBooksDistinctive.checked;
+      const visible = distinctiveOnly
+        ? allBooks.filter((book) => book.distinctive)
+        : [...allBooks];
+      const sortKey = wordBookSortKey;
+      const value = (book) => {
+        if (sortKey === "count") return book.occurrences;
+        if (sortKey === "lift") return book.lift ?? -1;
+        if (sortKey === "title") return book.title.toLocaleLowerCase();
+        return book.rate_per_10000;
+      };
+      visible.sort((left, right) => {
+        const leftValue = value(left);
+        const rightValue = value(right);
+        const order = typeof leftValue === "string"
+          ? leftValue.localeCompare(rightValue)
+          : leftValue - rightValue;
+        return (sortKey === "title" ? order : -order)
+          || left.title.localeCompare(right.title)
+          || String(left.book_id).localeCompare(String(right.book_id), undefined, { numeric: true });
+      });
+      wordBooksStatus.classList.remove("error");
+      wordBooksStatus.textContent = visible.length
+        ? `Showing ${visible.length} of ${allBooks.length} ${allBooks.length === 1 ? "book" : "books"}.`
+        : distinctiveOnly
+          ? "No books are distinctive for this word."
+          : "No books contain this word.";
+      const table = document.createElement("table");
+      table.className = "word-table";
+      const head = table.createTHead().insertRow();
+      for (const label of ["Book", "Occurrences", "Rate / 10k", "Distinctive", "Forms"]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = label;
+        head.append(cell);
+      }
+      const body = table.createTBody();
+      for (const book of visible) {
+        const row = body.insertRow();
+        const titleCell = row.insertCell();
+        const libraryBook = books.find((item) => String(item.id) === String(book.book_id) && item.supported);
+        if (libraryBook) {
+          const link = document.createElement("a");
+          link.href = bookUrl(book.book_id);
+          link.className = "word-book-title";
+          link.textContent = book.title;
+          link.addEventListener("click", (event) => {
+            followInternalLink(event, bookUrl(book.book_id), true);
+          });
+          titleCell.append(link);
+        } else {
+          const title = document.createElement("span");
+          title.className = "word-book-title";
+          title.textContent = book.title;
+          titleCell.append(title);
+        }
+        const author = document.createElement("span");
+        author.className = "word-book-author";
+        author.textContent = book.author;
+        titleCell.append(author);
+
+        const occurrencesCell = row.insertCell();
+        occurrencesCell.textContent = book.occurrences.toLocaleString();
+        if (book.content_occurrences !== book.occurrences) {
+          const content = document.createElement("span");
+          content.className = "word-book-content";
+          content.textContent = ` (${book.content_occurrences.toLocaleString()} content)`;
+          content.title = "Occurrences in forms used for distinctiveness; stopwords and one-character forms are excluded.";
+          occurrencesCell.append(content);
+        }
+        row.insertCell().textContent = wordNumber(book.rate_per_10000);
+        row.insertCell().append(wordDistinctiveCell(book));
+
+        const formsCell = row.insertCell();
+        const formsText = document.createElement("div");
+        formsText.className = "word-book-forms";
+        formsText.textContent = (book.forms || [])
+          .map((form) => `${form.form} (${form.count.toLocaleString()})`)
+          .join(" · ");
+        if (book.forms_truncated) formsText.textContent += " · …";
+        formsCell.append(formsText);
+      }
+      wordBooksTable.replaceChildren(table);
+    }
+
+    function renderWordForms(profile) {
+      const forms = Array.isArray(profile.forms) ? profile.forms : [];
+      wordFormsSection.hidden = forms.length === 0;
+      wordForms.replaceChildren();
+      if (!forms.length) return;
+      const table = document.createElement("table");
+      table.className = "word-table word-forms-table";
+      const head = table.createTHead().insertRow();
+      for (const label of ["Form", "Occurrences", "Books", "Status"]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = label;
+        head.append(cell);
+      }
+      const body = table.createTBody();
+      for (const form of forms) {
+        const row = body.insertRow();
+        row.insertCell().textContent = form.form;
+        row.insertCell().textContent = form.count.toLocaleString();
+        row.insertCell().textContent = form.book_count == null ? "—" : form.book_count.toLocaleString();
+        const status = row.insertCell();
+        const label = document.createElement("span");
+        label.className = form.eligible ? "word-distinctive-muted" : "word-form filtered";
+        label.textContent = form.eligible ? "Content" : "Filtered (stopword/short)";
+        status.append(label);
+      }
+      wordForms.append(table);
+      if (profile.forms_truncated) {
+        const note = document.createElement("p");
+        note.className = "database-note";
+        note.textContent = "Showing the 100 most frequent forms.";
+        wordForms.append(note);
+      }
+    }
+
+    function renderWordProfile(profile) {
+      currentWordProfile = profile;
+      wordProfileSection.hidden = false;
+      wordProfileStatus.classList.remove("error");
+      wordProfileStatus.textContent = "";
+      wordProfileTitle.textContent = profile.lemma;
+      const parts = (profile.parts_of_speech || []).map((part) => part.pos);
+      wordProfileMeta.textContent = `${languageLabel(profile.language)}`
+        + (parts.length ? ` · ${parts.join(", ")}` : "");
+      wordCountNote.textContent = `Counts include every form, including stopwords. `
+        + `${profile.summary.content_occurrences.toLocaleString()} of `
+        + `${profile.summary.total_occurrences.toLocaleString()} occurrences are content forms `
+        + "used for distinctiveness.";
+      renderWordSummary(profile);
+      renderWordDistinctiveness(profile);
+      wordZipfSection.hidden = false;
+      renderWordZipf();
+      renderWordBooks();
+      renderWordForms(profile);
+    }
+
+    async function loadWordProfile(target) {
+      const version = ++wordProfileRequestVersion;
+      clearWordProfileDetails();
+      wordProfileSection.hidden = false;
+      wordProfileTitle.textContent = target.lemma;
+      wordProfileMeta.textContent = languageLabel(target.language);
+      wordProfileStatus.classList.remove("error");
+      wordProfileStatus.textContent = "Loading saved word statistics…";
+      const params = new URLSearchParams({
+        lemma: target.lemma,
+        language: target.language,
+      });
+      const [profileResult, zipfResult] = await Promise.allSettled([
+        api(`/api/words/profile?${params}`),
+        api(`/api/library/zipf?language=${encodeURIComponent(target.language)}`),
+      ]);
+      if (
+        version !== wordProfileRequestVersion
+        || !activeWord
+        || activeWord.lemma !== target.lemma
+        || activeWord.language !== target.language
+      ) return;
+      if (profileResult.status !== "fulfilled") {
+        wordProfileStatus.classList.add("error");
+        wordProfileStatus.textContent = `Could not load this word: ${profileResult.reason.message}`;
+        clearWordProfileDetails();
+        wordProfileSection.hidden = false;
+        wordProfileTitle.textContent = target.lemma;
+        wordProfileMeta.textContent = languageLabel(target.language);
+        return;
+      }
+      currentWordZipf = zipfResult.status === "fulfilled" ? zipfResult.value : null;
+      renderWordProfile(profileResult.value);
+    }
+
+    function applyWordsUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const query = params.get("q") || "";
+      const language = params.get("language") || "";
+      const lemma = params.get("lemma") || "";
+      wordSearch.value = query;
+      if (language) ensureWordLanguageOption(language);
+      wordLanguage.value = language;
+      void loadWordLanguages();
+
+      if (query.trim().length >= 2) {
+        void runWordSearch(query);
+      } else {
+        clearWordResults();
+        wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.textContent = wordSearch.disabled
+          ? ""
+          : "Type at least two characters to search saved words.";
+      }
+
+      if (lemma && language) {
+        const target = { lemma, language };
+        if (
+          !activeWord
+          || activeWord.lemma !== lemma
+          || activeWord.language !== language
+          || !currentWordProfile
+        ) {
+          activeWord = target;
+          void loadWordProfile(target);
+        } else {
+          renderWordProfile(currentWordProfile);
+        }
+      } else {
+        activeWord = null;
+        clearWordProfile();
+      }
+      lastWordsUrl = wordsUrl();
+      updateTabLinks();
+    }
+
     function renderBarChart(target, rows, formatValue) {
       target.replaceChildren();
       if (!rows.length) {
@@ -1342,7 +2058,7 @@
         + rows.map((item) => `${item.lemma} (${item.rank})`).join(" · ");
     }
 
-    function renderZipfLegend(target, series, { ideal = false } = {}) {
+    function renderZipfLegend(target, series, { ideal = false, focus = null } = {}) {
       target.replaceChildren();
       for (const item of series) {
         const entry = document.createElement("span");
@@ -1352,6 +2068,16 @@
         swatch.style.background = item.color;
         const label = document.createElement("span");
         label.textContent = item.label;
+        entry.append(swatch, label);
+        target.append(entry);
+      }
+      if (focus) {
+        const entry = document.createElement("span");
+        entry.className = "zipf-legend-item";
+        const swatch = document.createElement("span");
+        swatch.className = "zipf-legend-swatch focus";
+        const label = document.createElement("span");
+        label.textContent = `${focus.lemma || "Selected word"} (selected)`;
         entry.append(swatch, label);
         target.append(entry);
       }
@@ -1367,7 +2093,7 @@
       }
     }
 
-    function renderZipfChart(target, series, { ariaLabel } = {}) {
+    function renderZipfChart(target, series, { ariaLabel, focus = null } = {}) {
       target.replaceChildren();
       const visible = series.filter((item) => Array.isArray(item.points) && item.points.length);
       if (!visible.length) {
@@ -1380,14 +2106,22 @@
       }
 
       const allPoints = visible.flatMap((item) => item.points);
+      const focusRank = Number(focus?.rank);
+      const focusFrequency = Number(focus?.frequency_per_million);
       const xMaxPower = Math.max(
         1,
-        Math.ceil(Math.max(...allPoints.map((point) => Math.log10(Math.max(1, point.rank_max || point.rank))))),
+        Math.ceil(Math.max(
+          ...allPoints.map((point) => Math.log10(Math.max(1, point.rank_max || point.rank))),
+          Number.isFinite(focusRank) ? Math.log10(Math.max(1, focusRank)) : 1,
+        )),
       );
       const yValues = allPoints
         .map((point) => Number(point.frequency_per_million))
         .filter((value) => Number.isFinite(value) && value > 0)
         .map((value) => Math.log10(value));
+      if (Number.isFinite(focusFrequency) && focusFrequency > 0) {
+        yValues.push(Math.log10(focusFrequency));
+      }
       let yMinPower = yValues.length ? Math.floor(Math.min(...yValues)) : 0;
       let yMaxPower = yValues.length ? Math.ceil(Math.max(...yValues)) : 1;
       if (yMaxPower <= yMinPower) {
@@ -1583,6 +2317,51 @@
       const displayLemma = (lemma) => (
         lemma.length > 18 ? `${lemma.slice(0, 17)}…` : lemma
       );
+      if (Number.isFinite(focusRank) && Number.isFinite(focusFrequency) && focusFrequency > 0) {
+        const focusX = x(focusRank);
+        const focusY = y(focusFrequency);
+        const focusTitle = `${focus.lemma}: rank ${focusRank}, `
+          + `${zipfNumber(focusFrequency)} per million`
+          + (Number.isFinite(Number(focus.occurrences))
+            ? `, ${zipfNumber(focus.occurrences, 0)} occurrences`
+            : "");
+        svg.append(zipfSvgElement("line", {
+          x1: focusX, y1: margin.top, x2: focusX, y2: margin.top + innerHeight,
+          class: "zipf-focus-line",
+        }));
+        svg.append(zipfSvgElement("circle", {
+          cx: focusX, cy: focusY, r: 7, class: "zipf-focus-ring",
+        }));
+        const point = zipfSvgElement("circle", {
+          cx: focusX, cy: focusY, r: 4, class: "zipf-focus-point",
+        });
+        const pointTitle = zipfSvgElement("title");
+        pointTitle.textContent = focusTitle;
+        point.append(pointTitle);
+        svg.append(point);
+        const placedFocus = placeLabel({
+          pointX: focusX,
+          pointY: focusY,
+          display: `${displayLemma(String(focus.lemma || "Selected word"))} · #${focusRank}`,
+          titleText: focusTitle,
+          className: "zipf-focus-label",
+          markerColor: null,
+        });
+        if (!placedFocus) {
+          const anchorEnd = focusX > margin.left + innerWidth / 2;
+          const label = zipfSvgElement("text", {
+            x: focusX + (anchorEnd ? -6 : 6),
+            y: Math.max(margin.top + 12, Math.min(margin.top + innerHeight - 4, focusY - 8)),
+            class: "zipf-focus-label",
+            "text-anchor": anchorEnd ? "end" : "start",
+          });
+          label.textContent = `${displayLemma(String(focus.lemma || "Selected word"))} · #${focusRank}`;
+          const title = zipfSvgElement("title");
+          title.textContent = focusTitle;
+          label.append(title);
+          svg.append(label);
+        }
+      }
       const topLemmas = Array.isArray(primary.topLemmas)
         ? primary.topLemmas.slice(0, 5)
         : [];
@@ -1921,7 +2700,11 @@
       rows.forEach((item, index) => {
         const label = useLemmas ? item.lemma : item.word;
         const weight = maxLog === minLog ? 0.5 : (Math.log(item.count) - minLog) / (maxLog - minLog);
-        const term = document.createElement("span");
+        const wordUrl = wordLookupUrl(label, currentAnalysisView?.language || "", {
+          profile: useLemmas,
+        });
+        const term = document.createElement("a");
+        term.href = wordUrl;
         term.className = "word-cloud-term";
         term.dataset.weight = String(weight);
         term.style.setProperty("--term-color", colors[index % colors.length]);
@@ -1931,8 +2714,11 @@
         if (peerData) {
           term.title += `; ${peerData.peer_rate_per_10000.toFixed(1)} per 10,000 words in other books (${peerData.lift.toFixed(1)}× here)`;
         }
-        term.setAttribute("role", "listitem");
-        term.setAttribute("aria-label", `${label}, ${item.count.toLocaleString()} occurrences`);
+        term.setAttribute(
+          "aria-label",
+          `${label}, ${item.count.toLocaleString()} occurrences; open word statistics`,
+        );
+        term.addEventListener("click", (event) => followInternalLink(event, wordUrl, true));
         target.append(term);
       });
       layoutWordCloud(target);
@@ -2062,9 +2848,21 @@
         const lemmaCell = row.insertCell();
         const lemmaLabel = document.createElement("div");
         lemmaLabel.className = "lemma-label";
-        const lemmaText = document.createElement("span");
-        lemmaText.textContent = label ?? "—";
-        lemmaLabel.append(lemmaText);
+        if (label) {
+          const wordUrl = wordLookupUrl(label, currentAnalysisView?.language || "", {
+            profile: useLemmas,
+          });
+          const lemmaLink = document.createElement("a");
+          lemmaLink.href = wordUrl;
+          lemmaLink.className = "lemma-word-link";
+          lemmaLink.textContent = label;
+          lemmaLink.addEventListener("click", (event) => followInternalLink(event, wordUrl, true));
+          lemmaLabel.append(lemmaLink);
+        } else {
+          const lemmaText = document.createElement("span");
+          lemmaText.textContent = "—";
+          lemmaLabel.append(lemmaText);
+        }
         const peerData = distinctiveDataFor(item, comparison);
         if (peerData?.distinctive) {
           const marker = document.createElement("span");
@@ -2183,7 +2981,7 @@
       if (currentBookZipf) renderBookZipf();
     }
 
-    function renderAnalysisResult(analysis, title, note, statusMessage, bookId) {
+    function renderAnalysisResult(analysis, title, note, statusMessage, bookId, language = "") {
       const statistics = analysis.statistics;
       const frequencies = analysis.frequencies || [];
       const lemmaFrequencies = analysis.lemma_frequencies || [];
@@ -2191,6 +2989,7 @@
         bookId: String(bookId),
         frequencies,
         lemmaFrequencies,
+        language: analysis.lemmatizer?.language || language || "",
         totalWords: statistics.total_words || 0,
         comparison: null,
       };
@@ -2250,6 +3049,7 @@
             ? `Analysis of “${activeAnalysisBook.title}” is still in progress.`
             : "Saved analysis loaded.",
           book.id,
+          saved.book?.language || "",
         );
       } catch (error) {
         if (version !== savedAnalysisLoadVersion || selectedBookId !== requestedBookId) return;
@@ -2358,6 +3158,9 @@
           ? result.grimmory_author_ids : {};
         libraryLoaded = true;
         renderComparison();
+        if (routeFromLocation().view === "words" && currentWordProfile) {
+          renderWordBooks();
+        }
         bookSearch.disabled = epubBooks().length === 0;
         renderLanguageFilter();
         if (routeFromLocation().view === "analysis") {
@@ -2953,6 +3756,30 @@
     comparisonLanguage.addEventListener("change", () => updateComparisonUrl());
     comparisonMetric.addEventListener("change", () => updateComparisonUrl());
     comparisonRetry.addEventListener("click", () => { void loadComparisonBooks(); });
+    wordSearch.addEventListener("input", () => {
+      activeWord = null;
+      clearWordProfile();
+      scheduleWordSearch();
+    });
+    wordLanguage.addEventListener("change", () => {
+      activeWord = null;
+      clearWordProfile();
+      updateWordsUrl(true);
+      if (wordSearch.value.trim().length >= 2) {
+        void runWordSearch(wordSearch.value);
+      } else {
+        clearWordResults();
+        wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.textContent = wordSearch.disabled
+          ? ""
+          : "Type at least two characters to search saved words.";
+      }
+    });
+    wordBooksSort.addEventListener("change", () => {
+      wordBookSortKey = wordBooksSort.value;
+      renderWordBooks();
+    });
+    wordBooksDistinctive.addEventListener("change", renderWordBooks);
     rebuildDistinctiveButton.addEventListener("click", () => { void startDistinctiveRebuild(); });
     window.addEventListener("popstate", () => applyRoute());
 
@@ -3007,6 +3834,7 @@
             `Analysis complete for “${result.book.title}”. Results were saved.`,
             "Analysis complete and saved.",
             book.id,
+            result.book?.language || "",
           );
         }
         saved = true;

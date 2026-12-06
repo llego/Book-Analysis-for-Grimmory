@@ -29,6 +29,7 @@ from storage.models import (
 from storage.distinctive import (
     BaselineContribution,
     apply_distinctive_contribution,
+    distinctiveness_stats,
     rebuild_distinctive_baselines,
 )
 from storage.repository import AnalysisRepository
@@ -517,6 +518,29 @@ def test_comparison_uses_replacement_even_with_the_same_timestamp(tmp_path, monk
         assert session.get(AnalysisRun, first) is None
         session.get(AnalysisRun, second).created_at = datetime(2022, 1, 1)
     assert repository.list_comparison_books()[0]["statistics"]["total_words"] == 20
+
+
+def test_distinctiveness_stats_require_three_peer_books():
+    # Two peers at 10 per 10,000 words would otherwise produce a huge lift.
+    too_few = distinctiveness_stats(
+        count=10,
+        total_words=100,
+        peer_rate_sum=1020.0,
+        peer_book_count=3,
+        peer_containing_books=2,
+    )
+    assert too_few["distinctive"] is False
+    assert too_few["lift"] == 91.0
+
+    enough = distinctiveness_stats(
+        count=10,
+        total_words=100,
+        peer_rate_sum=1030.0,
+        peer_book_count=4,
+        peer_containing_books=3,
+    )
+    assert enough["distinctive"] is True
+    assert enough["lift"] == 91.0
 
 
 def test_distinctive_lemma_stats_use_latest_compatible_peer_books(tmp_path):
