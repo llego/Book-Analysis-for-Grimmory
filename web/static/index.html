@@ -194,9 +194,6 @@
     .word-forms-table td:last-child, .word-forms-table th:last-child { text-align: left; }
     .word-form { white-space: nowrap; }
     .word-form.filtered { color: #8e8b89; font-style: italic; }
-    .word-pos-list { display: flex; flex-wrap: wrap; gap: .45rem; }
-    .word-pos-chip { display: inline-flex; align-items: baseline; gap: .4rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: #141518; color: var(--muted); font-size: .78rem; }
-    .word-pos-chip strong { color: #f3f0e9; font-size: .82rem; }
     @media (max-width: 34rem) {
       .words-filter { grid-template-columns: 1fr; }
       .word-result-match { flex-basis: 100%; margin-left: 0; }
@@ -545,48 +542,43 @@
         <p id="word-count-note" class="footnote word-count-note"></p>
         <div id="word-profile-summary" class="stats"></div>
         <p id="word-distinctive-note" class="filter-note" role="status" aria-live="polite"></p>
+      </section>
 
-        <section id="word-zipf-section" aria-labelledby="word-zipf-heading">
-          <h3 id="word-zipf-heading" class="database-subheading">Zipf position</h3>
-          <p class="chart-caption">Library lemma rank versus frequency per million tokens on log–log axes. The selected word is marked at its exact rank and frequency.</p>
-          <p id="word-zipf-status" class="database-status" role="status" aria-live="polite"></p>
-          <p id="word-zipf-fit" class="zipf-fit"></p>
-          <div id="word-zipf-chart" class="zipf-chart" role="img" aria-label="Selected lemma on the library rank-frequency distribution"></div>
-          <div id="word-zipf-legend" class="zipf-legend"></div>
-          <p id="word-zipf-top-lemmas" class="zipf-top-lemmas"></p>
-        </section>
+      <section id="word-zipf-section" aria-labelledby="word-zipf-heading" hidden>
+        <h2 id="word-zipf-heading">Zipf position</h2>
+        <p class="chart-caption">Library lemma rank versus frequency per million tokens on log–log axes. The selected word is marked at its exact rank and frequency.</p>
+        <p id="word-zipf-status" class="database-status" role="status" aria-live="polite"></p>
+        <p id="word-zipf-fit" class="zipf-fit"></p>
+        <div id="word-zipf-chart" class="zipf-chart" role="img" aria-label="Selected lemma on the library rank-frequency distribution"></div>
+        <div id="word-zipf-legend" class="zipf-legend"></div>
+        <p id="word-zipf-top-lemmas" class="zipf-top-lemmas"></p>
+      </section>
 
-        <section id="word-books-section" aria-labelledby="word-books-heading">
-          <div class="panel-heading">
-            <h3 id="word-books-heading" class="database-subheading">Books</h3>
-            <div class="words-controls">
-              <label class="zipf-toggle" for="word-books-distinctive">
-                <input id="word-books-distinctive" type="checkbox">
-                <span>Distinctive only</span>
-              </label>
-              <label class="zipf-select" for="word-books-sort">Sort
-                <select id="word-books-sort">
-                  <option value="rate">Rate per 10,000 words</option>
-                  <option value="count">Occurrences</option>
-                  <option value="lift">Distinctiveness lift</option>
-                  <option value="title">Title</option>
-                </select>
-              </label>
-            </div>
+      <section id="word-books-section" aria-labelledby="word-books-heading" hidden>
+        <div class="panel-heading">
+          <h2 id="word-books-heading">Books</h2>
+          <div class="words-controls">
+            <label class="zipf-toggle" for="word-books-distinctive">
+              <input id="word-books-distinctive" type="checkbox">
+              <span>Distinctive only</span>
+            </label>
+            <label class="zipf-select" for="word-books-sort">Sort
+              <select id="word-books-sort">
+                <option value="rate">Rate per 10,000 words</option>
+                <option value="count">Occurrences</option>
+                <option value="lift">Distinctiveness lift</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
           </div>
-          <p id="word-books-status" class="database-status" role="status" aria-live="polite"></p>
-          <div id="word-books-table" class="table-wrap word-books-table"></div>
-        </section>
+        </div>
+        <p id="word-books-status" class="database-status" role="status" aria-live="polite"></p>
+        <div id="word-books-table" class="table-wrap word-books-table"></div>
+      </section>
 
-        <section id="word-forms-section" aria-labelledby="word-forms-heading">
-          <h3 id="word-forms-heading" class="database-subheading">Forms</h3>
-          <div id="word-forms" class="table-wrap"></div>
-        </section>
-
-        <section id="word-pos-section" aria-labelledby="word-pos-heading">
-          <h3 id="word-pos-heading" class="database-subheading">Parts of speech</h3>
-          <div id="word-pos" class="word-pos-list"></div>
-        </section>
+      <section id="word-forms-section" aria-labelledby="word-forms-heading" hidden>
+        <h2 id="word-forms-heading">Forms</h2>
+        <div id="word-forms" class="table-wrap"></div>
       </section>
     </div>
 
@@ -669,8 +661,6 @@
     const wordBooksTable = document.getElementById("word-books-table");
     const wordFormsSection = document.getElementById("word-forms-section");
     const wordForms = document.getElementById("word-forms");
-    const wordPosSection = document.getElementById("word-pos-section");
-    const wordPos = document.getElementById("word-pos");
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     const comparisonPanel = document.getElementById("panel-comparison");
     const comparisonSearch = document.getElementById("comparison-search");
@@ -1542,8 +1532,6 @@
       wordBooksStatus.textContent = "";
       wordFormsSection.hidden = true;
       wordForms.replaceChildren();
-      wordPosSection.hidden = true;
-      wordPos.replaceChildren();
     }
 
     function clearWordProfile() {
@@ -1825,22 +1813,6 @@
       }
     }
 
-    function renderWordPos(profile) {
-      const parts = Array.isArray(profile.parts_of_speech) ? profile.parts_of_speech : [];
-      wordPosSection.hidden = parts.length === 0;
-      wordPos.replaceChildren();
-      for (const part of parts) {
-        const chip = document.createElement("span");
-        chip.className = "word-pos-chip";
-        const label = document.createElement("strong");
-        label.textContent = part.pos;
-        const count = document.createElement("span");
-        count.textContent = `${part.occurrences.toLocaleString()} occurrences`;
-        chip.append(label, count);
-        wordPos.append(chip);
-      }
-    }
-
     function renderWordProfile(profile) {
       currentWordProfile = profile;
       wordProfileSection.hidden = false;
@@ -1860,7 +1832,6 @@
       renderWordZipf();
       renderWordBooks();
       renderWordForms(profile);
-      renderWordPos(profile);
     }
 
     async function loadWordProfile(target) {
