@@ -142,6 +142,38 @@ def persist_comparison_book(
     )
 
 
+def save_zipf_book(repository, book_id, counts, *, language="en", total_words=None):
+    """Persist a run with exact lemma counts and optional POS splits."""
+    entries = []
+    for key, count in counts.items():
+        lemma, pos = key if isinstance(key, tuple) else (key, "NOUN")
+        entries.append({
+            "lemma": lemma,
+            "pos": pos,
+            "count": count,
+            "document_frequency": 1,
+            "forms": [{"form": lemma, "count": count}],
+        })
+    if total_words is None:
+        total_words = sum(item["count"] for item in entries)
+    if sum(item["count"] for item in entries) != total_words:
+        raise ValueError("Fixture counts must match total words")
+    return repository.persist_analysis(
+        book={
+            "id": book_id,
+            "title": f"Fixture {book_id}",
+            "author": "Fixture Author",
+            "language": language,
+        },
+        source_sha256=f"{int(book_id):064x}",
+        analysis_payload={
+            "statistics": {"total_words": total_words},
+            "lemmatizer": {"name": "wordnet", "version": "3.0"},
+        },
+        lexical_index=entries,
+    )
+
+
 def test_persists_full_lexicon_forms_results_and_author_link(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
@@ -629,6 +661,24 @@ def test_distinctive_comparison_uses_filtered_forms_and_equal_weighted_peers(tmp
     assert "storm" in {item["lemma"] for item in comparison["distinctive_lemmas"]}
 
 
+def test_distinctive_rows_include_full_book_zipf_rank(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    persist_comparison_book(
+        repository, 1, {"the": 60, "lemon": 30, "common": 10}, total_words=100
+    )
+    for book_id in (2, 3, 4):
+        persist_comparison_book(repository, book_id, {"lemon": 5})
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+
+    assert comparison["available"] is True
+    lemon = next(
+        item for item in comparison["distinctive_lemmas"] if item["lemma"] == "lemon"
+    )
+    assert lemon["zipf_rank"] == 2
+    assert lemon["frequency_per_million"] == 300000.0
+
+
 def test_distinctive_comparison_matches_null_lemmatizer_versions(tmp_path):
     repository, _sessions = make_repository(tmp_path)
     persist_comparison_book(repository, 1, {"lemon": 50}, lemmatizer_version=None)
@@ -809,6 +859,180 @@ def test_distinctive_baseline_moves_when_analysis_language_changes(tmp_path):
     comparison = repository.get_distinctive_lemma_stats(1)
     assert comparison["available"] is False
     assert comparison["peer_books"] == 0
+
+
+def test_book_zipf_bins_merge_pos_and_cover_the_full_distribution(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    save_zipf_book(repository, 1, {
+        ("the", "DET"): 40,
+        ("common", "NOUN"): 30,
+        ("rare", "NOUN"): 20,
+        ("rare", "VERB"): 10,
+    })
+
+    result = repository.get_book_zipf(1, bins_per_decade=100)
+
+    assert result["book_id"] == "1"
+    assert result["language"] == "en"
+    assert result["book"]["total_tokens"] == 100
+    assert result["book"]["unique_lemmas"] == 3
+    assert [
+        (item["rank"], item["rank_min"], item["rank_max"],
+         item["lemma_count"], item["occurrences"])
+        for item in result["book"]["series"]
+    ] == [
+        (1.0, 1, 1, 1, 40),
+        (2.0, 2, 2, 1, 30),
+        (3.0, 3, 3, 1, 30),
+    ]
+    assert result["book"]["series"][2]["frequency_per_million"] == 300000.0
+    assert all(item["sample_lemma"] for item in result["book"]["series"])
+    assert result["book"]["series"][0]["sample_lemma"] == "the"
+    top_lemmas = result["book"]["top_lemmas"]
+    assert [item["rank"] for item in top_lemmas] == [1, 2, 3]
+    assert [item["occurrences"] for item in top_lemmas] == [40, 30, 30]
+    assert top_lemmas[0]["lemma"] == "the"
+    assert top_lemmas[0]["frequency_per_million"] == 400000.0
+
+
+def test_zipf_decade_boundaries_and_library_aggregation_are_token_weighted(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    save_zipf_book(repository, 1, {"alpha": 60, "beta": 40})
+    save_zipf_book(repository, 2, {"alpha": 10, "gamma": 90})
+    save_zipf_book(repository, 3, {"delta": 5}, language="fi")
+
+    english = repository.get_library_zipf("en", bins_per_decade=100)
+
+    assert english["books"] == 2
+    assert english["total_tokens"] == 200
+    assert english["unique_lemmas"] == 3
+    assert [
+        (item["rank"], item["occurrences"], item["lemma_count"])
+        for item in english["series"]
+    ] == [(1.0, 90, 1), (2.0, 70, 1), (3.0, 40, 1)]
+    assert english["series"][1]["frequency_per_million"] == 350000.0
+    assert [item["sample_lemma"] for item in english["series"]] == [
+        "gamma", "alpha", "beta"
+    ]
+    assert [
+        (item["lemma"], item["rank"], item["occurrences"])
+        for item in english["top_lemmas"]
+    ] == [("gamma", 1, 90), ("alpha", 2, 70), ("beta", 3, 40)]
+
+    finnish = repository.get_library_zipf("fi")
+    assert finnish["books"] == 1
+    assert finnish["total_tokens"] == 5
+    assert repository.list_zipf_languages() == [
+        {"language": "en", "books": 2, "total_tokens": 200},
+        {"language": "fi", "books": 1, "total_tokens": 5},
+    ]
+
+
+def test_zipf_bins_keep_exact_decade_boundaries(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    save_zipf_book(
+        repository,
+        1,
+        {f"word-{index:03d}": 101 - index for index in range(1, 101)},
+    )
+
+    result = repository.get_book_zipf(1, bins_per_decade=1)
+
+    assert [
+        (item["rank_min"], item["rank_max"], item["lemma_count"])
+        for item in result["book"]["series"]
+    ] == [(1, 9, 9), (10, 99, 90), (100, 100, 1)]
+    assert sum(item["lemma_count"] for item in result["book"]["series"]) == 100
+    assert sum(item["occurrences"] for item in result["book"]["series"]) == 5050
+
+
+def test_zipf_library_uses_the_newest_run_across_languages(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy-zipf-runs.db'}")
+    metadata = MetaData()
+    for table in Base.metadata.sorted_tables:
+        table.to_metadata(metadata)
+    runs = metadata.tables["analysis_run"]
+    runs.constraints.remove(next(
+        constraint for constraint in runs.constraints
+        if isinstance(constraint, UniqueConstraint) and constraint.name == "uq_analysis_run_book"
+    ))
+    metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, expire_on_commit=False)
+
+    with sessions.begin() as session:
+        old_run = AnalysisRun(
+            id="old", grimmory_book_id="1", title="Fixture", author_display="Author",
+            metadata_snapshot={}, language_code="en", source_sha256="a" * 64,
+            analyzer_version="1", lemmatizer_name="fixture", total_words=10,
+            total_chapters=1, created_at=datetime(2020, 1, 1),
+        )
+        new_run = AnalysisRun(
+            id="new", grimmory_book_id="1", title="Fixture", author_display="Author",
+            metadata_snapshot={}, language_code="fi", source_sha256="b" * 64,
+            analyzer_version="1", lemmatizer_name="fixture", total_words=20,
+            total_chapters=1, created_at=datetime(2021, 1, 1),
+        )
+        old_word = Word(
+            language_code="en", lemma="old", lemma_hash="old-hash", pos="NOUN"
+        )
+        new_word = Word(
+            language_code="fi", lemma="new", lemma_hash="new-hash", pos="NOUN"
+        )
+        session.add_all([old_run, new_run, old_word, new_word])
+        session.flush()
+        session.add_all([
+            BookWord(
+                analysis_run_id=old_run.id, word_id=old_word.id, occurrences=10,
+                relative_frequency=1.0, document_frequency=1,
+            ),
+            BookWord(
+                analysis_run_id=new_run.id, word_id=new_word.id, occurrences=20,
+                relative_frequency=1.0, document_frequency=1,
+            ),
+        ])
+
+    repository = AnalysisRepository(sessions)
+    english = repository.get_library_zipf("en")
+    finnish = repository.get_library_zipf("fi")
+
+    assert english["books"] == 0
+    assert english["total_tokens"] == 0
+    assert english["series"] == []
+    assert finnish["books"] == 1
+    assert finnish["total_tokens"] == 20
+    assert finnish["series"][0]["occurrences"] == 20
+
+
+def test_zipf_library_cache_invalidates_when_an_analysis_changes(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+    save_zipf_book(repository, 1, {"alpha": 60, "beta": 40})
+
+    first = repository.get_library_zipf("en")
+    assert first["books"] == 1
+    assert first["total_tokens"] == 100
+
+    save_zipf_book(repository, 2, {"alpha": 10, "gamma": 90})
+    second = repository.get_library_zipf("en")
+
+    assert second["books"] == 2
+    assert second["total_tokens"] == 200
+    assert second["series"][0]["occurrences"] == 90
+
+
+def test_zipf_queries_return_empty_or_missing_data(tmp_path):
+    repository, _sessions = make_repository(tmp_path)
+
+    assert repository.get_book_zipf(999) is None
+    assert repository.get_library_zipf("en") == {
+        "language": "en",
+        "books": 0,
+        "bins_per_decade": 10,
+        "total_tokens": 0,
+        "unique_lemmas": 0,
+        "top_lemmas": [],
+        "series": [],
+    }
+    assert repository.list_zipf_languages() == []
 
 
 def test_database_url_rejects_grimmory_database(monkeypatch):

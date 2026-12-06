@@ -21,6 +21,7 @@ from sqlalchemy.exc import DataError, IntegrityError
 from analyzer.basic_stats import calculate_basic_statistics
 from analyzer.engine import EbookAnalysisEngine
 from analyzer.frequency import calculate_word_frequencies
+from analyzer.nltk_helper import normalize_language_code
 from integrations.grimmory import GrimmoryClient, GrimmoryError, get_public_grimmory_url
 from web.analysis_progress import AnalysisProgressStore
 from web.library_analysis import LibraryAnalysisWorker
@@ -114,6 +115,7 @@ def _user_error(e: Exception) -> HTTPException:
 @app.get("/books/{book_id:int}", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/compare", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/library-analysis", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/database", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     with open("web/static/index.html", "r", encoding="utf-8") as f:
         return f.read()
@@ -550,6 +552,56 @@ async def list_comparison_books():
             detail="Saved analysis storage is unavailable or not initialized.",
         ) from exc
     return {"books": books}
+
+
+@app.get("/api/books/{book_id}/zipf")
+async def get_book_zipf(book_id: int):
+    try:
+        repository = get_analysis_repository()
+        result = await asyncio.to_thread(repository.get_book_zipf, book_id)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read Zipf data for book %s", book_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Zipf distribution data is unavailable.",
+        ) from exc
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No saved analysis is available for this book.",
+        )
+    return result
+
+
+@app.get("/api/library/zipf")
+async def get_library_zipf(
+    language: Optional[str] = Query(None, min_length=1, max_length=32),
+):
+    try:
+        repository = get_analysis_repository()
+        if language is None:
+            languages = await asyncio.to_thread(repository.list_zipf_languages)
+            return {"languages": languages}
+        return await asyncio.to_thread(
+            repository.get_library_zipf,
+            normalize_language_code(language),
+        )
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read library Zipf data")
+        raise HTTPException(
+            status_code=503,
+            detail="Library Zipf distribution data is unavailable.",
+        ) from exc
 
 
 @app.get("/api/books/{book_id}/distinctive-lemmas")

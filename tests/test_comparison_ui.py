@@ -25,6 +25,78 @@ COMPARISONS = [
      "statistics": {"total_words": 200, "unique_words": None, "total_chapters": 1}},
 ]
 
+ZIPF_SERIES = [
+    {"rank_min": 1, "rank_max": 1, "rank": 1.0, "lemma_count": 1,
+     "occurrences": 40, "sample_lemma": "the", "sample_rank": 1,
+     "average_count": 40.0, "frequency_per_million": 400000.0},
+    {"rank_min": 2, "rank_max": 3, "rank": 2.45, "lemma_count": 2,
+     "occurrences": 40, "sample_lemma": "of", "sample_rank": 2,
+     "average_count": 20.0, "frequency_per_million": 200000.0},
+    {"rank_min": 4, "rank_max": 5, "rank": 4.47, "lemma_count": 2,
+     "occurrences": 20, "sample_lemma": "to", "sample_rank": 4,
+     "average_count": 10.0, "frequency_per_million": 100000.0},
+    {"rank_min": 6, "rank_max": 10, "rank": 7.75, "lemma_count": 4,
+     "occurrences": 20, "sample_lemma": "word", "sample_rank": 6,
+     "average_count": 5.0, "frequency_per_million": 50000.0},
+]
+ZIPF_TOP_LEMMAS = [
+    {"lemma": "the", "rank": 1, "occurrences": 40, "frequency_per_million": 400000.0},
+    {"lemma": "and", "rank": 2, "occurrences": 30, "frequency_per_million": 300000.0},
+    {"lemma": "of", "rank": 3, "occurrences": 20, "frequency_per_million": 200000.0},
+    {"lemma": "to", "rank": 4, "occurrences": 10, "frequency_per_million": 100000.0},
+    {"lemma": "a", "rank": 5, "occurrences": 10, "frequency_per_million": 100000.0},
+]
+ZIPF_LANGUAGES = [
+    {"language": "en", "books": 2, "total_tokens": 1000},
+    {"language": "fi", "books": 1, "total_tokens": 500},
+]
+ZIPF_DISTINCTIVE = {
+    "available": True,
+    "peer_books": 3,
+    "minimum_occurrences": 5,
+    "minimum_lift": 2,
+    "lemmas": {},
+    "distinctive_lemmas": [
+        {"lemma": lemma, "word": lemma, "count": count,
+         "relative_frequency": 10.0, "lift": lift, "zipf_rank": rank,
+         "frequency_per_million": frequency}
+        for lemma, count, rank, frequency, lift in [
+            ("zeta", 15, 6, 50000.0, 3.1),
+            ("kappa", 14, 7, 45000.0, 3.0),
+            ("lambda", 13, 8, 40000.0, 2.9),
+            ("omega", 12, 9, 35000.0, 2.8),
+            ("sigma", 11, 10, 30000.0, 2.7),
+        ]
+    ],
+}
+
+
+def zipf_library(language="en", books=2, total_tokens=1000):
+    return {
+        "language": language,
+        "books": books,
+        "bins_per_decade": 10,
+        "total_tokens": total_tokens,
+        "unique_lemmas": 22,
+        "top_lemmas": ZIPF_TOP_LEMMAS,
+        "series": ZIPF_SERIES,
+    }
+
+
+def zipf_book(book_id, title, language, total_tokens=100):
+    return {
+        "book_id": str(book_id),
+        "title": title,
+        "language": language,
+        "bins_per_decade": 10,
+        "book": {
+            "total_tokens": total_tokens,
+            "unique_lemmas": 8,
+            "top_lemmas": ZIPF_TOP_LEMMAS,
+            "series": ZIPF_SERIES,
+        },
+    }
+
 
 @pytest.fixture
 def browser_page():
@@ -46,7 +118,7 @@ def ui_origin():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/books", "/compare", "/library-analysis") or path.startswith("/books/"):
+            if path in ("/", "/books", "/compare", "/library-analysis", "/database") or path.startswith("/books/"):
                 body = INDEX_HTML.encode()
                 content_type = "text/html"
             elif path == "/api/books":
@@ -89,7 +161,8 @@ def ui_origin():
 
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
-             origin="http://book-analysis.test", public_url=None, author_ids=None):
+             origin="http://book-analysis.test", public_url=None, author_ids=None,
+             distinctive=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -98,7 +171,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         nonlocal comparison_requests
         path = urlsplit(route.request.url).path
         requests.append((route.request.method, path))
-        if path in ("/", "/books", "/compare", "/library-analysis") or (
+        if path in ("/", "/books", "/compare", "/library-analysis", "/database") or (
             path.startswith("/books/") and path.removeprefix("/books/").isdigit()
         ):
             route.fulfill(status=200, content_type="text/html", body=INDEX_HTML)
@@ -125,8 +198,33 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 "book": {"title": book["title"]},
                 "analysis": {"statistics": {"total_words": book_id * 100}, "frequencies": []},
             }
+        elif path == "/api/database/overview":
+            payload = {
+                "refreshed_at": "2026-12-05T12:00:00+00:00",
+                "summary": {
+                    "data_bytes": 0, "index_bytes": 0, "total_bytes": 0,
+                    "analyzed_books": 0, "lemmas": 0, "word_forms": 0,
+                    "total_words": 0, "last_analysis": None,
+                },
+                "languages": [],
+                "tables": [],
+            }
+        elif path == "/api/library/zipf":
+            requested = parse_qs(urlsplit(route.request.url).query).get("language", [None])[0]
+            if requested is None:
+                payload = {"languages": ZIPF_LANGUAGES}
+            elif requested == "fi":
+                payload = zipf_library("fi", books=1, total_tokens=500)
+            else:
+                payload = zipf_library(requested)
+        elif path.endswith("/zipf"):
+            book_id = int(path.split("/")[3])
+            book = next(book for book in library if book["id"] == book_id)
+            payload = zipf_book(book_id, book["title"], book["language"], book_id * 100)
         elif path.endswith("/distinctive-lemmas"):
-            payload = {"available": False, "reason": "Not enough books"}
+            payload = distinctive if distinctive is not None else {
+                "available": False, "reason": "Not enough books",
+            }
         elif path == "/api/distinctive/rebuild":
             payload = {
                 "status": "idle", "processed": 0, "total": None,
@@ -394,6 +492,65 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
     bars = page.locator("#ranking-table .bar-fill")
     expect(bars).to_have_count(2)
     assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
+
+
+def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/books/1", distinctive=ZIPF_DISTINCTIVE)
+
+    expect(page.locator("#zipf-section")).to_be_visible()
+    expect(page.locator("#zipf-chart svg")).to_be_visible()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
+    expect(page.locator("#zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#zipf-legend .zipf-legend-item")).to_have_count(3)
+    expect(page.locator("#zipf-legend")).to_contain_text("Ideal Zipf (1/rank)")
+    expect(page.locator("#zipf-status")).to_contain_text("100 tokens")
+    expect(page.locator("#zipf-status")).to_contain_text("8 unique lemmas")
+    expect(page.locator("#zipf-fit")).to_contain_text("Selected book: α 1.07, R² 0.99")
+    expect(page.locator("#zipf-fit")).to_contain_text("Library: α 1.07, R² 0.99")
+    expect(page.locator("#zipf-distinctive-note")).to_contain_text(
+        "Rose labels mark"
+    )
+    labels = page.locator("#zipf-chart text.zipf-lemma-label").all_text_contents()
+    assert labels
+    assert any("the" in label for label in labels)
+    assert "word" not in labels
+    assert page.locator("#zipf-chart text.zipf-distinctive-label").count() > 0
+    expect(page.locator("#zipf-chart text.zipf-sample-label")).to_have_count(0)
+    expect(page.locator("#zipf-top-lemmas")).to_contain_text("Top lemmas (selected book): the (1)")
+    expect(page.locator("#zipf-top-lemmas")).to_contain_text("and (2)")
+
+    page.locator("#zipf-show-library").uncheck()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(1)
+    expect(page.locator("#zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#zipf-legend .zipf-legend-item")).to_have_count(2)
+    expect(page.locator("#zipf-fit")).not_to_contain_text("Library: α")
+    page.locator("#zipf-show-library").check()
+    expect(page.locator("#zipf-chart path.zipf-series")).to_have_count(2)
+
+    page.get_by_role("tab", name="Library").click()
+    expect(page.locator("#library-zipf-language")).to_have_value("en")
+    expect(page.locator("#library-zipf-chart path.zipf-series")).to_have_count(1)
+    expect(page.locator("#library-zipf-chart line.zipf-ideal")).to_have_count(1)
+    expect(page.locator("#library-zipf-status")).to_contain_text("2 books")
+    expect(page.locator("#library-zipf-status")).to_contain_text("1,000 tokens")
+    expect(page.locator("#library-zipf-fit")).to_contain_text("Library: α 1.07, R² 0.99")
+    assert page.locator("#library-zipf-chart text.zipf-lemma-label").count() > 0
+    assert page.locator("#library-zipf-chart text.zipf-sample-label").count() > 0
+    expect(page.locator("#library-zipf-chart text.zipf-distinctive-label")).to_have_count(0)
+    expect(page.locator("#library-zipf-top-lemmas")).to_contain_text(
+        "Top lemmas (English): the (1)"
+    )
+
+    page.locator("#library-zipf-language").select_option("fi")
+    expect(page.locator("#library-zipf-status")).to_contain_text("1 book")
+    expect(page.locator("#library-zipf-status")).to_contain_text("500 tokens")
+
+    assert any(path == "/api/books/1/zipf" for _method, path in requests)
+    assert any(path == "/api/library/zipf" for _method, path in requests)
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
 
 
 @pytest.mark.parametrize("path", ["/", "/books"])

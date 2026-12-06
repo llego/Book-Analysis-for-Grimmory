@@ -1,7 +1,7 @@
 # Grimmory Book Analysis Companion
 
 **Status:** In progress — first Grimmory vertical slice implemented
-**Date:** 2026-12-02
+**Date:** 2026-12-05
 **Working name:** Grimmory Book Analysis Companion
 
 ## Purpose
@@ -88,9 +88,36 @@ include books no longer available from Grimmory; only books in the current
 library can be opened in the individual view. Unique-word counts depend on book
 length and language and are not presented as length-adjusted diversity scores.
 
+Zipf's-law graphs show lemma rank-frequency distributions from saved analyses
+without reading or reanalyzing EPUBs. The selected-book chart can overlay the
+whole library in the same language; the Library tab has a language selector for
+the library curve. Counts are grouped by normalized lemma hash
+across parts of speech, include stopwords, and are token-weighted across the
+latest saved run of each book. Ranks are logarithmically binned at 10 bins per
+decade, and each point reports the average frequency per lemma type in its bin.
+The full tail is therefore visible without returning one point per lemma. A
+dashed ideal Zipf line (frequency proportional to 1/rank) is anchored to the
+primary series' top lemma and clipped to the plotted frequency range. A weighted
+least-squares fit over the binned series reports the fitted exponent α and R²
+for each plotted series, alongside the ideal α = 1.00. The fit is labelled as
+approximate because it uses log-binned points rather than every lemma rank. The
+ten most frequent lemmas are returned with rank, occurrence count, and frequency
+per million. The top five are labelled on the primary curve with collision
+avoidance, and a compact lemma list below the chart preserves the names when a
+label is skipped. Library charts also sample representative lemmas along the
+binned tail for labels here and there. Book charts instead always label up to 20
+of the book's distinctive lemmas in rose text, without markers; a label is
+skipped when it duplicates a top-five label or does not fit. Distinctive rows
+carry their exact book-wide Zipf rank and frequency so the labels land at the
+correct chart position. The book and library endpoints read only
+`book_word`, `word`, and `analysis_run`; they add no schema or retained text.
+Full-library aggregations are cached in the
+web process and invalidated when an analysis is saved, so a 200-book library is
+not recomputed for every chart request.
+
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), and the library-analysis tab (`/library-analysis`), with `/` and
-`/books` as entry points. The entry points start without a selected book; book
+(`/compare`), the Library tab (`/library-analysis`), and the Database tab
+(`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
 metric, and sort order are encoded in query parameters. FastAPI serves the same
@@ -109,6 +136,8 @@ browser history and proxy logs.
 - Persist completed results so they remain available after restarts.
 - Build a language-aware word/lemma index across analyzed books, with links
   between a word and every book/run where it occurs.
+- Show lemma rank-frequency (Zipf) distributions for individual books and for
+  the library by language.
 - Compare authors using a length-adjusted lexical-diversity metric (MATTR).
 - Reuse this fork's Python analysis modules and current FastAPI/static UI where
   practical.
@@ -210,20 +239,52 @@ or wrong, allow an analysis-only language override stored by this companion;
 never write it back to Grimmory. Compare lexical statistics only between
 corpora processed with the same language and compatible model versions.
 
-For author comparisons, calculate lemma-based MATTR using a fixed sliding
-window (default 500 tokens). Calculate each book's score independently, then
-show an equal-weight mean across the author's eligible analyzed books, along
-with the per-book scores and book count. This avoids comparing raw unique-word
-counts and prevents a single long book from dominating an author's summary.
-Use the same window and language/model for all authors in a comparison; books
-shorter than the selected window are flagged and excluded from that comparison
-by default. Surface-form MATTR may be offered as a secondary metric so
-inflectional variety is not hidden by lemmatization.
+### Planned lexical metrics (backlog, not yet implemented)
+
+**Vocabulary diversity: lemma MATTR.** Calculate only lemma-based moving-average
+type–token ratio using a fixed 500-token sliding window over all word tokens,
+including stopwords. Store the mean window TTR as a percentage. Do not implement
+surface-form MATTR. Books shorter than the window are marked unavailable rather
+than scored with a different method. MATTR cannot be backfilled from saved
+analyses because token order is not retained; existing books need reanalysis.
+Compare scores only within the same language, window size, and compatible
+lemmatizer version. Per-book scores can later feed author comparisons as an
+equal-weight mean across eligible books.
+
+**Word rarity: rare-word share.** Calculate the token-weighted percentage of
+content-word tokens whose lemma has a Zipf frequency at or below 4.0 in a bundled
+word-frequency reference. Use `wordfreq`, which supports English, Swedish, and
+Finnish locally; do not send text or lemmas to an external service. Exclude
+stopwords using the existing language-specific lists. Count unknown or unlisted
+lemmas as rare and record their share separately so archaic forms and OCR noise
+are visible. Also store the token-weighted mean Zipf frequency and the reference,
+threshold, and metric versions. Existing analyses need reanalysis. Compare scores
+only within the same language and compatible reference/threshold versions.
+
+These metrics are not implemented yet and do not affect the current Zipf charts.
+The Compare books tab will gain them as additional selectable metrics when they
+are implemented.
+
+### Planned Zipf enhancements (backlog, not yet implemented)
+
+**Second-book overlay.** Add a “Compare with another book” selector to the
+selected-book chart, limited to books in the same language. Plot one additional
+book curve and cap the chart at two books plus the library overlay. Reuse the
+existing book Zipf endpoint; no new schema or library aggregation is required.
+
+**Library spread band.** Keep the token-weighted library curve as the bold line
+and add a shaded 10th–90th percentile band of per-book frequency at each rank,
+with an optional median line. This shows whether the aggregate distribution is
+consistent or dominated by unusual books. It requires per-book ranked curves
+and is the largest of these enhancements.
+
+Suggested order: second-book overlay, library spread band.
 
 ## Architecture
 
 The diagram describes the current single-process service and its persistent
-library worker; the word lookup and author comparison services remain future work.
+library worker. The Zipf distribution service is implemented; the word lookup
+and author comparison services remain future work.
 
 ```text
 Browser
@@ -247,6 +308,8 @@ should have clear boundaries:
   results into persistable results, including the language-aware lexical index.
 - **Lexicon service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
+- **Zipf distribution service:** aggregates saved lemma counts into book and
+  language-level rank-frequency bins for the charts.
 - **Author comparison service:** groups books by Grimmory author identity and
   calculates comparable MATTR summaries from persisted per-book results.
 - **Persistence/job service:** records requested work, status, timestamps,
@@ -293,27 +356,29 @@ timestamp and run ID) and unreferenced dictionary records. Back up and verify
 the companion database before this upgrade; a downgrade cannot restore deleted
 results. The migration must run before the worker starts.
 
-The Library analysis tab also displays a read-only database overview. MariaDB
+The Database tab displays a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
 usage or reclaimable space. Summary book and token totals use retained complete
-runs; lemma and form totals count stored vocabulary, including stopwords. Each
-of these four metrics is shown by analysis language with exact grouped counts,
-and the summary total is the sum of those groups. Missing or unsupported book
-language metadata uses the normal English fallback. The per-table row counts
-remain MariaDB estimates, so they need not match the exact vocabulary totals.
-Statistics refresh on tab entry, manually, and after a batch finishes, not on
-each progress poll. Table previews fetch up to three primary-key-ordered rows
+runs; lemma and form totals count stored vocabulary, including stopwords. The
+per-table row counts remain MariaDB estimates, so they need not match the exact
+vocabulary totals. Statistics refresh on tab entry, manually, and after a batch
+finishes, not on each progress poll. The Library tab's Summary section also shows analyzed-book, lemma, word-form,
+and token totals by analysis language with exact grouped counts; the summary
+total is the sum of those groups, and missing or unsupported language metadata
+uses the normal English fallback. Table previews fetch up to three primary-key-ordered rows
 on demand, limit long values at the database, and render them as text. They may
 contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
-shows the ER model; `DATA_MODEL.md` is its source. The tab also has a
-“Rebuild distinctive word data” action. It recomputes shared baselines from
-saved analyses in the background, reports book progress, and does not read or
-reanalyze EPUBs. It is unavailable while a library batch or individual analysis
-is running. Rebuild status is kept in the web process, so the single-Uvicorn-
-process deployment constraint that applies to the library worker also applies
-to this action; do not run multiple workers or replicas.
+shows the ER model; `DATA_MODEL.md` is its source.
+
+The Library tab also has a “Rebuild distinctive word data” action. It
+recomputes shared baselines from saved analyses in the background, reports book
+progress, and does not read or reanalyze EPUBs. It is unavailable while a
+library batch or individual analysis is running. Rebuild status is kept in the
+web process, so the single-Uvicorn-process deployment constraint that applies
+to the library worker also applies to this action; do not run multiple workers
+or replicas.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
@@ -388,12 +453,15 @@ Grimmory's library mount.
 
 1. **Library view:** search/filter Grimmory books; show cover, title, authors,
    series, and format. Clearly identify unsupported formats. The separate
-   library-analysis tab analyzes only unsaved books or reanalyzes all supported
-   books, with durable progress, cancellation, and a paginated failure list.
+   Library tab analyzes only unsaved books or reanalyzes all supported books,
+   with durable progress, cancellation, a paginated failure list, language-level
+   vocabulary totals, and a language-split Zipf word-distribution chart.
 2. **Book detail:** show selected Grimmory metadata, last analysis status, and
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,
-   frequency and chapter panels using the saved result for the selected run.
+   frequency, Zipf, and chapter panels using the saved result for the selected
+   run. The Zipf panel can overlay the same-language library curve and reports
+   fitted α/R² readouts.
 4. **Compare books (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books.
 5. **Word index:** search lemmas/forms, view counts and variants, and navigate
@@ -403,6 +471,8 @@ Grimmory's library mount.
 7. **Analysis provenance:** show the retained run's timestamp, analyzer/model
    version, and whether it matches the current source file. Previous runs are
    not retained.
+8. **Database (implemented):** show the companion database overview, table
+   previews, and the data-model diagram in a dedicated tab.
 
 Keep the existing static UI and FastAPI initially; this avoids introducing a
 second frontend build stack. Replace the Gutenberg catalog/ID controls with a

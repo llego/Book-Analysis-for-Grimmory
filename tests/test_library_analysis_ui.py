@@ -52,7 +52,7 @@ def test_new_action_progress_survives_reload_and_cancel(browser_page):
     new = page.get_by_role("button", name="Analyze new books")
     expect(page.get_by_text("Explore and compare text analyses from your Grimmory library.")).to_have_count(0)
     page.locator("#book-search").fill("Alpha")
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     expect(new).to_be_enabled()
     new.click()
     expect(page.locator("#library-job-current")).to_have_text("Analyzing: Beta")
@@ -64,7 +64,7 @@ def test_new_action_progress_survives_reload_and_cancel(browser_page):
     assert ("POST", "/api/library-analysis", {"mode": "new"}, "XMLHttpRequest") in requests
     page.get_by_role("tab", name="Book details").click()
     expect(page.locator("#library-job")).to_be_hidden()
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     expect(page.locator("#library-job-current")).to_have_text("Analyzing: Beta")
     page.reload()
     expect(page.locator("#library-job-current")).to_have_text("Analyzing: Beta")
@@ -82,7 +82,7 @@ def test_reanalysis_requires_confirmation_and_failure_details_are_safe(browser_p
     state = {"batch": None}
     requests = []
     mock_library_jobs(page, state, requests)
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     page.locator("#reanalyze-all-books").click()
     dialog = page.get_by_role("dialog", name="Reanalyze all books?")
     expect(dialog).to_be_visible()
@@ -107,7 +107,8 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     page = browser_page
     requests = mock_app(page)
     details_tab = page.get_by_role("tab", name="Book details")
-    library = page.get_by_role("tab", name="Library analysis")
+    library = page.get_by_role("tab", name="Library")
+    database_tab = page.get_by_role("tab", name="Database")
     expect(details_tab).to_have_attribute("aria-selected", "true")
     expect(page.locator("#panel-library-analysis")).to_be_hidden()
 
@@ -129,6 +130,10 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     page.go_forward()
     expect(library).to_have_attribute("aria-selected", "true")
     library.focus()
+    page.keyboard.press("ArrowRight")
+    expect(database_tab).to_be_focused()
+    expect(database_tab).to_have_attribute("aria-selected", "true")
+    expect(page).to_have_url("http://book-analysis.test/database")
     page.keyboard.press("ArrowRight")
     expect(details_tab).to_be_focused()
     expect(page).to_have_url("http://book-analysis.test/books/2")
@@ -163,7 +168,7 @@ def test_distinctive_rebuild_button_reports_progress_and_completion(browser_page
         route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
 
     page.context.route("**/api/distinctive/rebuild", rebuild_api)
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     button = page.get_by_role("button", name="Rebuild distinctive word data")
     expect(button).to_be_enabled()
     button.click()
@@ -199,7 +204,7 @@ def test_distinctive_rebuild_error_is_visible_and_leaves_button_usable(browser_p
             )
 
     page.context.route("**/api/distinctive/rebuild", rebuild_api)
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Library").click()
     button = page.get_by_role("button", name="Rebuild distinctive word data")
     expect(button).to_be_enabled()
     button.click()
@@ -243,21 +248,8 @@ def test_database_overview_previews_sorting_and_private_content(browser_page):
 
     page.context.route("**/api/database/**", database_api)
     page.set_viewport_size({"width": 360, "height": 800})
-    page.get_by_role("tab", name="Library analysis").click()
+    page.get_by_role("tab", name="Database").click()
     expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
-    language_cards = page.locator("#database-language-summary .stat")
-    expect(language_cards).to_have_count(4)
-    for index, (label, total, counts) in enumerate([
-        ("Analyzed books", "2", ["1", "1"]),
-        ("Lemmas", "42", ["20", "22"]),
-        ("Word forms", "50", ["30", "20"]),
-        ("Words in saved books", "500", ["200", "300"]),
-    ]):
-        card = language_cards.nth(index)
-        expect(card.locator(".stat-label")).to_have_text(label)
-        expect(card.locator(".stat-value")).to_have_text(total)
-        assert card.locator("dt").all_text_contents() == ["English", "Finnish"]
-        assert card.locator("dd").all_text_contents() == counts
     expect(page.locator("#database-tables tbody tr").first).to_contain_text("book_word")
     assert not any(path.endswith("/sample") for path in requests)
 
@@ -278,3 +270,21 @@ def test_database_overview_previews_sorting_and_private_content(browser_page):
     page.get_by_role("button", name="Refresh", exact=True).click()
     expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
     assert sum(path.endswith("/overview") for path in requests) == 2
+
+    page.get_by_role("tab", name="Library").click()
+    expect(page.locator("#library-language-heading")).to_have_text("Summary")
+    expect(page.locator("#library-language-status")).to_have_text("Language totals loaded.")
+    language_cards = page.locator("#database-language-summary .stat")
+    expect(language_cards).to_have_count(4)
+    for index, (label, total, counts) in enumerate([
+        ("Analyzed books", "2", ["1", "1"]),
+        ("Lemmas", "42", ["20", "22"]),
+        ("Word forms", "50", ["30", "20"]),
+        ("Words in saved books", "500", ["200", "300"]),
+    ]):
+        card = language_cards.nth(index)
+        expect(card.locator(".stat-label")).to_have_text(label)
+        expect(card.locator(".stat-value")).to_have_text(total)
+        assert card.locator("dt").all_text_contents() == ["English", "Finnish"]
+        assert card.locator("dd").all_text_contents() == counts
+    expect(page.locator("#panel-database")).to_be_hidden()

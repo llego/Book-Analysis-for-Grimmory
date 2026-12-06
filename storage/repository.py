@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
@@ -58,6 +59,7 @@ MIN_DISTINCTIVE_PEER_BOOKS = 3
 MIN_DISTINCTIVE_OCCURRENCES = 5
 MIN_DISTINCTIVE_LIFT = 2.0
 DISTINCTIVE_RATE_SMOOTHING = 1.0
+ZIPF_BINS_PER_DECADE = 10
 WRITE_LOCK_NAME = "grimmory_book_analysis.distinctive_write"
 WRITE_LOCK_TIMEOUT_SECONDS = 3600
 
@@ -89,6 +91,9 @@ class AnalysisRepository:
     def __init__(self, sessions: sessionmaker[Session]):
         self._sessions = sessions
         self._write_lock = Lock()
+        self._zipf_cache_lock = Lock()
+        self._zipf_cache: dict[tuple[str, int], dict] = {}
+        self._zipf_cache_version = 0
 
     @contextmanager
     def _exclusive_write(self):
@@ -298,6 +303,7 @@ class AnalysisRepository:
 
             delete_unreferenced_candidates(session, previous_references)
 
+        self._invalidate_zipf_cache()
         return run_id
 
     def get_latest_analysis(self, book_id: int | str) -> dict | None:
@@ -376,6 +382,258 @@ class AnalysisRepository:
                     },
                 })
             return books
+
+    @staticmethod
+    def _latest_runs_subquery():
+        """Select the newest saved run for each book, including legacy duplicates."""
+        return select(
+            AnalysisRun.id.label("id"),
+            func.row_number().over(
+                partition_by=AnalysisRun.grimmory_book_id,
+                order_by=(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()),
+            ).label("position"),
+        ).subquery("zipf_latest_runs")
+
+    def get_book_zipf(
+        self,
+        book_id: int | str,
+        *,
+        bins_per_decade: int = ZIPF_BINS_PER_DECADE,
+    ) -> dict | None:
+        """Return a binned lemma rank-frequency series for one saved book."""
+        with self._sessions() as session:
+            run = session.execute(
+                select(
+                    AnalysisRun.id,
+                    AnalysisRun.grimmory_book_id,
+                    AnalysisRun.title,
+                    AnalysisRun.language_code,
+                )
+                .where(AnalysisRun.grimmory_book_id == str(book_id))
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
+                .limit(1)
+            ).one_or_none()
+            if run is None:
+                return None
+
+            return {
+                "book_id": str(run.grimmory_book_id),
+                "title": run.title,
+                "language": run.language_code,
+                "bins_per_decade": bins_per_decade,
+                "book": self._zipf_series(
+                    session,
+                    run_id=run.id,
+                    language=run.language_code,
+                    bins_per_decade=bins_per_decade,
+                ),
+            }
+
+    def get_library_zipf(
+        self,
+        language: str,
+        *,
+        bins_per_decade: int = ZIPF_BINS_PER_DECADE,
+    ) -> dict:
+        """Return a binned lemma rank-frequency series for one analysis language."""
+        with self._sessions() as session:
+            return {
+                "language": language,
+                "books": self._zipf_book_count(session, language),
+                "bins_per_decade": bins_per_decade,
+                **self._cached_library_zipf(
+                    session,
+                    language,
+                    bins_per_decade,
+                ),
+            }
+
+    def list_zipf_languages(self) -> list[dict]:
+        """Return analysis languages available for library-level Zipf charts."""
+        latest_runs = self._latest_runs_subquery()
+        with self._sessions() as session:
+            rows = session.execute(
+                select(
+                    AnalysisRun.language_code,
+                    func.count().label("books"),
+                    func.sum(AnalysisRun.total_words).label("total_tokens"),
+                )
+                .join(latest_runs, latest_runs.c.id == AnalysisRun.id)
+                .where(
+                    latest_runs.c.position == 1,
+                    AnalysisRun.total_words > 0,
+                )
+                .group_by(AnalysisRun.language_code)
+                .order_by(func.count().desc(), AnalysisRun.language_code)
+            ).all()
+            return [
+                {
+                    "language": row.language_code,
+                    "books": int(row.books),
+                    "total_tokens": int(row.total_tokens or 0),
+                }
+                for row in rows
+            ]
+
+    def _invalidate_zipf_cache(self) -> None:
+        with self._zipf_cache_lock:
+            self._zipf_cache_version += 1
+            self._zipf_cache.clear()
+
+    def _cached_library_zipf(
+        self,
+        session: Session,
+        language: str,
+        bins_per_decade: int,
+    ) -> dict:
+        """Cache expensive full-library aggregations until an analysis changes."""
+        key = (language, bins_per_decade)
+        with self._zipf_cache_lock:
+            cached = self._zipf_cache.get(key)
+            version = self._zipf_cache_version
+        if cached is not None:
+            return cached
+        result = self._zipf_series(
+            session,
+            language=language,
+            bins_per_decade=bins_per_decade,
+        )
+        with self._zipf_cache_lock:
+            if self._zipf_cache_version == version:
+                self._zipf_cache[key] = result
+        return result
+
+    def _zipf_book_count(self, session: Session, language: str) -> int:
+        latest_runs = self._latest_runs_subquery()
+        return int(
+            session.scalar(
+                select(func.count())
+                .select_from(AnalysisRun)
+                .join(latest_runs, latest_runs.c.id == AnalysisRun.id)
+                .where(
+                    latest_runs.c.position == 1,
+                    AnalysisRun.language_code == language,
+                    AnalysisRun.total_words > 0,
+                )
+            )
+            or 0
+        )
+
+    def _zipf_series(
+        self,
+        session: Session,
+        *,
+        run_id: str | None = None,
+        language: str | None = None,
+        bins_per_decade: int = ZIPF_BINS_PER_DECADE,
+    ) -> dict:
+        """Aggregate lemma counts and rank-binned frequencies for one scope."""
+        if bins_per_decade < 1:
+            raise ValueError("Zipf bins per decade must be at least one.")
+
+        latest_runs = self._latest_runs_subquery()
+        # Group integer word IDs first; grouping the joined 64-character lemma
+        # hashes directly is much slower on a large library.
+        word_counts_query = (
+            select(
+                BookWord.word_id.label("word_id"),
+                func.sum(BookWord.occurrences).label("occurrences"),
+            )
+            .select_from(BookWord)
+            .join(AnalysisRun, AnalysisRun.id == BookWord.analysis_run_id)
+            .join(latest_runs, latest_runs.c.id == AnalysisRun.id)
+            .where(latest_runs.c.position == 1)
+            .group_by(BookWord.word_id)
+        )
+        if run_id is not None:
+            word_counts_query = word_counts_query.where(AnalysisRun.id == run_id)
+        if language is not None:
+            word_counts_query = word_counts_query.where(
+                AnalysisRun.language_code == language,
+            )
+        word_counts = word_counts_query.cte("zipf_word_counts")
+
+        query = (
+            select(
+                Word.lemma.label("lemma"),
+                Word.lemma_hash.label("lemma_hash"),
+                func.sum(word_counts.c.occurrences).label("occurrences"),
+            )
+            .select_from(word_counts)
+            .join(Word, Word.id == word_counts.c.word_id)
+            .group_by(Word.lemma, Word.lemma_hash)
+            .order_by(
+                func.sum(word_counts.c.occurrences).desc(),
+                Word.lemma_hash,
+            )
+        )
+        if language is not None:
+            query = query.where(Word.language_code == language)
+        rows = session.execute(query).all()
+
+        total_tokens = sum(int(row.occurrences) for row in rows)
+        unique_lemmas = len(rows)
+        bins: dict[int, dict] = {}
+        for rank, row in enumerate(rows, 1):
+            occurrences = int(row.occurrences)
+            # The small epsilon keeps exact decade boundaries stable.
+            bin_index = int(math.floor(math.log10(rank) * bins_per_decade + 1e-9))
+            bucket = bins.setdefault(bin_index, {
+                "rank_min": rank,
+                "rank_max": rank,
+                "lemma_count": 0,
+                "occurrences": 0,
+                "sample_lemma": row.lemma,
+                "sample_rank": rank,
+            })
+            bucket["rank_max"] = rank
+            bucket["lemma_count"] += 1
+            bucket["occurrences"] += occurrences
+
+        series = []
+        for bin_index in sorted(bins):
+            bucket = bins[bin_index]
+            lemma_count = bucket["lemma_count"]
+            occurrences = bucket["occurrences"]
+            average_count = occurrences / lemma_count
+            series.append({
+                "rank_min": bucket["rank_min"],
+                "rank_max": bucket["rank_max"],
+                "rank": round(
+                    math.sqrt(bucket["rank_min"] * bucket["rank_max"]), 2
+                ),
+                "lemma_count": lemma_count,
+                "occurrences": occurrences,
+                "sample_lemma": bucket["sample_lemma"],
+                "sample_rank": bucket["sample_rank"],
+                "average_count": round(average_count, 4),
+                "frequency_per_million": (
+                    round(average_count / total_tokens * 1_000_000, 4)
+                    if total_tokens
+                    else 0.0
+                ),
+            })
+
+        top_lemmas = []
+        for rank, row in enumerate(rows[:10], 1):
+            occurrences = int(row.occurrences)
+            top_lemmas.append({
+                "lemma": row.lemma,
+                "rank": rank,
+                "occurrences": occurrences,
+                "frequency_per_million": (
+                    round(occurrences / total_tokens * 1_000_000, 4)
+                    if total_tokens
+                    else 0.0
+                ),
+            })
+
+        return {
+            "total_tokens": total_tokens,
+            "unique_lemmas": unique_lemmas,
+            "top_lemmas": top_lemmas,
+            "series": series,
+        }
 
     def get_distinctive_lemma_stats(self, book_id: int | str) -> dict:
         """Compare a book's lemmas with the shared language/lemmatizer baseline."""
@@ -494,6 +752,27 @@ class AnalysisRepository:
                     "distinctive_lemmas": [],
                 }
 
+            full_rows = session.execute(
+                select(
+                    Word.lemma,
+                    func.sum(BookWord.occurrences).label("occurrences"),
+                )
+                .join(BookWord, BookWord.word_id == Word.id)
+                .where(
+                    BookWord.analysis_run_id == run.id,
+                    Word.language_code == run.language_code,
+                )
+                .group_by(Word.lemma_hash, Word.lemma)
+                .order_by(
+                    func.sum(BookWord.occurrences).desc(),
+                    Word.lemma_hash,
+                )
+            ).all()
+            zipf_stats_by_lemma = {
+                _normalize_term(row.lemma): (rank, int(row.occurrences))
+                for rank, row in enumerate(full_rows, 1)
+            }
+
             # Unseen lemmas below the minimum cannot appear in either response
             # section. Keep visible rare lemmas for their comparison tooltips.
             candidates = {
@@ -534,6 +813,9 @@ class AnalysisRepository:
                         local_forms[lemma].items(),
                         key=lambda item: (-item[1], item[0]),
                     )
+                    zipf_rank, full_count = zipf_stats_by_lemma.get(
+                        lemma, (None, None)
+                    )
                     distinctive_rows.append({
                         "lemma": lemma,
                         "word": lemma,
@@ -543,6 +825,12 @@ class AnalysisRepository:
                             for form, form_count in forms
                         ],
                         "relative_frequency": round(book_rate, 2),
+                        "zipf_rank": zipf_rank,
+                        "frequency_per_million": (
+                            round(full_count / run.total_words * 1_000_000, 4)
+                            if full_count is not None and run.total_words
+                            else 0.0
+                        ),
                         **stats,
                     })
 
