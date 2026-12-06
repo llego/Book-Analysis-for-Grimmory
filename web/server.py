@@ -114,6 +114,7 @@ def _user_error(e: Exception) -> HTTPException:
 @app.get("/books", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/books/{book_id:int}", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/compare", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/words", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/library-analysis", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/database", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
@@ -602,6 +603,65 @@ async def get_library_zipf(
             status_code=503,
             detail="Library Zipf distribution data is unavailable.",
         ) from exc
+
+
+@app.get("/api/words/search")
+async def search_saved_words(
+    q: str = Query(..., min_length=2, max_length=100),
+    language: Optional[str] = Query(None, min_length=1, max_length=32),
+    limit: int = Query(20, ge=1, le=50),
+):
+    try:
+        repository = get_analysis_repository()
+        results = await asyncio.to_thread(
+            repository.search_words,
+            q,
+            language=normalize_language_code(language) if language else None,
+            limit=limit,
+        )
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not search saved words")
+        raise HTTPException(
+            status_code=503,
+            detail="Saved word index data is unavailable.",
+        ) from exc
+    return {"results": results}
+
+
+@app.get("/api/words/profile")
+async def get_saved_word_profile(
+    language: str = Query(..., min_length=1, max_length=32),
+    lemma: str = Query(..., min_length=1, max_length=128),
+):
+    try:
+        repository = get_analysis_repository()
+        result = await asyncio.to_thread(
+            repository.get_word_profile,
+            normalize_language_code(language),
+            lemma,
+        )
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read saved word profile")
+        raise HTTPException(
+            status_code=503,
+            detail="Saved word index data is unavailable.",
+        ) from exc
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No saved analyses contain this lemma.",
+        )
+    return result
 
 
 @app.get("/api/books/{book_id}/distinctive-lemmas")

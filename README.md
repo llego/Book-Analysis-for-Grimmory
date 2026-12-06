@@ -10,8 +10,11 @@ Understand and compare the vocabulary and structure of your Grimmory library. Th
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency results but still count toward book totals.
 - **Finding distinctive words:** comparing lemma frequencies per 10,000 words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language, using saved lemma counts and log-binned ranks to show the full tail, with a dashed ideal 1/rank reference line, a fitted exponent/R² readout, frequent and sampled lemma labels, and up to 20 distinctive-word labels on book charts.
+- **Looking up saved words:** searching lemmas and observed forms across saved analyses, then viewing a word's library Zipf rank, per-book counts and rates, forms, parts of speech, and the books where it is distinctive.
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
+
+The **Words** tab searches the saved lemma/form index and shows one word's exact library Zipf position, book counts and normalized rates, forms, parts of speech, and distinctiveness by book. Counts include every form and stopword; distinctiveness uses the same filtered content-form rule as the book view. It reads saved results only and does not reanalyze books.
 
 The **Library** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. Its **Summary** section shows vocabulary counts by analysis language, followed by Zipf word-distribution charts split by analysis language.
 

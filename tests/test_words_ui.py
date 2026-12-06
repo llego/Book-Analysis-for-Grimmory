@@ -1,0 +1,101 @@
+"""Browser checks for saved-word search and lemma statistics."""
+
+from playwright.sync_api import expect
+
+from tests.test_comparison_ui import browser_page, mock_app
+
+
+def test_words_tab_searches_selects_and_restores_url(browser_page):
+    page = browser_page
+    mock_app(page, path="/words")
+
+    words_tab = page.get_by_role("tab", name="Words")
+    expect(words_tab).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#panel-words")).to_be_visible()
+    expect(page.locator("#word-search")).to_be_enabled()
+
+    page.locator("#word-search").fill("lem")
+    expect(page.locator("#word-results")).to_contain_text("lemon")
+    expect(page.locator(".word-result-match").first).to_contain_text("form: lemons")
+    page.locator(".word-result").first.click()
+
+    expect(page).to_have_url(
+        "http://book-analysis.test/words?q=lem&lemma=lemon&language=en"
+    )
+    expect(page.locator("#word-profile-section")).to_be_visible()
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+    expect(page.locator("#word-profile-meta")).to_contain_text("English · NOUN")
+    expect(page.locator("#word-profile-summary")).to_contain_text("3 of 4")
+    expect(page.locator("#word-distinctive-note")).to_contain_text(
+        "Distinctive in 1 of 2 comparable books"
+    )
+    expect(page.locator("#word-distinctive-note")).to_contain_text(
+        "Strongest: Alpha (3.5×)"
+    )
+    expect(page.locator(".zipf-focus-label")).to_contain_text("lemon · #4")
+    expect(page.locator("#word-zipf-legend")).to_contain_text("lemon (selected)")
+    expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
+    expect(page.locator("#word-books-table tbody tr").first).to_contain_text("Alpha")
+    expect(page.locator("#word-books-table")).to_contain_text("✦ 3.5×")
+    expect(page.locator("#word-forms")).to_contain_text("Filtered (stopword/short)")
+
+    page.go_back()
+    expect(page).to_have_url("http://book-analysis.test/words?q=lem")
+    expect(page.locator("#word-profile-section")).to_be_hidden()
+    expect(page.locator("#word-search")).to_have_value("lem")
+    expect(page.locator("#word-results")).to_contain_text("lemon")
+
+    page.go_forward()
+    expect(page.locator("#word-profile-section")).to_be_visible()
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+
+
+def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
+    page = browser_page
+    page.set_viewport_size({"width": 360, "height": 800})
+    mock_app(page, path="/words?lemma=lemon&language=en")
+
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+    expect(page.locator("#word-zipf-chart .zipf-focus-point")).to_have_count(1)
+    expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
+    expect(
+        page.locator("#word-books-table tbody tr", has_text="Former")
+    ).to_contain_text("Filtered")
+
+    page.locator("#word-books-distinctive").check()
+    expect(page.locator("#word-books-status")).to_have_text("Showing 1 of 3 books.")
+    expect(page.locator("#word-books-table tbody tr")).to_have_count(1)
+    expect(page.locator("#word-books-table tbody tr")).to_contain_text("Alpha")
+    expect(page.locator("#word-books-distinctive")).to_be_checked()
+
+    page.locator("#word-books-distinctive").uncheck()
+    page.locator("#word-books-sort").select_option("lift")
+    expect(page.locator("#word-books-table tbody tr").first).to_contain_text("Alpha")
+    expect(page.locator("#word-books-table tbody tr").last).to_contain_text("Former")
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
+
+
+def test_words_search_requires_two_characters_and_links_to_book(browser_page):
+    page = browser_page
+    mock_app(page, path="/words?lemma=lemon&language=en")
+
+    page.locator("#word-search").fill("l")
+    expect(page.locator("#words-search-status")).to_have_text(
+        "Type at least two characters to search saved words."
+    )
+    expect(page.locator("#word-results")).to_be_hidden()
+
+    page.locator("#word-search").fill("lem")
+    expect(page.locator("#word-results")).to_contain_text("lemonade")
+    page.locator("#word-results .word-result").first.click()
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+
+    link = page.locator("#word-books-table a", has_text="Alpha")
+    expect(link).to_have_attribute("href", "/books/1")
+    link.click()
+    expect(page).to_have_url("http://book-analysis.test/books/1")
+    expect(page.get_by_role("tab", name="Book details")).to_have_attribute(
+        "aria-selected", "true"
+    )

@@ -115,9 +115,23 @@ Full-library aggregations are cached in the
 web process and invalidated when an analysis is saved, so a 200-book library is
 not recomputed for every chart request.
 
+The Words tab (`/words`) searches saved canonical lemmas and observed forms;
+the search query, selected lemma, and analysis language are encoded in query
+parameters. A selected word shows its library Zipf rank and frequency, a
+marker on the same-language library curve, coverage and normalized rates across
+books, the books containing it with counts and top forms, a distinctive badge
+and lift where comparable, and form and part-of-speech breakdowns. Counts
+include every stored form, including stopwords; distinctiveness uses only
+content forms and the same thresholds and peer baseline as the book view.
+Books are compared within their own language/lemmatizer cohort, and the page
+explains when a word is filtered, lacks a baseline, or has too few peers. The
+tab reads only `word`, `book_word`, `book_word_form`, the analysis runs, and
+the distinctive baseline tables; it adds no schema and does not reanalyze
+books.
+
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), the Library tab (`/library-analysis`), and the Database tab
-(`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
+(`/compare`), words (`/words`), the Library tab (`/library-analysis`), and the
+Database tab (`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
 metric, and sort order are encoded in query parameters. FastAPI serves the same
@@ -283,8 +297,8 @@ Suggested order: second-book overlay, library spread band.
 ## Architecture
 
 The diagram describes the current single-process service and its persistent
-library worker. The Zipf distribution service is implemented; the word lookup
-and author comparison services remain future work.
+library worker. The Zipf distribution and word lookup services are implemented;
+author comparison remains future work.
 
 ```text
 Browser
@@ -464,8 +478,10 @@ Grimmory's library mount.
    fitted α/R² readouts.
 4. **Compare books (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books.
-5. **Word index:** search lemmas/forms, view counts and variants, and navigate
-   from a word to the Grimmory books in which it appears (and back).
+5. **Word index (implemented):** search lemmas/forms, view counts and variants,
+   and navigate from a word to the Grimmory books in which it appears (and
+   back). Each word gets a library Zipf marker, normalized per-book rates,
+   forms, parts of speech, and a distinctive-book breakdown.
 6. **Author comparison:** select authors and compare lemma-based MATTR with the
    window size, language, eligible book count, and per-book scores visible.
 7. **Analysis provenance:** show the retained run's timestamp, analyzer/model
