@@ -74,8 +74,9 @@ interleave with analyses running in the web process. The comparison still
 fetches local form counts for only the selected run; it no longer scans every
 peer book. Lemmas are keyed by their normalized hash, so
 MariaDB collation rules and query batch boundaries do not merge or double-count
-equivalent spellings. A Library analysis action rebuilds the baselines from
-saved analyses without downloading or reanalyzing books.
+equivalent spellings. A rebuild action in the Database tab's Controls box
+recomputes the baselines from saved analyses without downloading or reanalyzing
+books.
 
 The Compare books tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
@@ -372,7 +373,8 @@ timestamp and run ID) and unreferenced dictionary records. Back up and verify
 the companion database before this upgrade; a downgrade cannot restore deleted
 results. The migration must run before the worker starts.
 
-The Database tab displays a read-only database overview. MariaDB
+The Database tab has a Controls box for starting library analysis and
+distinctive-data rebuilds, followed by a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
 usage or reclaimable space. Summary book and token totals use retained complete
@@ -388,13 +390,13 @@ contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
 shows the ER model; `DATA_MODEL.md` is its source.
 
-The Library tab also has a “Rebuild distinctive word data” action. It
-recomputes shared baselines from saved analyses in the background, reports book
-progress, and does not read or reanalyze EPUBs. It is unavailable while a
-library batch or individual analysis is running. Rebuild status is kept in the
-web process, so the single-Uvicorn-process deployment constraint that applies
-to the library worker also applies to this action; do not run multiple workers
-or replicas.
+The Database tab's Controls box also has a “Rebuild distinctive word data”
+action. It recomputes shared baselines from saved analyses in the background,
+reports book progress, and does not read or reanalyze EPUBs. It is unavailable
+while a library batch or individual analysis is running. Rebuild status is kept
+in the web process, so the single-Uvicorn-process deployment constraint that
+applies to the library worker also applies to this action; do not run multiple
+workers or replicas.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
@@ -469,9 +471,10 @@ Grimmory's library mount.
 
 1. **Library view:** search/filter Grimmory books; show cover, title, authors,
    series, and format. Clearly identify unsupported formats. The separate
-   Library tab analyzes only unsaved books or reanalyzes all supported books,
-   with durable progress, cancellation, a paginated failure list, language-level
-   vocabulary totals, and a language-split Zipf word-distribution chart.
+   Library tab shows language-level vocabulary totals and a language-split Zipf
+   word-distribution chart. The Database tab's Controls box analyzes only
+   unsaved books or reanalyzes all supported books, with durable progress,
+   cancellation, and a paginated failure list.
 2. **Book detail:** show selected Grimmory metadata, last analysis status, and
    actions to analyze or open the book in Grimmory.
 3. **Analysis view:** show progress/errors and the available statistics,

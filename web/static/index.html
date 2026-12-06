@@ -402,8 +402,31 @@
     </div>
 
     <div id="panel-library-analysis" role="tabpanel" aria-labelledby="tab-library-analysis" tabindex="0" hidden>
-      <section aria-labelledby="library-analysis-heading">
-        <h2 id="library-analysis-heading">Library analysis</h2>
+      <section aria-labelledby="library-language-heading">
+        <h2 id="library-language-heading">Summary</h2>
+        <p id="library-language-status" class="database-status" role="status" aria-live="polite">Open this tab to load language totals.</p>
+        <div id="database-language-summary" class="stats"></div>
+      </section>
+      <section id="library-zipf-section" aria-labelledby="library-zipf-heading">
+        <div class="panel-heading">
+          <h2 id="library-zipf-heading">Word distribution</h2>
+          <label class="zipf-select" for="library-zipf-language">
+            Language
+            <select id="library-zipf-language" disabled><option>Loading…</option></select>
+          </label>
+        </div>
+        <p class="chart-caption">Lemma rank versus frequency per million tokens on log–log axes. Token-weighted across all saved books in the language, including stopwords; ranks are binned at 10 per decade to show the full tail. The dashed line is the ideal Zipf 1/rank distribution through the top lemma.</p>
+        <p id="library-zipf-status" class="database-status" role="status" aria-live="polite">Open this tab to load word distribution.</p>
+        <p id="library-zipf-fit" class="zipf-fit"></p>
+        <div id="library-zipf-chart" class="zipf-chart" role="img" aria-label="Library lemma rank-frequency distribution"></div>
+        <div id="library-zipf-legend" class="zipf-legend"></div>
+        <p id="library-zipf-top-lemmas" class="zipf-top-lemmas"></p>
+      </section>
+    </div>
+
+    <div id="panel-database" role="tabpanel" aria-labelledby="tab-database" tabindex="0" hidden>
+      <section aria-labelledby="controls-heading">
+        <h2 id="controls-heading">Controls</h2>
         <div id="library-actions" class="library-actions">
           <button id="analyze-new-books" type="button" disabled>Analyze new books</button>
           <button id="reanalyze-all-books" class="secondary-button" type="button" disabled>Reanalyze all books</button>
@@ -441,29 +464,6 @@
           <p id="distinctive-rebuild-status" class="library-job-text" role="status" aria-live="polite"></p>
         </div>
       </section>
-      <section aria-labelledby="library-language-heading">
-        <h2 id="library-language-heading">Summary</h2>
-        <p id="library-language-status" class="database-status" role="status" aria-live="polite">Open this tab to load language totals.</p>
-        <div id="database-language-summary" class="stats"></div>
-      </section>
-      <section id="library-zipf-section" aria-labelledby="library-zipf-heading">
-        <div class="panel-heading">
-          <h2 id="library-zipf-heading">Word distribution</h2>
-          <label class="zipf-select" for="library-zipf-language">
-            Language
-            <select id="library-zipf-language" disabled><option>Loading…</option></select>
-          </label>
-        </div>
-        <p class="chart-caption">Lemma rank versus frequency per million tokens on log–log axes. Token-weighted across all saved books in the language, including stopwords; ranks are binned at 10 per decade to show the full tail. The dashed line is the ideal Zipf 1/rank distribution through the top lemma.</p>
-        <p id="library-zipf-status" class="database-status" role="status" aria-live="polite">Open this tab to load word distribution.</p>
-        <p id="library-zipf-fit" class="zipf-fit"></p>
-        <div id="library-zipf-chart" class="zipf-chart" role="img" aria-label="Library lemma rank-frequency distribution"></div>
-        <div id="library-zipf-legend" class="zipf-legend"></div>
-        <p id="library-zipf-top-lemmas" class="zipf-top-lemmas"></p>
-      </section>
-    </div>
-
-    <div id="panel-database" role="tabpanel" aria-labelledby="tab-database" tabindex="0" hidden>
       <section aria-labelledby="database-heading">
         <div class="panel-heading">
           <h2 id="database-heading">Database overview</h2>
@@ -1202,9 +1202,9 @@
       } else if (tab.id === "tab-library-analysis" && !alreadySelected) {
         void loadDatabaseOverview();
         void loadLibraryZipf({ reloadLanguages: true });
-        void refreshDistinctiveRebuild();
       } else if (tab.id === "tab-database" && !alreadySelected) {
         void loadDatabaseOverview();
+        void refreshDistinctiveRebuild();
       } else if (tab.id === "tab-analysis" && !wordCloudSection.hidden) {
         layoutWordCloud(document.getElementById("word-cloud"));
       }
