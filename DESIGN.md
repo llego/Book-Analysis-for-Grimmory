@@ -75,9 +75,10 @@ interleave with analyses running in the web process. The comparison still
 fetches local form counts for only the selected run; it no longer scans every
 peer book. Lemmas are keyed by their normalized hash, so
 MariaDB collation rules and query batch boundaries do not merge or double-count
-equivalent spellings. A rebuild action in the Database tab's Controls box
-recomputes the baselines from saved analyses without downloading or reanalyzing
-books.
+equivalent spellings. Baselines can be recomputed from saved analyses with
+`python -m storage.rebuild_distinctive`; this does not download or reanalyze
+books. It is a maintenance action for filtering-rule changes or repairing stale
+derived data, not part of routine analysis.
 
 The Compare books tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
@@ -387,12 +388,15 @@ timestamp and run ID) and unreferenced dictionary records. Back up and verify
 the companion database before this upgrade; a downgrade cannot restore deleted
 results. The migration must run before the worker starts.
 
-The Database tab has a Controls box for starting library analysis and
-distinctive-data rebuilds, followed by a read-only database overview. MariaDB
+The Database tab has a Controls box for starting library analysis, followed by
+a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
-usage or reclaimable space. Summary book and token totals use retained complete
-runs; lemma and form totals count stored vocabulary, including stopwords. The
+usage or reclaimable space. The table list gives each table a short description
+and combines data and index sizes into one storage bar, while retaining the
+total allocation and its share of the schema total. Summary book and token
+totals use retained complete runs; lemma and form totals count stored
+vocabulary, including stopwords. The
 per-table row counts remain MariaDB estimates, so they need not match the exact
 vocabulary totals. Statistics refresh on tab entry, manually, and after a batch
 finishes, not on each progress poll. The Library tab's Summary section also shows analyzed-book, lemma, word-form,
@@ -404,20 +408,19 @@ contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
 shows the ER model; `DATA_MODEL.md` is its source.
 
-The Database tab's Controls box also has a “Rebuild distinctive word data”
-action. It recomputes shared baselines from saved analyses in the background,
-reports book progress, and does not read or reanalyze EPUBs. It is unavailable
-while a library batch or individual analysis is running. Rebuild status is kept
-in the web process, so the single-Uvicorn-process deployment constraint that
-applies to the library worker also applies to this action; do not run multiple
-workers or replicas.
+Distinctive-word baselines are maintained incrementally in the same transaction
+as each saved analysis. The Database tab explains the maintenance-only CLI
+command instead of exposing a rebuild control. The CLI rebuild is reserved for
+filtering-rule changes, restoring or repairing analysis data without its derived
+baseline tables, or repairing stale comparison data; it does not read or
+reanalyze EPUBs.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
 cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header.
 `POST /api/distinctive/rebuild` starts the derived-data rebuild and
 `GET /api/distinctive/rebuild` reports its progress; the POST also requires the
-same header. See the app's API documentation for endpoint details.
+same header. The web UI does not expose or poll these rebuild endpoints.
 
 ### Data model
 
@@ -453,9 +456,10 @@ companion database tables and their foreign-key relationships.
   peer statistics derived from retained runs. A baseline is keyed by language,
   lemmatizer name/version, and filtering-rules version; its word rows store the
   containing-book count and summed per-10,000-word rate. They contain no book
-  text and are rebuilt from `book_word_form` when analyses change or the
-  Library analysis action requests a rebuild. The upgrade migration backfills
-  them from stored form counts; it does not read or reanalyze EPUBs.
+  text and are updated with each saved analysis; the maintenance CLI rebuilds
+  them from `book_word_form` when filtering rules change or derived data needs
+  repair. The upgrade migration backfills them from stored form counts; it does
+  not read or reanalyze EPUBs.
 - **`author` / `analysis_run_author`**: preserve Grimmory author IDs when
   available and link them to run-time metadata. When no author ID is supplied,
   keep the fallback identity book-scoped rather than merging names silently.

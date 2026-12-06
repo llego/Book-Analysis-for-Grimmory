@@ -346,11 +346,6 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             payload = distinctive if distinctive is not None else {
                 "available": False, "reason": "Not enough books",
             }
-        elif path == "/api/distinctive/rebuild":
-            payload = {
-                "status": "idle", "processed": 0, "total": None,
-                "started_at": None, "finished_at": None, "error": None, "result": None,
-            }
         else:
             route.fulfill(status=404, body="Not found")
             return

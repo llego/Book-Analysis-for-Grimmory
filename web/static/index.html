@@ -55,8 +55,12 @@
     .library-job-text.error { color: var(--danger); }
     .library-job progress { display: block; width: 100%; height: .55rem; margin: .7rem 0; accent-color: var(--accent); }
     .library-job button { margin-top: .75rem; }
-    .distinctive-rebuild { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-    .distinctive-rebuild progress { display: block; width: 100%; height: .55rem; margin: .7rem 0; accent-color: var(--accent); }
+    .maintenance-disclosure { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+    .maintenance-disclosure summary { width: 100%; padding: .45rem 0; color: var(--muted); cursor: pointer; font-size: .85rem; font-weight: 600; line-height: 1.45; }
+    .maintenance-disclosure summary:hover { color: var(--accent); }
+    .maintenance-disclosure summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .maintenance-disclosure[open] summary { margin-bottom: .35rem; color: var(--accent); }
+    .maintenance-command { display: block; max-width: 100%; margin: .65rem 0 0; padding: .6rem .7rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: #111215; color: #f3f0e9; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; white-space: pre; }
     .library-failures { margin-top: .7rem; color: var(--muted); font-size: .85rem; }
     .library-failures summary { color: var(--accent); cursor: pointer; }
     .library-failures li { margin: .4rem 0; overflow-wrap: anywhere; }
@@ -70,9 +74,16 @@
     .database-status { min-height: 1.3rem; margin: .8rem 0; color: var(--muted); font-size: .82rem; }
     .database-status.error { color: var(--danger); }
     .database-tables { border: 1px solid var(--line); border-radius: 8px; background: #141518; }
-    .database-tables table { min-width: 46rem; }
+    .database-tables table { min-width: 54rem; }
     .database-tables th, .database-tables td { width: auto; text-align: right; white-space: nowrap; }
     .database-tables th:first-child, .database-tables td:first-child { width: auto; color: inherit; text-align: left; }
+    .database-description { min-width: 16rem; max-width: 28rem; color: var(--muted); font-size: .78rem; line-height: 1.45; text-align: left !important; white-space: normal !important; }
+    .database-storage { min-width: 13rem; }
+    .database-storage-total { display: block; font-variant-numeric: tabular-nums; }
+    .database-storage-bar { display: flex; height: .4rem; margin: .4rem 0 .25rem; overflow: hidden; border-radius: 99px; background: #2a2b30; }
+    .database-storage-data { height: 100%; background: linear-gradient(90deg, #a98252, var(--accent)); }
+    .database-storage-index { height: 100%; background: #9fb7ae; }
+    .database-storage-split { display: flex; justify-content: space-between; gap: .6rem; color: var(--muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
     .database-sort, .database-table-toggle, .database-more { min-height: 0; padding: .2rem; color: var(--accent); background: transparent; font-size: inherit; text-align: left; }
     .database-sort:hover, .database-table-toggle:hover, .database-more:hover { text-decoration: underline; }
     .database-sample-cell { white-space: normal !important; text-align: left !important; }
@@ -458,15 +469,13 @@
             <button id="reanalyze-dialog-confirm" type="button">Reanalyze all books</button>
           </div>
         </dialog>
-        <div class="distinctive-rebuild">
-          <h3 class="database-subheading">Distinctive word data</h3>
-          <p class="library-note">Recomputes shared comparison data from saved analyses. It does not download or reanalyze books.</p>
-          <div class="library-actions">
-            <button id="rebuild-distinctive" class="secondary-button" type="button" disabled>Rebuild distinctive word data</button>
-          </div>
-          <progress id="distinctive-rebuild-progress" max="100" aria-label="Distinctive word data rebuild progress" hidden></progress>
-          <p id="distinctive-rebuild-status" class="library-job-text" role="status" aria-live="polite"></p>
-        </div>
+        <details class="maintenance-disclosure">
+          <summary>When to rebuild distinctive words for all books</summary>
+          <p class="library-note">Grimmory Book Analysis identifies the words that are distinctive to each book by comparing its lemma frequencies with the latest saved analyses of other books in the same language. The shared baseline tables store the peer statistics used for those comparisons.</p>
+          <p class="library-note">The baseline tables are updated automatically in the same transaction as each saved analysis, so individual analyses and library batches do not need a manual rebuild.</p>
+          <p class="library-note">Rebuild them if a release changes the derivation or filtering rules, if the tables are missing or stale after restoring or repairing the database, or if distinctive-word comparisons look inconsistent. The command uses saved analyses only and does not download or reanalyze books.</p>
+          <code class="maintenance-command">docker compose exec analysis python -m storage.rebuild_distinctive</code>
+        </details>
       </section>
       <section aria-labelledby="database-heading">
         <div class="panel-heading">
@@ -615,9 +624,6 @@
     const libraryFailureList = document.getElementById("library-job-failure-list");
     const libraryFailureError = document.getElementById("library-job-failure-error");
     const libraryMoreFailures = document.getElementById("library-job-more-failures");
-    const rebuildDistinctiveButton = document.getElementById("rebuild-distinctive");
-    const distinctiveRebuildProgress = document.getElementById("distinctive-rebuild-progress");
-    const distinctiveRebuildStatus = document.getElementById("distinctive-rebuild-status");
     const reanalyzeDialog = document.getElementById("reanalyze-dialog");
     const status = document.getElementById("status");
     const bookSection = document.getElementById("book-section");
@@ -740,9 +746,6 @@
     let libraryPollTimer = null;
     let libraryRequestVersion = 0;
     let libraryFailureOffset = 0;
-    let distinctiveRebuild = null;
-    let distinctiveRebuildPollTimer = null;
-    let distinctiveRebuildRequestVersion = 0;
     let bookZipfRequestVersion = 0;
     let currentBookZipf = null;
     let currentBookZipfLibrary = null;
@@ -1272,7 +1275,6 @@
         void loadLibraryZipf({ reloadLanguages: true });
       } else if (tab.id === "tab-database" && !alreadySelected) {
         void loadDatabaseOverview();
-        void refreshDistinctiveRebuild();
       } else if (tab.id === "tab-analysis" && !wordCloudSection.hidden) {
         layoutWordCloud(document.getElementById("word-cloud"));
       }
@@ -3297,6 +3299,22 @@
       updateTabLinks();
     }
 
+    const databaseTableDescriptions = {
+      alembic_version: "Applied database migration revision.",
+      analysis_result: "JSON analysis payloads with statistics and frequency lists.",
+      analysis_run: "One successful run per Grimmory book; metadata, language, and totals.",
+      analysis_run_author: "Links analysis runs to their authors.",
+      author: "Author identities, linked to Grimmory IDs when available.",
+      book_word: "Per-run lemma counts, relative frequency, and document frequency.",
+      book_word_form: "Per-run occurrences of each observed word form.",
+      distinctive_baseline: "Peer comparison groups by language, lemmatizer, and filtering rules.",
+      distinctive_baseline_word: "Per-lemma peer statistics used to mark distinctive words.",
+      library_analysis_batch: "Library analysis jobs, modes, scan counts, and status.",
+      library_analysis_item: "Per-book checkpoints and outcomes for library jobs.",
+      word: "Canonical lemmas by language and part of speech.",
+      word_form: "Normalized surface forms observed for a lemma.",
+    };
+
     function databaseSize(bytes) {
       return bytes == null ? "—" : `${(bytes / 1048576).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MiB`;
     }
@@ -3395,23 +3413,34 @@
       const table = document.createElement("table");
       const header = table.createTHead().insertRow();
       const columns = [
-        ["name", "Table"], ["estimated_rows", "Approx. rows"], ["data_bytes", "Data"],
-        ["index_bytes", "Indexes"], ["total_bytes", "Total"], ["share", "Share"],
+        { key: "name", label: "Table" },
+        { label: "Description" },
+        { key: "estimated_rows", label: "Approx. rows" },
+        { key: "total_bytes", label: "Storage", hint: "Total allocated size, with data and index split" },
+        { key: "share", label: "Share", hint: "Share of total allocated size" },
       ];
-      for (const [key, label] of columns) {
+      for (const column of columns) {
         const th = document.createElement("th");
         th.scope = "col";
-        if (databaseSortKey === key) th.setAttribute("aria-sort", databaseSortAscending ? "ascending" : "descending");
+        if (!column.key) {
+          th.textContent = column.label;
+          header.append(th);
+          continue;
+        }
+        if (databaseSortKey === column.key) {
+          th.setAttribute("aria-sort", databaseSortAscending ? "ascending" : "descending");
+        }
         const button = document.createElement("button");
         button.type = "button";
         button.className = "database-sort";
-        button.dataset.sortKey = key;
-        button.textContent = `${label}${databaseSortKey === key ? (databaseSortAscending ? " ↑" : " ↓") : ""}`;
+        button.dataset.sortKey = column.key;
+        button.textContent = `${column.label}${databaseSortKey === column.key ? (databaseSortAscending ? " ↑" : " ↓") : ""}`;
+        if (column.hint) button.title = column.hint;
         button.addEventListener("click", () => {
-          databaseSortAscending = databaseSortKey === key ? !databaseSortAscending : key === "name";
-          databaseSortKey = key;
+          databaseSortAscending = databaseSortKey === column.key ? !databaseSortAscending : column.key === "name";
+          databaseSortKey = column.key;
           renderDatabaseTables();
-          target.querySelector(`[data-sort-key="${key}"]`)?.focus();
+          target.querySelector(`[data-sort-key="${column.key}"]`)?.focus();
         });
         th.append(button);
         header.append(th);
@@ -3442,10 +3471,41 @@
           [...target.querySelectorAll(".database-table-toggle")].find((button) => button.dataset.tableName === item.name)?.focus();
         });
         name.append(toggle);
-        const values = [databaseCount(item.estimated_rows, true), databaseSize(item.data_bytes),
-          databaseSize(item.index_bytes), databaseSize(item.total_bytes),
-          item.total_bytes == null || !total ? "—" : `${(item.total_bytes / total * 100).toFixed(1)}%`];
-        for (const value of values) row.insertCell().textContent = value;
+        const descriptionCell = row.insertCell();
+        descriptionCell.className = "database-description";
+        descriptionCell.textContent = databaseTableDescriptions[item.name] || "Companion database table.";
+        const rowsCell = row.insertCell();
+        rowsCell.textContent = databaseCount(item.estimated_rows, true);
+        const storageCell = row.insertCell();
+        const storage = document.createElement("div");
+        storage.className = "database-storage";
+        const storageTotal = document.createElement("span");
+        storageTotal.className = "database-storage-total";
+        storageTotal.textContent = databaseSize(item.total_bytes);
+        storage.append(storageTotal);
+        if (item.data_bytes != null && item.index_bytes != null && item.total_bytes) {
+          const bar = document.createElement("div");
+          bar.className = "database-storage-bar";
+          bar.setAttribute("aria-hidden", "true");
+          const dataBar = document.createElement("span");
+          dataBar.className = "database-storage-data";
+          dataBar.style.width = `${item.data_bytes / item.total_bytes * 100}%`;
+          const indexBar = document.createElement("span");
+          indexBar.className = "database-storage-index";
+          indexBar.style.width = `${item.index_bytes / item.total_bytes * 100}%`;
+          const split = document.createElement("div");
+          split.className = "database-storage-split";
+          const dataLabel = document.createElement("span");
+          dataLabel.textContent = `Data ${databaseSize(item.data_bytes)}`;
+          const indexLabel = document.createElement("span");
+          indexLabel.textContent = `Indexes ${databaseSize(item.index_bytes)}`;
+          split.append(dataLabel, indexLabel);
+          bar.append(dataBar, indexBar);
+          storage.append(bar, split);
+        }
+        storageCell.append(storage);
+        const shareCell = row.insertCell();
+        shareCell.textContent = item.total_bytes == null || !total ? "—" : `${(item.total_bytes / total * 100).toFixed(1)}%`;
         if (databaseOpenTable === item.name) {
           const detail = body.insertRow().insertCell();
           detail.colSpan = columns.length;
@@ -3511,110 +3571,10 @@
       }
     }
 
-    function distinctiveRebuildIsRunning() {
-      return distinctiveRebuild?.status === "running";
-    }
-
     function updateLibraryActionAvailability() {
-      const busy = libraryBatchIsActive(libraryBatch) || distinctiveRebuildIsRunning();
+      const busy = libraryBatchIsActive(libraryBatch);
       analyzeNewBooks.disabled = busy;
       reanalyzeAllBooks.disabled = busy;
-      rebuildDistinctiveButton.disabled = busy || Boolean(activeAnalysisBook);
-    }
-
-    function renderDistinctiveRebuild(state) {
-      const previousStatus = distinctiveRebuild?.status;
-      distinctiveRebuild = state;
-      const running = state?.status === "running";
-      updateLibraryActionAvailability();
-      rebuildDistinctiveButton.textContent = running ? "Rebuilding…" : "Rebuild distinctive word data";
-      distinctiveRebuildProgress.hidden = !running;
-      if (!running) {
-        distinctiveRebuildProgress.removeAttribute("value");
-        distinctiveRebuildProgress.removeAttribute("aria-valuetext");
-        distinctiveRebuildProgress.max = 100;
-      }
-      distinctiveRebuildStatus.classList.remove("error");
-      if (running) {
-        const total = Number.isFinite(state.total) ? state.total : null;
-        if (total !== null && total > 0) {
-          distinctiveRebuildProgress.max = total;
-          distinctiveRebuildProgress.value = Math.min(state.processed, total);
-          distinctiveRebuildProgress.setAttribute(
-            "aria-valuetext",
-            `${state.processed} of ${total} books processed`,
-          );
-          distinctiveRebuildStatus.textContent = `Rebuilding from saved analyses… ${state.processed} of ${total} books.`;
-        } else {
-          distinctiveRebuildProgress.removeAttribute("value");
-          distinctiveRebuildProgress.removeAttribute("aria-valuetext");
-          distinctiveRebuildStatus.textContent = "Rebuilding distinctive word data…";
-        }
-      } else if (state?.status === "completed") {
-        const count = Number(state.result?.books);
-        const books = Number.isFinite(count) ? count : 0;
-        distinctiveRebuildStatus.textContent = `Distinctive word data rebuilt from ${books} saved ${books === 1 ? "book" : "books"}.`;
-        if (previousStatus !== "completed") {
-          if (!document.getElementById("panel-database").hidden) {
-            void loadDatabaseOverview();
-          }
-          if (currentAnalysisView && selectedBookId === currentAnalysisView.bookId) {
-            currentAnalysisView.comparison = null;
-            renderCurrentAnalysisPanels(currentAnalysisView);
-            void loadDistinctiveComparison(currentAnalysisView);
-          }
-        }
-      } else if (state?.status === "failed") {
-        distinctiveRebuildStatus.classList.add("error");
-        distinctiveRebuildStatus.textContent = state.error || "Distinctive word data could not be rebuilt.";
-      } else {
-        distinctiveRebuildStatus.textContent = "";
-      }
-    }
-
-    function scheduleDistinctiveRebuildRefresh(delay) {
-      clearTimeout(distinctiveRebuildPollTimer);
-      distinctiveRebuildPollTimer = setTimeout(() => {
-        void refreshDistinctiveRebuild();
-      }, delay);
-    }
-
-    async function refreshDistinctiveRebuild() {
-      const version = ++distinctiveRebuildRequestVersion;
-      try {
-        const state = await api("/api/distinctive/rebuild");
-        if (version !== distinctiveRebuildRequestVersion) return;
-        renderDistinctiveRebuild(state);
-      } catch (error) {
-        if (version !== distinctiveRebuildRequestVersion) return;
-        distinctiveRebuildStatus.classList.add("error");
-        distinctiveRebuildStatus.textContent = `Could not load distinctive word rebuild status: ${error.message}`;
-      } finally {
-        if (version === distinctiveRebuildRequestVersion && distinctiveRebuildIsRunning()) {
-          scheduleDistinctiveRebuildRefresh(1000);
-        }
-      }
-    }
-
-    async function startDistinctiveRebuild() {
-      clearTimeout(distinctiveRebuildPollTimer);
-      distinctiveRebuildRequestVersion += 1;
-      rebuildDistinctiveButton.disabled = true;
-      distinctiveRebuildStatus.classList.remove("error");
-      distinctiveRebuildStatus.textContent = "Starting distinctive word rebuild…";
-      try {
-        const result = await api("/api/distinctive/rebuild", {
-          method: "POST",
-          headers: { "X-Requested-With": "XMLHttpRequest" },
-        });
-        renderDistinctiveRebuild(result);
-        scheduleDistinctiveRebuildRefresh(500);
-      } catch (error) {
-        distinctiveRebuildStatus.classList.add("error");
-        distinctiveRebuildStatus.textContent = error.message;
-        updateLibraryActionAvailability();
-        scheduleDistinctiveRebuildRefresh(1500);
-      }
     }
 
     function libraryBatchIsActive(batch) {
@@ -3629,7 +3589,6 @@
     function renderLibraryAnalysis(batch) {
       const previous = libraryBatch;
       libraryBatch = batch;
-      renderDistinctiveRebuild(distinctiveRebuild);
       if (previous?.id !== batch?.id) {
         libraryFailures.open = false;
         libraryFailureList.replaceChildren();
@@ -3709,7 +3668,6 @@
         if (version !== libraryRequestVersion) return;
         analyzeNewBooks.disabled = true;
         reanalyzeAllBooks.disabled = true;
-        rebuildDistinctiveButton.disabled = true;
         libraryJobStatus.textContent = `Could not load library analysis: ${error.message}`;
         libraryJobStatus.classList.add("error");
       } finally {
@@ -3722,7 +3680,6 @@
       const version = ++libraryRequestVersion;
       analyzeNewBooks.disabled = true;
       reanalyzeAllBooks.disabled = true;
-      rebuildDistinctiveButton.disabled = true;
       libraryJobStatus.classList.remove("error");
       libraryJobStatus.textContent = "Starting library analysis…";
       try {
@@ -3903,14 +3860,12 @@
       renderWordBooks();
     });
     wordBooksDistinctive.addEventListener("change", renderWordBooks);
-    rebuildDistinctiveButton.addEventListener("click", () => { void startDistinctiveRebuild(); });
     window.addEventListener("popstate", () => applyRoute());
 
     analyzeButton.addEventListener("click", async () => {
       const book = books.find((item) => String(item.id) === selectedBookId);
       if (!book?.supported) return;
       activeAnalysisBook = book;
-      renderDistinctiveRebuild(distinctiveRebuild);
       savedAnalysisLoadVersion += 1;
       bookZipfRequestVersion += 1;
       analyzeButton.disabled = true;
@@ -3972,7 +3927,6 @@
         await progressPolling;
         analysisProgress.hidden = true;
         activeAnalysisBook = null;
-        renderDistinctiveRebuild(distinctiveRebuild);
         resetAnalysisProgress();
         bookPickerTrigger.disabled = !bookPickerMenu.querySelector(".book-option");
         bookSearch.disabled = epubBooks().length === 0;

@@ -60,7 +60,6 @@ def test_new_action_progress_survives_reload_and_cancel(browser_page):
     expect(page.locator("#library-actions")).to_be_hidden()
     expect(page.locator("#analyze-new-books")).to_be_hidden()
     expect(page.locator("#reanalyze-all-books")).to_be_hidden()
-    expect(page.get_by_role("button", name="Rebuild distinctive word data")).to_be_disabled()
     assert ("POST", "/api/library-analysis", {"mode": "new"}, "XMLHttpRequest") in requests
     page.get_by_role("tab", name="Book details").click()
     expect(page.locator("#library-job")).to_be_hidden()
@@ -144,80 +143,6 @@ def test_library_tab_navigation_restores_selection_and_browser_history(browser_p
     assert not any(method == "POST" for method, _path in requests)
 
 
-def test_distinctive_rebuild_button_reports_progress_and_completion(browser_page):
-    page = browser_page
-    mock_app(page)
-    state = {
-        "status": "idle", "processed": 0, "total": None,
-        "started_at": None, "finished_at": None, "error": None, "result": None,
-    }
-    requests = []
-    polls = 0
-
-    def rebuild_api(route):
-        nonlocal polls
-        request = route.request
-        requests.append((request.method, request.headers.get("x-requested-with")))
-        if request.method == "POST":
-            state.update({"status": "running", "processed": 0, "total": 3})
-        elif state["status"] == "running":
-            polls += 1
-            if polls == 1:
-                state.update({"processed": 1, "total": 3})
-            else:
-                state.update({
-                    "status": "completed", "processed": 3, "total": 3,
-                    "result": {"books": 3, "baselines": 1, "lemmas": 12},
-                })
-        route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
-
-    page.context.route("**/api/distinctive/rebuild", rebuild_api)
-    page.get_by_role("tab", name="Database").click()
-    button = page.get_by_role("button", name="Rebuild distinctive word data")
-    expect(button).to_be_enabled()
-    button.click()
-    expect(page.locator("#distinctive-rebuild-status")).to_contain_text("1 of 3 books")
-    progress = page.get_by_role("progressbar", name="Distinctive word data rebuild progress")
-    expect(progress).to_be_visible()
-    expect(page.locator("#distinctive-rebuild-status")).to_contain_text("rebuilt from 3 saved books")
-    expect(button).to_be_enabled()
-    expect(progress).to_be_hidden()
-    assert page.locator("#distinctive-rebuild-progress").get_attribute("value") is None
-    assert ("POST", "XMLHttpRequest") in requests
-    assert polls >= 2
-    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-
-
-def test_distinctive_rebuild_error_is_visible_and_leaves_button_usable(browser_page):
-    page = browser_page
-    mock_app(page)
-
-    def rebuild_api(route):
-        if route.request.method == "POST":
-            route.fulfill(
-                status=409, content_type="application/json",
-                body=json.dumps({"detail": "A book analysis is running. Try again when it finishes."}),
-            )
-        else:
-            route.fulfill(
-                status=200, content_type="application/json",
-                body=json.dumps({
-                    "status": "idle", "processed": 0, "total": None,
-                    "started_at": None, "finished_at": None, "error": None, "result": None,
-                }),
-            )
-
-    page.context.route("**/api/distinctive/rebuild", rebuild_api)
-    page.get_by_role("tab", name="Database").click()
-    button = page.get_by_role("button", name="Rebuild distinctive word data")
-    expect(button).to_be_enabled()
-    button.click()
-    expect(page.locator("#distinctive-rebuild-status")).to_have_text(
-        "A book analysis is running. Try again when it finishes."
-    )
-    expect(button).to_be_enabled()
-
-
 def test_database_overview_previews_sorting_and_private_content(browser_page):
     page = browser_page
     mock_app(page)
@@ -253,8 +178,26 @@ def test_database_overview_previews_sorting_and_private_content(browser_page):
     page.context.route("**/api/database/**", database_api)
     page.set_viewport_size({"width": 360, "height": 800})
     page.get_by_role("tab", name="Database").click()
+    disclosure = page.locator(".maintenance-disclosure")
+    expect(disclosure.locator("summary")).to_have_text("When to rebuild distinctive words for all books")
+    expect(page.locator(".maintenance-command")).to_be_hidden()
+    expect(page.get_by_role("button", name="Rebuild distinctive word data")).to_have_count(0)
+    disclosure.locator("summary").click()
+    expect(page.locator(".maintenance-command")).to_be_visible()
+    expect(page.locator(".maintenance-command")).to_have_text(
+        "docker compose exec analysis python -m storage.rebuild_distinctive"
+    )
     expect(page.locator("#database-summary")).to_contain_text("4.00 MiB")
-    expect(page.locator("#database-tables tbody tr").first).to_contain_text("book_word")
+    first_row = page.locator("#database-tables tbody tr").first
+    expect(first_row).to_contain_text("book_word")
+    expect(first_row.locator(".database-description")).to_have_text(
+        "Per-run lemma counts, relative frequency, and document frequency."
+    )
+    expect(first_row.locator(".database-storage-total")).to_have_text("3.00 MiB")
+    expect(first_row.locator(".database-storage-split")).to_contain_text("Data 2.50 MiB")
+    expect(first_row.locator(".database-storage-split")).to_contain_text("Indexes 0.50 MiB")
+    expect(first_row.locator("td").last).to_have_text("75.0%")
+    expect(page.locator('[data-sort-key="total_bytes"]')).to_have_text("Storage ↓")
     assert not any(path.endswith("/sample") for path in requests)
 
     page.get_by_role("button", name="Preview book_word rows").click()

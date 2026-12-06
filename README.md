@@ -89,6 +89,44 @@ docker compose logs -f analysis
 
 You do not need to create the analysis database or its user manually. The entrypoint creates or reconciles them on every start. See [DESIGN.md](DESIGN.md) for startup, backup, and access details.
 
+## Maintenance
+
+Grimmory Book Analysis identifies the words that are distinctive to each book by
+comparing its lemma frequencies with the latest saved analyses of other books in
+the same language. The shared baseline tables hold the peer statistics used for
+those comparisons.
+
+The baseline tables are updated automatically in the same transaction as each
+saved analysis, so individual analyses and library batches do not need a manual
+rebuild. The rebuild command recomputes them from saved analyses and form
+counts; it does not download or reanalyze EPUBs.
+
+Run it only in these maintenance scenarios:
+
+- A release changes the distinctive-word stopword or form-filtering rules
+  (`DISTINCTIVE_RULES_VERSION`), so existing baselines must be recomputed for
+  peer comparisons to stay available.
+- The analysis results were restored or imported without the derived baseline
+  tables, or the baseline tables are missing or inconsistent after a failed
+  upgrade or manual database repair.
+- Distinctive-word comparisons look stale despite saved analyses.
+
+From the production Compose stack directory:
+
+```bash
+docker compose exec analysis python -m storage.rebuild_distinctive
+```
+
+For the development stack:
+
+```bash
+docker compose --env-file .env.dev -f compose.dev.yaml exec analysis-dev python -m storage.rebuild_distinctive
+```
+
+The rebuild uses the same MariaDB advisory write lock as analysis saves, so it
+can run while the web service is active, but avoid starting it during a library
+batch. It does not need the web UI and does not require reanalyzing books.
+
 ## Development
 
 `compose.dev.yaml` runs a separate, automatically reloading companion and a private development MariaDB with its own persistent Docker volume. It reads books through an existing Grimmory API, never mounts the library, and saves analyses only to the development database.
