@@ -1653,7 +1653,7 @@
           + `${zipfNumber(lemma.count, 0)} occurrences `
           + `(${zipfNumber(frequency)} per million)`
           + (Number.isFinite(lift) ? `, ${zipfNumber(lift)}× peer rate` : "");
-        const placed = placeLabel({
+        const wasPlaced = placeLabel({
           pointX: x(rank),
           pointY: y(frequency),
           display: displayLemma(rawLemma),
@@ -1661,7 +1661,7 @@
           className: "zipf-lemma-label zipf-distinctive-label",
           markerColor: null,
         });
-        if (!placed) continue;
+        if (!wasPlaced) continue;
         seenDistinctive.add(key);
         distinctiveCount += 1;
       }
@@ -1681,7 +1681,7 @@
         fitLabel: "Selected book",
         color: ZIPF_COLORS.book,
         points: bookPoints,
-        topLemmas: data.book.top_lemmas,
+        topLemmas: data.book?.top_lemmas || [],
         sampleLabels: false,
         distinctiveLemmas: currentAnalysisView?.comparison?.distinctive_lemmas || [],
       }];
@@ -1721,7 +1721,7 @@
       });
       renderZipfLegend(zipfLegend, series, { ideal: true });
       renderZipfFit(zipfFitLine, series);
-      renderZipfTopLemmas(zipfTopLemmas, data.book.top_lemmas, "selected book");
+      renderZipfTopLemmas(zipfTopLemmas, data.book?.top_lemmas || [], "selected book");
       const distinctiveCount = chartInfo?.distinctiveLabels || 0;
       zipfDistinctiveNote.hidden = distinctiveCount === 0;
       zipfDistinctiveNote.textContent = distinctiveCount
