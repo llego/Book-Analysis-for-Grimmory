@@ -58,7 +58,8 @@ def distinctiveness_stats(
     )
     return {
         "distinctive": (
-            count >= MIN_DISTINCTIVE_OCCURRENCES
+            peer_books >= MIN_DISTINCTIVE_PEER_BOOKS
+            and count >= MIN_DISTINCTIVE_OCCURRENCES
             and lift >= MIN_DISTINCTIVE_LIFT
         ),
         "peer_books_containing": peer_books_containing,
