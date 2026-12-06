@@ -743,6 +743,62 @@ def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page
     )
 
 
+def test_searching_highlights_first_result_without_selecting_it(browser_page):
+    page = browser_page
+    requests = mock_app(page, path="/")
+    expect(page.locator("#selected-book-label")).to_have_text("Select a book")
+
+    page.locator("#book-search").fill("Beta")
+    expect(page).to_have_url("http://book-analysis.test/")
+    expect(page.locator("#book-section")).to_be_hidden()
+    expect(page.locator("#selected-book-label")).to_have_text("Select a book")
+    expect(page.locator("#book-search")).to_be_focused()
+    expect(page.locator("#book-picker-menu")).to_be_visible()
+    hint = page.locator("#book-picker-hint")
+    expect(hint).to_be_visible()
+    expect(hint).to_have_text("1 match · Press Enter")
+    expect(hint).to_have_attribute("title", "Press Enter to open Beta — Bea")
+
+    highlighted = page.locator(".book-option.is-highlighted")
+    expect(highlighted).to_have_count(1)
+    expect(highlighted).to_have_text("Beta — Bea")
+    expect(highlighted).to_have_attribute("aria-current", "true")
+    expect(highlighted).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_role("button", name="Analyze book")).to_be_disabled()
+    assert not any(url.endswith("/analysis/latest") for _method, url in requests)
+
+    page.locator("#book-search").press("Enter")
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+    expect(page.locator("#book-title")).to_have_text("Beta")
+    expect(page.locator("#results-section")).to_be_visible()
+    expect(page.locator("#book-picker-menu")).to_be_hidden()
+    expect(page.locator("#book-picker-hint")).to_be_hidden()
+
+
+def test_search_highlights_alphabetically_first_result(browser_page):
+    page = browser_page
+    library = [
+        {"id": 1, "title": "Zebra", "author": "Zed", "language": "en", "supported": True},
+        {"id": 2, "title": "Almanac", "author": "Ann", "language": "en", "supported": True},
+    ]
+    mock_app(page, path="/", library=library)
+
+    page.locator("#book-search").fill("a")
+    expect(page.locator("#book-picker-menu")).to_be_visible()
+    highlighted = page.locator(".book-option.is-highlighted")
+    expect(highlighted).to_have_count(1)
+    expect(highlighted).to_have_text("Almanac — Ann")
+
+    highlighted.click()
+    expect(page).to_have_url("http://book-analysis.test/books/2")
+    expect(page.locator("#book-title")).to_have_text("Almanac")
+
+    page.locator("#book-search").fill("")
+    expect(page.locator("#book-picker-menu")).to_be_hidden()
+    page.locator("#book-picker-trigger").click()
+    expect(page.locator(".book-option.is-highlighted")).to_have_count(0)
+
+
 @pytest.mark.parametrize("path", ["/", "/books"])
 def test_entry_points_do_not_select_a_book(browser_page, path):
     page = browser_page
@@ -761,7 +817,6 @@ def test_entry_points_do_not_select_a_book(browser_page, path):
     expect(page.locator("#book-section")).to_be_hidden()
     expect(page).to_have_url(f"http://book-analysis.test{path}")
 
-    page.locator("#book-picker-trigger").click()
     page.get_by_role("button", name="Alpha — Ada").click()
     expect(page).to_have_url("http://book-analysis.test/books/1")
     expect(page.locator("#book-title")).to_have_text("Alpha")
@@ -787,7 +842,6 @@ def test_filtering_out_selected_book_does_not_select_another(browser_page):
     expect(page.locator("#book-section")).to_be_hidden()
     expect(page.locator("#results-section")).to_be_hidden()
     expect(page.locator("#selected-book-label")).to_have_text("Select a book")
-    page.locator("#book-picker-trigger").click()
     page.get_by_role("button", name="Beta — Bea").click()
     expect(page).to_have_url("http://book-analysis.test/books/2")
     expect(page.locator("#book-title")).to_have_text("Beta")

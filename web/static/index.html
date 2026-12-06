@@ -98,10 +98,12 @@
     .book-picker { position: relative; flex: 1 1 20rem; min-width: 0; }
     .book-picker-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; color: inherit; background: #111215; border: 1px solid #49484b; font-weight: 400; text-align: left; }
     .book-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .book-picker-arrow { flex: 0 0 auto; margin-left: .75rem; color: var(--muted); }
+    .book-picker-hint { flex: 0 0 auto; margin-left: auto; padding: .12rem .5rem; border: 1px solid #8e6e42; border-radius: 99px; color: var(--accent); font-size: .72rem; font-weight: 600; white-space: nowrap; }
+    .book-picker-arrow { flex: 0 0 auto; margin-left: .5rem; color: var(--muted); }
     .book-picker-menu { position: absolute; z-index: 20; top: calc(100% + .35rem); left: 0; width: min(34rem, calc(100vw - 2.5rem)); max-height: min(24rem, 60vh); overflow-y: auto; padding: .3rem; border: 1px solid #49484b; border-radius: 8px; background: #111215; box-shadow: 0 12px 30px #0009; }
     .book-option { display: block; width: 100%; min-height: 2.5rem; padding: .6rem .7rem; overflow: hidden; border: 0; border-radius: 4px; color: inherit; background: transparent; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-    .book-option:hover, .book-option:focus-visible, .book-option[aria-pressed="true"] { background: #25262b; }
+    .book-option:hover, .book-option:focus-visible, .book-option[aria-pressed="true"], .book-option.is-highlighted { background: #25262b; }
+    .book-option.is-highlighted { box-shadow: inset 2px 0 var(--accent); }
     .book-option[aria-pressed="true"] { color: var(--accent); }
     #status { min-height: 1.5rem; margin: .85rem 0 0; color: var(--muted); font-size: .91rem; }
     #status.error { color: var(--danger); }
@@ -306,6 +308,7 @@
         <div id="book-picker" class="book-picker">
           <button id="book-picker-trigger" class="book-picker-trigger" type="button" aria-expanded="false" aria-controls="book-picker-menu" disabled>
             <span id="selected-book-label" class="book-picker-label">Loading Grimmory library…</span>
+            <span id="book-picker-hint" class="book-picker-hint" hidden></span>
             <span class="book-picker-arrow" aria-hidden="true">▾</span>
           </button>
           <div id="book-picker-menu" class="book-picker-menu" role="group" aria-label="Books" hidden></div>
@@ -593,6 +596,7 @@
     const bookPickerTrigger = document.getElementById("book-picker-trigger");
     const bookPickerMenu = document.getElementById("book-picker-menu");
     const selectedBookLabel = document.getElementById("selected-book-label");
+    const bookPickerHint = document.getElementById("book-picker-hint");
     const analysisProgress = document.getElementById("analysis-progress");
     const analysisProgressFill = analysisProgress.querySelector("span");
     const bookSearch = document.getElementById("book-search");
@@ -712,6 +716,7 @@
     let grimmoryPublicUrl = null;
     let grimmoryAuthorIds = {};
     let selectedBookId = null;
+    let highlightedBookId = null;
     let currentAnalysisView = null;
     let comparisonBooks = null;
     let comparisonLoading = false;
@@ -944,6 +949,13 @@
 
     function bookOptionLabel(book) {
       return `${book.title} — ${book.author}`;
+    }
+
+    function setBookPickerHint(text, title = "") {
+      bookPickerHint.textContent = text;
+      if (title) bookPickerHint.title = title;
+      else bookPickerHint.removeAttribute("title");
+      bookPickerHint.hidden = !text;
     }
 
     function bookLanguageCode(book) {
@@ -3143,7 +3155,7 @@
       return matchesQuery && matchesLanguage;
     }
 
-    function renderBookOptions({ preferredId = selectedBookId } = {}) {
+    function renderBookOptions({ preferredId = selectedBookId, highlightFirst = false } = {}) {
       const selectedId = selectedBookId;
       const availableBooks = epubBooks();
       const matchingBooks = availableBooks
@@ -3154,8 +3166,10 @@
         }));
 
       bookPickerMenu.replaceChildren();
+      setBookPickerHint("");
       if (!availableBooks.length) {
         selectedBookId = null;
+        highlightedBookId = null;
         selectedBookLabel.textContent = "No EPUB books available";
         bookPickerTrigger.disabled = true;
         setBookPickerOpen(false);
@@ -3165,6 +3179,7 @@
       }
       if (!matchingBooks.length) {
         selectedBookId = null;
+        highlightedBookId = null;
         selectedBookLabel.textContent = "No matching books";
         bookPickerTrigger.disabled = true;
         setBookPickerOpen(false);
@@ -3173,15 +3188,34 @@
         return;
       }
 
+      if (highlightFirst) {
+        highlightedBookId = String(matchingBooks[0].id);
+      } else if (!matchingBooks.some((book) => String(book.id) === highlightedBookId)) {
+        highlightedBookId = null;
+      }
+
       const selectedBook = matchingBooks.find((book) => String(book.id) === String(preferredId)) || null;
+      if (highlightFirst && matchingBooks.length === 1 && !selectedBook) {
+        const match = matchingBooks[0];
+        setBookPickerHint(
+          "1 match · Press Enter",
+          `Press Enter to open ${bookOptionLabel(match)}`,
+        );
+      }
       for (const book of matchingBooks) {
+        const bookId = String(book.id);
         const option = document.createElement("button");
         option.type = "button";
         option.className = "book-option";
-        option.dataset.bookId = String(book.id);
-        option.setAttribute("aria-pressed", String(selectedBook !== null && String(book.id) === String(selectedBook.id)));
+        option.dataset.bookId = bookId;
+        option.setAttribute("aria-pressed", String(selectedBook !== null && bookId === String(selectedBook.id)));
+        if (bookId === highlightedBookId) {
+          option.classList.add("is-highlighted");
+          option.setAttribute("aria-current", "true");
+        }
         option.textContent = bookOptionLabel(book);
         option.addEventListener("click", () => {
+          highlightedBookId = bookId;
           setBookPickerOpen(false);
           navigate(bookUrl(book.id));
         });
@@ -3258,7 +3292,10 @@
     }
 
     function libraryFilterChanged() {
-      renderBookOptions();
+      const highlightFirst = bookSearch.value.trim().length > 0;
+      if (!highlightFirst) highlightedBookId = null;
+      renderBookOptions({ highlightFirst });
+      setBookPickerOpen(highlightFirst && !bookPickerTrigger.disabled);
       lastAnalysisUrl = selectedBookId === null ? "/books" : bookUrl(selectedBookId);
       const route = routeFromLocation();
       if (route.view === "analysis" && (selectedBookId !== null || route.bookId !== null)) {
@@ -3780,6 +3817,24 @@
 
     bookSearch.addEventListener("input", libraryFilterChanged);
     languageFilter.addEventListener("change", libraryFilterChanged);
+
+    bookSearch.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        const book = books.find((item) => String(item.id) === highlightedBookId && item.supported);
+        if (!book) return;
+        event.preventDefault();
+        setBookPickerOpen(false);
+        navigate(bookUrl(book.id));
+      } else if (event.key === "Escape") {
+        setBookPickerOpen(false);
+      } else if (event.key === "ArrowDown" && !bookPickerTrigger.disabled) {
+        event.preventDefault();
+        setBookPickerOpen(true);
+        const options = [...bookPickerMenu.querySelectorAll(".book-option")];
+        const highlighted = options.find((option) => option.dataset.bookId === highlightedBookId);
+        (highlighted || options[0])?.focus();
+      }
+    });
 
     bookPickerTrigger.addEventListener("click", () => {
       setBookPickerOpen(bookPickerMenu.hidden);
