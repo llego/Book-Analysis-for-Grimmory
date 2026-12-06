@@ -57,7 +57,17 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
 
     expect(page.locator("#word-profile-title")).to_have_text("lemon")
     expect(page.locator("#word-zipf-chart .zipf-focus-point")).to_have_count(1)
+    expect(page.locator("#word-profile-summary")).to_contain_text("75 all forms · 65 content")
+    expect(page.locator("#word-books-table thead th")).to_have_text(
+        ["Book", "Occurrences", "Rate / 10k", "Distinctive", "Forms"]
+    )
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
+    expect(
+        page.locator("#word-books-table tbody tr", has_text="Former").locator("td").nth(1)
+    ).to_have_text("10 (0 content)")
+    expect(
+        page.locator("#word-books-table tbody tr", has_text="Alpha").locator("td").nth(1)
+    ).to_have_text("50")
     expect(
         page.locator("#word-books-table tbody tr", has_text="Former")
     ).to_contain_text("Filtered")

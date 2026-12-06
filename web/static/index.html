@@ -185,6 +185,7 @@
     .word-book-title:hover { text-decoration: underline; }
     .word-book-author { display: block; margin-top: .2rem; color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
     .word-book-forms { color: var(--muted); font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
+    .word-book-content { color: var(--muted); font-size: .76rem; white-space: nowrap; }
     .word-distinctive { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .45rem; font-size: .8rem; }
     .word-distinctive-badge { display: inline-flex; align-items: center; gap: .25rem; color: var(--accent); font-weight: 650; }
     .word-distinctive-muted { color: var(--muted); font-size: .76rem; }
@@ -1713,7 +1714,7 @@
       const table = document.createElement("table");
       table.className = "word-table";
       const head = table.createTHead().insertRow();
-      for (const label of ["Book", "Occurrences", "Rate / 10k", "Content", "Distinctive", "Forms"]) {
+      for (const label of ["Book", "Occurrences", "Rate / 10k", "Distinctive", "Forms"]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -1744,9 +1745,16 @@
         author.textContent = book.author;
         titleCell.append(author);
 
-        row.insertCell().textContent = book.occurrences.toLocaleString();
+        const occurrencesCell = row.insertCell();
+        occurrencesCell.textContent = book.occurrences.toLocaleString();
+        if (book.content_occurrences !== book.occurrences) {
+          const content = document.createElement("span");
+          content.className = "word-book-content";
+          content.textContent = ` (${book.content_occurrences.toLocaleString()} content)`;
+          content.title = "Occurrences in forms used for distinctiveness; stopwords and one-character forms are excluded.";
+          occurrencesCell.append(content);
+        }
         row.insertCell().textContent = wordNumber(book.rate_per_10000);
-        row.insertCell().textContent = book.content_occurrences.toLocaleString();
         row.insertCell().append(wordDistinctiveCell(book));
 
         const formsCell = row.insertCell();
