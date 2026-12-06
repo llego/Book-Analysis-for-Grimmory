@@ -205,15 +205,12 @@
     .word-book-title:hover { text-decoration: underline; }
     .word-book-author { display: block; margin-top: .2rem; color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
     .word-book-forms { color: var(--muted); font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
-    .word-book-content { color: var(--muted); font-size: .76rem; white-space: nowrap; }
     .word-distinctive { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .45rem; font-size: .8rem; }
     .word-distinctive-badge { display: inline-flex; align-items: center; gap: .25rem; color: var(--accent); font-weight: 650; }
     .word-distinctive-muted { color: var(--muted); font-size: .76rem; }
-    .word-forms-table { min-width: 32rem; }
+    .word-forms-table { min-width: 24rem; }
     .word-forms-table th:first-child, .word-forms-table td:first-child { width: auto; color: #f3f0e9; }
     .word-forms-table td:last-child, .word-forms-table th:last-child { text-align: left; }
-    .word-form { white-space: nowrap; }
-    .word-form.filtered { color: #8e8b89; font-style: italic; }
     @media (max-width: 34rem) {
       .word-result-match { flex-basis: 100%; margin-left: 0; }
       .words-controls { align-items: flex-start; flex-direction: column; }
@@ -544,7 +541,7 @@
     <div id="panel-words" role="tabpanel" aria-labelledby="tab-words" tabindex="0" hidden>
       <section aria-labelledby="words-heading">
         <h2 id="words-heading">Words</h2>
-        <p class="chart-caption">Search lemmas and observed word forms in saved analyses. Counts include all forms and stopwords; distinctiveness uses content forms only.</p>
+        <p class="chart-caption">Search lemmas and observed word forms in saved analyses. Counts include all forms and stopwords.</p>
         <div class="words-filter">
           <label for="word-search">Search lemma or form
             <input id="word-search" type="search" placeholder="e.g. hon or henne" autocomplete="off" disabled>
@@ -1848,13 +1845,12 @@
       }
       let text = `Distinctive in ${wordNumber(data.distinctive_books, 0)} of `
         + `${wordNumber(data.comparable_books, 0)} comparable books. A book qualifies with at least `
-        + `${data.minimum_occurrences} content occurrences and at least `
+        + `${data.minimum_occurrences} occurrences and at least `
         + `${data.minimum_lift}× the smoothed peer rate.`;
       if (data.max_lift_book) {
         text += ` Strongest: ${data.max_lift_book} (${wordNumber(data.max_lift)}×).`;
       }
       const excluded = [];
-      if (data.filtered_books) excluded.push(`${data.filtered_books} filtered by stopword rules`);
       if (data.unprepared_books) excluded.push(`${data.unprepared_books} without baseline data`);
       if (data.insufficient_peer_books) {
         excluded.push(`${data.insufficient_peer_books} with too few peers`);
@@ -1874,11 +1870,8 @@
         ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
           + ` (${wordNumber(summary.coverage_percentage)}%)`,
           "Books containing this word out of all analyzed books in the same language. The percentage is coverage."],
-        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`
-          + (summary.content_occurrences !== summary.total_occurrences
-            ? ` · ${wordNumber(summary.content_occurrences, 0)} content`
-            : ""),
-          "All stored occurrences of this lemma, including stopwords and short forms. The content count excludes forms filtered from distinctiveness."],
+        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`,
+          "All stored occurrences of this lemma, including stopwords and short forms."],
         ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`,
           "Frequency rank among all lemmas in the same-language library; #1 is the most frequent."],
         ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`,
@@ -2066,13 +2059,6 @@
 
         const occurrencesCell = row.insertCell();
         occurrencesCell.textContent = book.occurrences.toLocaleString();
-        if (book.content_occurrences !== book.occurrences) {
-          const content = document.createElement("span");
-          content.className = "word-book-content";
-          content.textContent = ` (${book.content_occurrences.toLocaleString()} content)`;
-          content.title = "Occurrences in forms used for distinctiveness; stopwords and one-character forms are excluded.";
-          occurrencesCell.append(content);
-        }
         row.insertCell().textContent = wordNumber(book.frequency_per_million);
         row.insertCell().append(wordDistinctiveCell(book));
 
@@ -2096,7 +2082,7 @@
       const table = document.createElement("table");
       table.className = "word-table word-forms-table";
       const head = table.createTHead().insertRow();
-      for (const label of ["Form", "Occurrences", "Books", "Status"]) {
+      for (const label of ["Form", "Occurrences", "Books"]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -2108,11 +2094,6 @@
         row.insertCell().textContent = form.form;
         row.insertCell().textContent = form.count.toLocaleString();
         row.insertCell().textContent = form.book_count == null ? "—" : form.book_count.toLocaleString();
-        const status = row.insertCell();
-        const label = document.createElement("span");
-        label.className = form.eligible ? "word-distinctive-muted" : "word-form filtered";
-        label.textContent = form.eligible ? "Content" : "Filtered (stopword/short)";
-        status.append(label);
       }
       wordForms.append(table);
       if (profile.forms_truncated) {
@@ -2132,10 +2113,7 @@
       const parts = (profile.parts_of_speech || []).map((part) => part.pos);
       wordProfileMeta.textContent = `${languageLabel(profile.language)}`
         + (parts.length ? ` · ${parts.join(", ")}` : "");
-      wordCountNote.textContent = `Counts include every form, including stopwords. `
-        + `${profile.summary.content_occurrences.toLocaleString()} of `
-        + `${profile.summary.total_occurrences.toLocaleString()} occurrences are content forms `
-        + "used for distinctiveness.";
+      wordCountNote.textContent = "Counts include every form, including stopwords.";
       renderWordSummary(profile);
       renderWordDistinctiveness(profile);
       wordZipfSection.hidden = false;

@@ -40,6 +40,9 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(distinctive_card).to_be_visible()
     distinctive_title = distinctive_card.get_attribute("title")
     assert "Distinctive in 1 of 2 comparable books" in distinctive_title
+    assert "at least 5 occurrences" in distinctive_title
+    assert "content" not in distinctive_title.lower()
+    assert "stopword" not in distinctive_title.lower()
     assert "Strongest: Alpha (3.5×)" in distinctive_title
     assert page.locator("#word-profile-summary .stat").evaluate_all(
         "(cards) => cards.every((card) => Boolean(card.title))"
@@ -50,7 +53,10 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
     expect(page.locator("#word-books-table tbody tr").first).to_contain_text("Alpha")
     expect(page.locator("#word-books-table")).to_contain_text("✦ 3.5×")
-    expect(page.locator("#word-forms")).to_contain_text("Filtered (stopword/short)")
+    expect(page.locator("#word-forms thead th")).to_have_text(
+        ["Form", "Occurrences", "Books"]
+    )
+    expect(page.locator("#word-forms")).not_to_contain_text("Filtered")
 
     page.go_back()
     expect(page).to_have_url("http://book-analysis.test/words?q=lem")
@@ -76,14 +82,15 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     expect(page.locator("#panel-words > #word-forms-section")).to_have_count(1)
     expect(page.locator("#word-profile-section section")).to_have_count(0)
     expect(page.locator("#word-pos-section")).to_have_count(0)
-    expect(page.locator("#word-profile-summary")).to_contain_text("75 all forms · 65 content")
+    expect(page.locator("#word-profile-summary")).to_contain_text("75 all forms")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("content")
     expect(page.locator("#word-books-table thead th")).to_have_text(
         ["Book", "Occurrences", "Zipf frequency", "Distinctive", "Forms"]
     )
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
     expect(
         page.locator("#word-books-table tbody tr", has_text="Former").locator("td").nth(1)
-    ).to_have_text("10 (0 content)")
+    ).to_have_text("10")
     expect(
         page.locator("#word-books-table tbody tr", has_text="Alpha").locator("td").nth(1)
     ).to_have_text("50")

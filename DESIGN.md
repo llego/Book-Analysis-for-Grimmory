@@ -131,11 +131,12 @@ and lift where comparable, summary cards whose tooltips explain each metric,
 including the Distinctive in qualification threshold and strongest book, and
 form and part-of-speech breakdowns. Zipf
 frequency here means observed occurrences per million tokens, not the
-logarithmic `wordfreq` Zipf score described below. Counts include every stored
-form, including stopwords; distinctiveness uses only content forms and the same
-thresholds and peer baseline as the book view. Books are compared within their
-own language/lemmatizer cohort, and the page explains when a word is filtered,
-lacks a baseline, or has too few peers. Book word-cloud terms and lemma-table
+logarithmic `wordfreq` Zipf score described below. Counts shown in the UI
+include every stored form, including stopwords. Distinctiveness uses only forms
+of at least two characters that are not stopwords, with the same thresholds and
+peer baseline as the book view; the UI keeps that eligibility detail internal.
+Books are compared within their own language/lemmatizer cohort, and the page
+explains when a word is filtered, lacks a baseline, or has too few peers. Book word-cloud terms and lemma-table
 rows link to the matching `/words` profile using the saved analysis language,
 and their hover text reports per-million Zipf frequencies. The tab reads only
 `word`, `book_word`, `book_word_form`, the analysis runs, and the distinctive
