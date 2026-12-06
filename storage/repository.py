@@ -768,8 +768,8 @@ class AnalysisRepository:
                     Word.lemma_hash,
                 )
             ).all()
-            zipf_rank_by_lemma = {
-                _normalize_term(row.lemma): rank
+            zipf_stats_by_lemma = {
+                _normalize_term(row.lemma): (rank, int(row.occurrences))
                 for rank, row in enumerate(full_rows, 1)
             }
 
@@ -813,6 +813,9 @@ class AnalysisRepository:
                         local_forms[lemma].items(),
                         key=lambda item: (-item[1], item[0]),
                     )
+                    zipf_rank, full_count = zipf_stats_by_lemma.get(
+                        lemma, (None, None)
+                    )
                     distinctive_rows.append({
                         "lemma": lemma,
                         "word": lemma,
@@ -822,10 +825,10 @@ class AnalysisRepository:
                             for form, form_count in forms
                         ],
                         "relative_frequency": round(book_rate, 2),
-                        "zipf_rank": zipf_rank_by_lemma.get(lemma),
+                        "zipf_rank": zipf_rank,
                         "frequency_per_million": (
-                            round(count / run.total_words * 1_000_000, 4)
-                            if run.total_words
+                            round(full_count / run.total_words * 1_000_000, 4)
+                            if full_count is not None and run.total_words
                             else 0.0
                         ),
                         **stats,
