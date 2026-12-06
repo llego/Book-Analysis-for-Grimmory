@@ -36,12 +36,12 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     )
     expect(page.locator("#word-profile-summary")).to_contain_text("10,000 / million")
     expect(page.locator("#word-profile-summary")).not_to_contain_text("Library rate")
-    expect(page.locator("#word-distinctive-note")).to_contain_text(
-        "Distinctive in 1 of 2 comparable books"
-    )
-    expect(page.locator("#word-distinctive-note")).to_contain_text(
-        "Strongest: Alpha (3.5×)"
-    )
+    distinctive_card = page.locator(".stat", has_text="Distinctive in")
+    expect(distinctive_card).to_be_visible()
+    distinctive_title = distinctive_card.get_attribute("title")
+    assert "Distinctive in 1 of 2 comparable books" in distinctive_title
+    assert "Strongest: Alpha (3.5×)" in distinctive_title
+    expect(page.locator("#word-distinctive-note")).to_be_hidden()
     expect(page.locator(".zipf-focus-label")).to_contain_text("lemon · #4")
     expect(page.locator("#word-zipf-legend")).to_contain_text("lemon (selected)")
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)

@@ -127,7 +127,9 @@ parameters. A selected word shows its library Zipf frequency and rank in
 occurrences per million tokens, a marker on the same-language library curve,
 the median per-book Zipf frequency, coverage across books, the books containing
 it with counts, top forms, and per-book Zipf frequencies, a distinctive badge
-and lift where comparable, and form and part-of-speech breakdowns. Zipf
+and lift where comparable, a Distinctive in card whose tooltip explains the
+qualification threshold and strongest book, and form and part-of-speech
+breakdowns. Zipf
 frequency here means observed occurrences per million tokens, not the
 logarithmic `wordfreq` Zipf score described below. Counts include every stored
 form, including stopwords; distinctiveness uses only content forms and the same

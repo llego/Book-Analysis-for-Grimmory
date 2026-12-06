@@ -1842,37 +1842,9 @@
       return Number(value).toLocaleString(undefined, { maximumFractionDigits });
     }
 
-    function renderWordSummary(profile) {
-      const summary = profile.summary;
-      wordProfileSummary.replaceChildren();
-      const entries = [
-        ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
-          + ` (${wordNumber(summary.coverage_percentage)}%)`],
-        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`
-          + (summary.content_occurrences !== summary.total_occurrences
-            ? ` · ${wordNumber(summary.content_occurrences, 0)} content`
-            : "")],
-        ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`],
-        ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`],
-        ["Distinctive books", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
-          + (profile.distinctiveness.comparable_books
-            ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
-            : "")],
-        ["Median book Zipf frequency", `${wordNumber(summary.median_book_frequency_per_million)} / million`],
-        ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`],
-      ];
-      for (const [label, value] of entries) {
-        wordProfileSummary.append(databaseCard(label, value));
-      }
-    }
-
-    function renderWordDistinctiveness(profile) {
-      const data = profile.distinctiveness;
-      wordDistinctiveNote.hidden = false;
-      wordDistinctiveNote.classList.remove("error");
+    function wordDistinctivenessDetail(data) {
       if (data.status !== "available") {
-        wordDistinctiveNote.textContent = data.reason || "Distinctiveness is unavailable for this word.";
-        return;
+        return data.reason || "Distinctiveness is unavailable for this word.";
       }
       let text = `Distinctive in ${wordNumber(data.distinctive_books, 0)} of `
         + `${wordNumber(data.comparable_books, 0)} comparable books. A book qualifies with at least `
@@ -1891,7 +1863,46 @@
       if (data.cohorts.length > 1) {
         text += ` Comparisons use ${data.cohorts.length} lemmatizer cohorts.`;
       }
-      wordDistinctiveNote.textContent = text;
+      return text;
+    }
+
+    function renderWordSummary(profile) {
+      const summary = profile.summary;
+      const distinctivenessDetail = wordDistinctivenessDetail(profile.distinctiveness);
+      wordProfileSummary.replaceChildren();
+      const entries = [
+        ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
+          + ` (${wordNumber(summary.coverage_percentage)}%)`],
+        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`
+          + (summary.content_occurrences !== summary.total_occurrences
+            ? ` · ${wordNumber(summary.content_occurrences, 0)} content`
+            : "")],
+        ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`],
+        ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`],
+        ["Distinctive in", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
+          + (profile.distinctiveness.comparable_books
+            ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
+            : ""), distinctivenessDetail],
+        ["Median book Zipf frequency", `${wordNumber(summary.median_book_frequency_per_million)} / million`],
+        ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`],
+      ];
+      for (const [label, value, title] of entries) {
+        const card = databaseCard(label, value);
+        if (title) card.title = title;
+        wordProfileSummary.append(card);
+      }
+    }
+
+    function renderWordDistinctiveness(profile) {
+      const data = profile.distinctiveness;
+      wordDistinctiveNote.classList.remove("error");
+      if (data.status !== "available") {
+        wordDistinctiveNote.hidden = false;
+        wordDistinctiveNote.textContent = data.reason || "Distinctiveness is unavailable for this word.";
+        return;
+      }
+      wordDistinctiveNote.hidden = true;
+      wordDistinctiveNote.textContent = "";
     }
 
     function renderWordZipf() {
