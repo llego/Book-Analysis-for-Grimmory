@@ -39,7 +39,7 @@
     input { width: 100%; margin-bottom: .7rem; color: inherit; background: #111215; }
     .library-filters { display: flex; gap: .7rem; margin-bottom: .7rem; }
     .library-filters input { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
-    .library-language-chips { margin: 0 0 .85rem; }
+    .comparison-metrics.library-language-chips { margin-bottom: .85rem; }
     @media (max-width: 34rem) {
       .tabs { gap: .3rem; }
       .tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: .65rem .1rem; font-size: .8rem; line-height: 1.2; text-align: center; white-space: normal; }
@@ -323,13 +323,13 @@
     <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
     <section aria-labelledby="choose-heading">
       <h2 id="choose-heading">Your library</h2>
-      <div class="library-filters">
-        <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
-      </div>
       <fieldset id="language-filter-fieldset" class="comparison-metrics library-language-chips" disabled>
         <legend>Language</legend>
         <div id="language-filter-options" class="comparison-chips"></div>
       </fieldset>
+      <div class="library-filters">
+        <input id="book-search" type="search" aria-label="Search books by title or author" placeholder="Search title or author…" disabled>
+      </div>
       <div class="picker">
         <div id="book-picker" class="book-picker">
           <button id="book-picker-trigger" class="book-picker-trigger" type="button" aria-expanded="false" aria-controls="book-picker-menu" disabled>
