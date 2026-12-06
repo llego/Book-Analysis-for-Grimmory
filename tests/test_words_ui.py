@@ -91,6 +91,22 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     )
 
 
+def test_words_search_remains_available_without_saved_languages(browser_page):
+    page = browser_page
+    mock_app(page, path="/words", languages=[], word_results=[])
+
+    expect(page.locator("#word-search")).to_be_enabled()
+    expect(page.locator("#word-language")).to_be_disabled()
+    expect(page.locator("#words-search-status")).to_contain_text(
+        "No saved analyses yet"
+    )
+
+    page.locator("#word-search").fill("lem")
+    expect(page.locator("#words-search-status")).to_have_text(
+        "No saved words match the search."
+    )
+
+
 def test_book_word_links_open_word_statistics(browser_page):
     page = browser_page
     hold_distinctive_comparisons(page)

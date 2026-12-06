@@ -236,7 +236,7 @@ def ui_origin():
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
-             distinctive=None, word_results=None, word_profile=None):
+             distinctive=None, word_results=None, word_profile=None, languages=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -302,7 +302,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         elif path == "/api/library/zipf":
             requested = parse_qs(urlsplit(route.request.url).query).get("language", [None])[0]
             if requested is None:
-                payload = {"languages": ZIPF_LANGUAGES}
+                payload = {"languages": ZIPF_LANGUAGES if languages is None else languages}
             elif requested == "fi":
                 payload = zipf_library("fi", books=1, total_tokens=500)
             else:

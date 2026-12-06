@@ -1416,10 +1416,17 @@
         ensureWordLanguageOption(selected);
         wordLanguage.value = selected;
         wordLanguage.disabled = languages.length === 0;
-        wordSearch.disabled = languages.length === 0;
+        wordSearch.disabled = false;
+        wordsSearchStatus.classList.remove("error");
         if (!languages.length) {
-          wordsSearchStatus.textContent = "No saved analyses yet. Analyze a book to search its words.";
-          wordsSearchStatus.classList.remove("error");
+          if (wordSearch.value.trim().length < 2) {
+            wordsSearchStatus.textContent = "No saved analyses yet. Analyze a book to search its words.";
+          }
+        } else if (
+          wordsSearchStatus.textContent === "Open this tab to search saved analyses."
+          || wordsSearchStatus.textContent.startsWith("Could not load analysis languages:")
+        ) {
+          wordsSearchStatus.textContent = "Type at least two characters to search saved words.";
         }
       } catch (error) {
         wordLanguagesLoaded = false;
