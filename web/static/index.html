@@ -191,6 +191,11 @@
     .words-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.1rem; }
     .word-profile-meta { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
     .word-count-note { margin: .4rem 0 1rem; }
+    #word-profile-status:empty { min-height: 0; margin: 0; }
+    @media (min-width: 48rem) {
+      #word-profile-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    #word-distinctive-note { margin-top: .8rem; }
     .word-books-table { max-height: 34rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
     .word-books-table .word-table { min-width: 48rem; }
     .word-table th, .word-table td { vertical-align: top; }
