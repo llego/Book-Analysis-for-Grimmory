@@ -264,7 +264,7 @@
     th { color: var(--muted); font-size: .76rem; font-weight: 600; }
     td:first-child, th:first-child { width: 4rem; color: var(--muted); }
     td:last-child, th:last-child { text-align: right; }
-    .comparison-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+    .comparison-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; margin-top: .85rem; }
     .comparison-controls label { display: grid; gap: .4rem; color: var(--muted); font-size: .8rem; }
     .comparison-controls input, .comparison-controls select { width: 100%; min-width: 0; margin: 0; color: #f3f0e9; background: #111215; font-size: .95rem; }
     .comparison-metrics { margin: 1rem 0 0; padding: 0; border: 0; min-width: 0; }
@@ -513,15 +513,15 @@
 
     <div id="panel-comparison" role="tabpanel" aria-labelledby="tab-comparison" tabindex="0" hidden>
       <section aria-label="Ranking filters">
+        <fieldset id="comparison-language-fieldset" class="comparison-metrics" disabled>
+          <legend>Analysis language</legend>
+          <div id="comparison-language-options" class="comparison-chips"></div>
+        </fieldset>
         <div class="comparison-controls">
           <label for="comparison-search">Search title or author
             <input id="comparison-search" type="search" placeholder="Search analyzed books…" disabled>
           </label>
         </div>
-        <fieldset id="comparison-language-fieldset" class="comparison-metrics" disabled>
-          <legend>Analysis language</legend>
-          <div id="comparison-language-options" class="comparison-chips"></div>
-        </fieldset>
         <fieldset id="comparison-metric-fieldset" class="comparison-metrics" disabled>
           <legend>Rank by</legend>
           <div id="comparison-metric-options" class="comparison-chips"></div>
@@ -542,15 +542,15 @@
       <section aria-labelledby="words-heading">
         <h2 id="words-heading">Words</h2>
         <p class="chart-caption">Search lemmas and observed word forms in saved analyses. Counts include all forms and stopwords.</p>
+        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" disabled>
+          <legend>Analysis language</legend>
+          <div id="word-language-options" class="comparison-chips"></div>
+        </fieldset>
         <div class="words-filter">
           <label for="word-search">Search lemma or form
             <input id="word-search" type="search" placeholder="e.g. hon or henne" autocomplete="off" disabled>
           </label>
         </div>
-        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" disabled>
-          <legend>Analysis language</legend>
-          <div id="word-language-options" class="comparison-chips"></div>
-        </fieldset>
         <p id="words-search-status" class="database-status" role="status" aria-live="polite">Open this tab to search saved analyses.</p>
         <div id="word-results" class="word-results" role="list" aria-label="Matching lemmas" hidden></div>
       </section>
