@@ -8,13 +8,14 @@ Understand and compare the vocabulary and structure of your library. The app ana
 
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time at 200 words per minute.
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency.
+- **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window, including stopwords. Books shorter than the window are left unscored, and scores are comparable only within the same language and lemmatizer version.
 - **Finding distinctive words:** comparing lemma frequencies per 10,000 words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language.
 - **Looking up saved words:** searching lemmas and observed forms across books, viewing a word's library Zipf rank and the books where it is distinctive.
 
 Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
 
-Lemma-based MATTR vocabulary diversity and word-rarity (rare-word share) metrics are specified in [DESIGN.md](DESIGN.md) but are not yet implemented. Zipf charts need no reanalysis because they are built from saved lemma counts.
+Lemma-based MATTR vocabulary diversity is implemented. Word-rarity (rare-word share) is specified in [DESIGN.md](DESIGN.md) but is not yet implemented. Analyses saved before MATTR was added need reanalysis because token order is not retained. Zipf charts need no reanalysis because they are built from saved lemma counts.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 

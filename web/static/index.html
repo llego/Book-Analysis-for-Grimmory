@@ -343,6 +343,7 @@
     <section id="results-section" aria-labelledby="results-heading" hidden>
       <h2 id="results-heading">Analysis</h2>
       <div id="stats" class="stats"></div>
+      <p id="diversity-note" class="footnote" hidden></p>
       <p id="result-note" class="footnote"></p>
     </section>
 
@@ -497,6 +498,7 @@
             <select id="comparison-metric" disabled>
               <option value="total_words">Words</option>
               <option value="unique_words">Unique words</option>
+              <option value="mattr">Vocabulary diversity (MATTR)</option>
               <option value="total_sentences">Sentences</option>
               <option value="total_chapters">Chapters</option>
               <option value="median_sentence_length">Median sentence length</option>
@@ -586,6 +588,7 @@
     <p class="footnote"><a href="/docs">API documentation</a></p>
   </main>
   <script>
+    const MATTR_WINDOW_TOKENS = 500;
     const bookPicker = document.getElementById("book-picker");
     const bookPickerTrigger = document.getElementById("book-picker-trigger");
     const bookPickerMenu = document.getElementById("book-picker-menu");
@@ -672,12 +675,38 @@
     const rankingSection = document.getElementById("ranking-section");
     const comparisonControls = [comparisonSearch, comparisonLanguage, comparisonMetric];
     const comparisonMetrics = {
-      total_words: { label: "Words", unit: "words" },
-      unique_words: { label: "Unique words", unit: "unique words" },
-      total_sentences: { label: "Sentences", unit: "sentences" },
-      total_chapters: { label: "Chapters", unit: "chapters" },
-      median_sentence_length: { label: "Median sentence length", unit: "words" },
-      estimated_reading_minutes: { label: "Estimated reading time", unit: "hours" },
+      total_words: {
+        label: "Words", unit: "words",
+        value: (statistics) => statistics.total_words,
+      },
+      unique_words: {
+        label: "Unique words", unit: "unique words",
+        value: (statistics) => statistics.unique_words,
+      },
+      mattr: {
+        label: "Vocabulary diversity (MATTR)", unit: "%",
+        value: (statistics) => (
+          statistics.vocabulary_diversity?.available === true
+            ? statistics.vocabulary_diversity.mattr
+            : undefined
+        ),
+      },
+      total_sentences: {
+        label: "Sentences", unit: "sentences",
+        value: (statistics) => statistics.total_sentences,
+      },
+      total_chapters: {
+        label: "Chapters", unit: "chapters",
+        value: (statistics) => statistics.total_chapters,
+      },
+      median_sentence_length: {
+        label: "Median sentence length", unit: "words",
+        value: (statistics) => statistics.median_sentence_length,
+      },
+      estimated_reading_minutes: {
+        label: "Estimated reading time", unit: "hours",
+        value: (statistics) => statistics.estimated_reading_minutes,
+      },
     };
     let books = [];
     let grimmoryPublicUrl = null;
@@ -1138,7 +1167,9 @@
 
     function renderStats(stats) {
       const target = document.getElementById("stats");
+      const diversityNote = document.getElementById("diversity-note");
       target.replaceChildren();
+      if (diversityNote) diversityNote.hidden = true;
       if (stats.error) {
         const empty = document.createElement("p");
         empty.className = "empty";
@@ -1146,12 +1177,20 @@
         target.append(empty);
         return;
       }
+
+      const diversity = stats.vocabulary_diversity;
+      const mattrValue = diversity
+        ? (diversity.available === true && typeof diversity.mattr === "number"
+          ? `${diversity.mattr}%`
+          : `Needs ${MATTR_WINDOW_TOKENS}+ words`)
+        : null;
       const entries = [
         ["Words", stats.total_words],
         ["Unique words", stats.unique_words],
         ["Sentences", stats.total_sentences],
         ["Chapters", stats.total_chapters],
         ["Surface TTR", stats.type_token_ratio == null ? null : `${stats.type_token_ratio}%`],
+        ["Lemma MATTR", mattrValue],
         ["Median sentence", stats.median_sentence_length == null ? null : `${stats.median_sentence_length} words`],
         ["90th percentile", stats.p90_sentence_length == null ? null : `${stats.p90_sentence_length} words`],
         ["Reading time", stats.estimated_reading_minutes == null ? null : formatReadingHours(stats.estimated_reading_minutes)],
@@ -1164,8 +1203,11 @@
         name.className = "stat-label";
         name.textContent = label;
         if (label === "Surface TTR") {
-          name.title = "Unique words ÷ total words; higher means more varied vocabulary.";
+          name.title = "Unique surface forms ÷ total words; not length-adjusted, so prefer Lemma MATTR when comparing books.";
           name.setAttribute("aria-label", `Surface TTR. ${name.title}`);
+        } else if (label === "Lemma MATTR") {
+          name.title = `Mean type–token ratio across ${MATTR_WINDOW_TOKENS}-lemma moving windows, including stopwords. Higher means more varied vocabulary. Compare within the same language and lemmatizer version.`;
+          name.setAttribute("aria-label", `Lemma MATTR. ${name.title}`);
         } else if (label === "Median sentence") {
           name.title = "The middle sentence length after sorting sentences by word count.";
           name.setAttribute("aria-label", `Median sentence length. ${name.title}`);
@@ -1178,6 +1220,20 @@
         number.textContent = typeof value === "number" ? value.toLocaleString() : value;
         card.append(name, number);
         target.append(card);
+      }
+
+      if (diversityNote) {
+        if (!diversity) {
+          diversityNote.textContent = (
+            typeof stats.total_words === "number" && stats.total_words < MATTR_WINDOW_TOKENS
+              ? `Vocabulary diversity needs at least ${MATTR_WINDOW_TOKENS} words.`
+              : "Reanalyze this book to calculate vocabulary diversity."
+          );
+          diversityNote.hidden = false;
+        } else if (diversity.available !== true) {
+          diversityNote.textContent = `Vocabulary diversity needs at least ${MATTR_WINDOW_TOKENS} words.`;
+          diversityNote.hidden = false;
+        }
       }
     }
 
@@ -1244,9 +1300,14 @@
       }
     }
 
+    function comparisonMetricValue(book, metric) {
+      return comparisonMetrics[metric].value(book.statistics || {});
+    }
+
     function comparisonValue(value, metric) {
       if (metric === "estimated_reading_minutes") return formatReadingHours(value);
       const number = value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      if (metric === "mattr") return `${number}%`;
       return `${number} ${comparisonMetrics[metric].unit}`;
     }
 
@@ -1264,11 +1325,10 @@
         (!comparisonLanguage.value || book.language === comparisonLanguage.value)
         && `${book.title} ${book.author}`.toLocaleLowerCase().includes(query)
       ));
-      const rows = matching.filter((book) => (
-        typeof book.statistics?.[metric] === "number"
-        && Number.isFinite(book.statistics[metric])
-        && book.statistics[metric] >= 0
-      ));
+      const rows = matching.filter((book) => {
+        const value = comparisonMetricValue(book, metric);
+        return typeof value === "number" && Number.isFinite(value) && value >= 0;
+      });
       const missing = matching.length - rows.length;
       comparisonStatus.textContent = `Showing ${rows.length} of ${comparisonBooks.length} analyzed ${comparisonBooks.length === 1 ? "book" : "books"}.`
         + (missing ? ` ${missing} ${missing === 1 ? "book has" : "books have"} no saved value for this metric.` : "");
@@ -1281,15 +1341,23 @@
 
       const direction = comparisonOrder === "ascending" ? 1 : -1;
       rows.sort((left, right) => (
-        direction * (left.statistics[metric] - right.statistics[metric])
+        direction * (comparisonMetricValue(left, metric) - comparisonMetricValue(right, metric))
         || left.title.localeCompare(right.title, undefined, { sensitivity: "base", numeric: true })
         || String(left.book_id).localeCompare(String(right.book_id), undefined, { numeric: true })
       ));
       const metricLabel = comparisonMetrics[metric].label;
       document.getElementById("ranking-caption").textContent = `${metricLabel} · ${comparisonOrder === "ascending" ? "lowest" : "highest"} first · latest saved analysis per book`;
       const rankingNote = document.getElementById("ranking-note");
-      rankingNote.textContent = "Unique word counts depend on book length and language; they are not a length-adjusted measure of vocabulary diversity.";
-      rankingNote.hidden = metric !== "unique_words";
+      if (metric === "unique_words") {
+        rankingNote.textContent = "Unique word counts depend on book length and language; they are not a length-adjusted measure of vocabulary diversity.";
+        rankingNote.hidden = false;
+      } else if (metric === "mattr") {
+        rankingNote.textContent = `MATTR averages type–token ratios over ${MATTR_WINDOW_TOKENS}-lemma windows, including stopwords. Compare books in the same language and lemmatizer version; books under ${MATTR_WINDOW_TOKENS} words have no score, and analyses saved before MATTR was added need reanalysis.`;
+        rankingNote.hidden = false;
+      } else {
+        rankingNote.textContent = "";
+        rankingNote.hidden = true;
+      }
 
       const table = document.createElement("table");
       table.className = "ranking-table";
@@ -1321,10 +1389,16 @@
       metricHeader.append(sortButton);
       head.append(metricHeader);
       const body = table.createTBody();
-      const maximum = rows.reduce((largest, book) => Math.max(largest, book.statistics[metric]), 0);
+      const maximum = rows.reduce(
+        (largest, book) => Math.max(largest, comparisonMetricValue(book, metric)),
+        0,
+      );
       let rank = 0;
       rows.forEach((book, index) => {
-        if (index === 0 || book.statistics[metric] !== rows[index - 1].statistics[metric]) rank = index + 1;
+        const valueNumber = comparisonMetricValue(book, metric);
+        if (index === 0 || valueNumber !== comparisonMetricValue(rows[index - 1], metric)) {
+          rank = index + 1;
+        }
         const row = body.insertRow();
         row.insertCell().textContent = String(rank);
         const titleCell = row.insertCell();
@@ -1351,11 +1425,11 @@
         track.setAttribute("aria-hidden", "true");
         const fill = document.createElement("div");
         fill.className = "bar-fill";
-        fill.style.width = maximum > 0 ? `${(book.statistics[metric] / maximum) * 100}%` : "0%";
+        fill.style.width = maximum > 0 ? `${(valueNumber / maximum) * 100}%` : "0%";
         track.append(fill);
         const value = document.createElement("span");
         value.className = "ranking-value";
-        value.textContent = comparisonValue(book.statistics[metric], metric);
+        value.textContent = comparisonValue(valueNumber, metric);
         visual.append(track, value);
         row.insertCell().append(visual);
       });

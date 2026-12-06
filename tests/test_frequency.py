@@ -62,6 +62,33 @@ class TestCalculateWordFrequencies:
         assert result["total_corpus_words"] == 0
         assert result["frequencies"] == []
         assert result["lexical_index"] == []
+        assert result["vocabulary_diversity"]["available"] is False
+        assert result["vocabulary_diversity"]["tokens"] == 0
+
+    def test_short_book_has_unavailable_vocabulary_diversity(self, fixture_book):
+        result = calculate_word_frequencies(fixture_book)
+
+        diversity = result["vocabulary_diversity"]
+        assert diversity["available"] is False
+        assert diversity["tokens"] == result["total_corpus_words"]
+        assert diversity["reason"] == "book_shorter_than_window"
+
+    def test_vocabulary_diversity_counts_lemmas_not_surface_forms(self):
+        # All three Swedish surface forms lemmatize to "bok". A surface-form
+        # score would see three types per window; a lemma score sees one.
+        text = " ".join((["bok", "boken", "böcker"] * 167)[:500])
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "sv",
+            "chapters": [{"text": text}],
+        })
+
+        diversity = result["vocabulary_diversity"]
+        assert result["total_corpus_words"] == 500
+        assert diversity["available"] is True
+        assert diversity["tokens"] == 500
+        assert diversity["windows"] == 1
+        assert diversity["mattr"] == 0.2
 
     def test_lexical_index_keeps_full_vocabulary_independent_of_ui_filters(self):
         text = "The a cats cats running"

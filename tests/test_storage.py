@@ -404,6 +404,7 @@ def test_comparison_lists_latest_run_per_book_with_compact_statistics(tmp_path):
             "total_sentences": 23,
             "median_sentence_length": 12.5,
             "estimated_reading_minutes": 1,
+            "vocabulary_diversity": None,
         },
     }
     assert books[1]["language"] == "fi"
@@ -483,6 +484,72 @@ def test_comparison_handles_missing_or_invalid_saved_statistics(tmp_path, payloa
         "total_sentences": None,
         "median_sentence_length": None,
         "estimated_reading_minutes": None,
+        "vocabulary_diversity": None,
+    }
+
+
+def test_comparison_passes_saved_vocabulary_diversity_through(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=500)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {
+            "statistics": {
+                "unique_words": 4,
+                "vocabulary_diversity": {
+                    "metric": "lemma_mattr",
+                    "version": 1,
+                    "available": True,
+                    "mattr": 47.83,
+                    "window": 500,
+                    "tokens": 61807,
+                    "windows": 61308,
+                    "private": "not exposed",
+                },
+            },
+        }
+
+    statistics = repository.list_comparison_books()[0]["statistics"]
+    assert statistics["vocabulary_diversity"] == {
+        "metric": "lemma_mattr",
+        "version": 1,
+        "available": True,
+        "mattr": 47.83,
+        "window": 500,
+        "tokens": 61807,
+        "windows": 61308,
+        "reason": None,
+    }
+
+
+def test_comparison_preserves_unavailable_vocabulary_diversity(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=312)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {
+            "statistics": {
+                "vocabulary_diversity": {
+                    "metric": "lemma_mattr",
+                    "version": 1,
+                    "available": False,
+                    "reason": "book_shorter_than_window",
+                    "window": 500,
+                    "tokens": 312,
+                },
+            },
+        }
+
+    diversity = repository.list_comparison_books()[0]["statistics"]["vocabulary_diversity"]
+    assert diversity == {
+        "metric": "lemma_mattr",
+        "version": 1,
+        "available": False,
+        "mattr": None,
+        "window": 500,
+        "tokens": 312,
+        "windows": None,
+        "reason": "book_shorter_than_window",
     }
 
 

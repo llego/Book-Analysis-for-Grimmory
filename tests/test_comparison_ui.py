@@ -18,11 +18,36 @@ LIBRARY = [
 ]
 COMPARISONS = [
     {"book_id": "1", "title": "Alpha", "author": "Ada", "language": "en",
-     "statistics": {"total_words": 100, "unique_words": 35, "total_chapters": 2}},
+     "statistics": {
+         "total_words": 100,
+         "unique_words": 35,
+         "total_chapters": 2,
+         "vocabulary_diversity": {
+             "metric": "lemma_mattr", "version": 1, "available": True,
+             "mattr": 42.5, "window": 500, "tokens": 1000, "windows": 501,
+         },
+     }},
     {"book_id": "2", "title": "Beta", "author": "Bea", "language": "fi",
-     "statistics": {"total_words": 200, "unique_words": 60, "total_chapters": 3}},
+     "statistics": {
+         "total_words": 200,
+         "unique_words": 60,
+         "total_chapters": 3,
+         "vocabulary_diversity": {
+             "metric": "lemma_mattr", "version": 1, "available": True,
+             "mattr": 55.0, "window": 500, "tokens": 2000, "windows": 1501,
+         },
+     }},
     {"book_id": "3", "title": "Former book", "author": "Cee", "language": "fi",
-     "statistics": {"total_words": 200, "unique_words": None, "total_chapters": 1}},
+     "statistics": {
+         "total_words": 200,
+         "unique_words": None,
+         "total_chapters": 1,
+         "vocabulary_diversity": {
+             "metric": "lemma_mattr", "version": 1, "available": False,
+             "reason": "book_shorter_than_window", "window": 500,
+             "tokens": 200, "windows": None, "mattr": None,
+         },
+     }},
 ]
 
 ZIPF_SERIES = [
@@ -236,7 +261,8 @@ def ui_origin():
 
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
-             distinctive=None, word_results=None, word_profile=None, languages=None):
+             distinctive=None, word_results=None, word_profile=None, languages=None,
+             diversity=None, latest_total_words=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -279,11 +305,16 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         elif path.endswith("/analysis/latest"):
             book_id = int(path.split("/")[3])
             book = next(book for book in library if book["id"] == book_id)
+            statistics = {
+                "total_words": latest_total_words if latest_total_words is not None else book_id * 100
+            }
+            if diversity is not None:
+                statistics["vocabulary_diversity"] = diversity
             payload = {
                 "persisted": True,
                 "book": {"title": book["title"], "language": book["language"]},
                 "analysis": {
-                    "statistics": {"total_words": book_id * 100},
+                    "statistics": statistics,
                     "frequencies": [],
                     "lemmatizer": {"language": book["language"]},
                 },
@@ -570,6 +601,11 @@ def test_comparison_mobile_ranking_shows_values_without_horizontal_scroll(browse
     expect(page.locator("#ranking-sort")).to_be_visible()
     assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
 
+    page.locator("#comparison-metric").select_option("mattr")
+    expect(page.locator("#ranking-table tbody tr")).to_have_count(2)
+    assert page.locator("#ranking-table").evaluate("element => element.scrollWidth <= element.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
 
 def test_comparison_bars_handle_all_zero_values(browser_page):
     page = browser_page
@@ -583,6 +619,69 @@ def test_comparison_bars_handle_all_zero_values(browser_page):
     bars = page.locator("#ranking-table .bar-fill")
     expect(bars).to_have_count(2)
     assert bars.evaluate_all("items => items.map(item => item.style.width)") == ["0%", "0%"]
+
+
+def test_comparison_mattr_metric_ranks_saved_scores_and_explains_them(browser_page):
+    page = browser_page
+    mock_app(page)
+    page.get_by_role("tab", name="Compare books").click()
+    page.locator("#comparison-metric").select_option("mattr")
+
+    rows = page.locator("#ranking-table tbody tr")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
+    assert "Beta" in rows.nth(0).inner_text()
+    assert "Alpha" in rows.nth(1).inner_text()
+    assert rows.locator(".ranking-value").all_text_contents() == ["55%", "42.5%"]
+    note = page.locator("#ranking-note")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text("500-lemma windows")
+    assert page.evaluate("new URLSearchParams(location.search).get('metric')") == "mattr"
+
+
+def test_book_stats_show_lemma_mattr_score(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", diversity={
+        "metric": "lemma_mattr", "version": 1, "available": True,
+        "mattr": 47.83, "window": 500, "tokens": 1000, "windows": 501,
+    })
+
+    expect(page.locator("#stats")).to_contain_text("Lemma MATTR")
+    expect(page.locator("#stats")).to_contain_text("47.83%")
+    expect(page.locator("#diversity-note")).to_be_hidden()
+
+
+def test_short_book_stats_explain_missing_vocabulary_diversity(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", diversity={
+        "metric": "lemma_mattr", "version": 1, "available": False,
+        "reason": "book_shorter_than_window", "window": 500, "tokens": 300,
+    })
+
+    expect(page.locator("#stats")).to_contain_text("Needs 500+ words")
+    expect(page.locator("#diversity-note")).to_have_text(
+        "Vocabulary diversity needs at least 500 words."
+    )
+
+
+def test_old_analysis_asks_for_reanalysis_to_add_vocabulary_diversity(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", latest_total_words=1000)
+
+    expect(page.locator("#stats")).not_to_contain_text("Lemma MATTR")
+    expect(page.locator("#diversity-note")).to_have_text(
+        "Reanalyze this book to calculate vocabulary diversity."
+    )
+
+
+def test_old_short_analysis_explains_vocabulary_diversity_floor(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", latest_total_words=100)
+
+    expect(page.locator("#stats")).not_to_contain_text("Lemma MATTR")
+    expect(page.locator("#diversity-note")).to_have_text(
+        "Vocabulary diversity needs at least 500 words."
+    )
 
 
 def test_zipf_charts_render_book_overlay_and_library_language_split(browser_page):
