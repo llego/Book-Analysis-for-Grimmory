@@ -189,6 +189,6 @@ its count for `run_id`. `book_word` holds the run's full lexical counts, while
 the frequency lists in `analysis_result` are presentation results and can
 exclude stopwords.
 
-The diagram on the Library analysis page is generated from this Mermaid source
+The diagram on the Database tab is generated from this Mermaid source
 with `python scripts/render_data_model.py`. Update the diagram layout in that
 script when adding or changing relationships.

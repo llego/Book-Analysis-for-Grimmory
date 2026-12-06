@@ -16,9 +16,9 @@ Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas
 
 The **Words** tab searches the saved lemma/form index and shows one word's exact library Zipf position, book counts and normalized rates, forms, parts of speech, and distinctiveness by book. Counts include every form and stopword; distinctiveness uses the same filtered content-form rule as the book view. It reads saved results only and does not reanalyze books. Word-cloud terms and lemma-table entries in a book's details open the matching word statistics there.
 
-The **Library** tab can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. Its **Summary** section shows vocabulary counts by analysis language, followed by Zipf word-distribution charts split by analysis language.
+The **Library** tab's **Summary** section shows vocabulary counts by analysis language, followed by Zipf word-distribution charts split by analysis language.
 
-The **Database** tab shows estimated companion database sizes and row counts, table previews, and a data-model diagram.
+The **Database** tab's **Controls** box can analyze new books or reanalyze the entire library in the background, and can rebuild the shared distinctive-word data from saved analyses without re-reading books. The tab also shows estimated companion database sizes and row counts, table previews, and a data-model diagram.
 
 Lemma-based MATTR vocabulary diversity and word-rarity (rare-word share) metrics are specified in [DESIGN.md](DESIGN.md) but are not yet implemented. Zipf charts need no reanalysis because they are built from saved lemma counts.
 
