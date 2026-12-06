@@ -311,6 +311,69 @@ and is the largest of these enhancements.
 
 Suggested order: second-book overlay, library spread band.
 
+### Planned database optimizations (backlog, not yet implemented)
+
+These reduce storage and write cost without changing analysis output. They were
+measured on a 306-book development database (~3.0M `book_word_form` rows and
+651 MB of indexes). Structural key changes (binary UUIDs, binary hashes,
+removing `book_word_form.word_id`) were considered and rejected as not worth the
+migration risk at the current scale.
+
+**Remove redundant indexes.** Drop `ix_analysis_run_book_created`, which repeats
+the `uq_analysis_run_book` prefix and is pointless with one run per book. Drop
+`ix_word_form_hash`, which no query uses; `(word_id, form_hash)` still enforces
+uniqueness. Drop `ix_book_word_form_form_run`, which overlaps the index MariaDB
+creates for the `(word_form_id, word_id)` foreign key; `EXPLAIN` shows the word
+profile query uses that FK index. Declare the FK index explicitly before
+dropping the named one, and declare the other implicit FK indexes on
+`book_word_form` and `library_analysis_item` so the schema does not depend on
+auto-generated names. Expected saving: ~140 MB of index in the measured
+database and fewer index writes per reanalysis.
+
+**Use the lexical unique keys in lookups.** `_get_or_create_words` filters
+`word` by `language_code` and `lemma`, but `lemma` is unindexed `TEXT`, so each
+300-lemma batch full-scans the language's word rows (about 2.8M row checks per
+full analysis in the measured database). Query by `language_code` plus
+`lemma_hash`, which uses `uq_word_language_lemma_pos`, then match `pos` in
+Python. The same review should check other lookups that filter on unindexed
+text columns instead of their stored hash.
+
+**Drop the latest-run window queries.** `uq_analysis_run_book` guarantees one run
+per Grimmory book, so the `ROW_NUMBER()` subqueries in `repository.py` and
+`word_index.py` always select every run. Replace them with plain joins or
+remove the filter rather than sorting runs that cannot be duplicates.
+
+**Reconsider write-only columns.** Nothing reads `book_word.relative_frequency`
+or `book_word.document_frequency` from the database; the UI uses the values in
+`analysis_result.payload`. Dropping them saves ~12 bytes per row and the per-save
+computation. `library_analysis_item.analysis_run_id` is also only written and
+nulled; either drop it or start using it for library history. Decide these
+before writing a migration so the cleanup happens once.
+
+**Improve insert locality.** Sort `book_word` and `book_word_form` rows by their
+primary-key prefix before batching so InnoDB appends within a run instead of
+splitting pages. Increase the 300-row batch size if profiling shows round-trip
+overhead dominates.
+
+**Full-text word search (MariaDB).** Current search uses `LIKE '%term%'` against
+`word.lemma` and `word_form.normalized_form`; both are unindexed `TEXT`, so every
+search scans both tables. Plan:
+
+- Add `FULLTEXT` indexes with the ngram parser on `word.lemma` and
+  `word_form.normalized_form` in a MariaDB-only migration. Do not declare them
+  in the shared SQLAlchemy metadata; SQLite test databases keep the `LIKE`
+  fallback.
+- Keep the existing exact/prefix ranking and combine it with `MATCH ... AGAINST`
+  candidates, or accept the full-text score where ranking is less important.
+- Account for `ngram_token_size` (2 by default) and minimum query length: shorter
+  queries cannot use the ngram index and must fall back to `LIKE`.
+- Guard the query by dialect so the SQLite test suite still exercises the
+  fallback, and verify result quality and latency on a copy of the development
+  database before switching.
+
+Suggested order: index cleanup, lookup fix, latest-run simplification,
+write-only column decision, insert locality, full-text search.
+
 ## Architecture
 
 The diagram describes the current single-process service and its persistent
