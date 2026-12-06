@@ -75,14 +75,17 @@ interleave with analyses running in the web process. The comparison still
 fetches local form counts for only the selected run; it no longer scans every
 peer book. Lemmas are keyed by their normalized hash, so
 MariaDB collation rules and query batch boundaries do not merge or double-count
-equivalent spellings. A rebuild action in the Database tab's Controls box
-recomputes the baselines from saved analyses without downloading or reanalyzing
-books.
+equivalent spellings. Baselines can be recomputed from saved analyses with
+`python -m storage.rebuild_distinctive`; this does not download or reanalyze
+books. It is a maintenance action for filtering-rule changes or repairing stale
+derived data, not part of routine analysis.
 
-The Compare books tab ranks saved statistics with inline comparison bars without
+The Book rankings tab ranks saved statistics with inline comparison bars without
 reanalyzing books. It selects the latest saved run for each Grimmory book ID
 (breaking timestamp ties by run ID, as in the individual view), and offers
-search, analysis-language, metric, and sort-order controls. The API returns
+search, single-select analysis-language and rank-by chips, and sort-order controls.
+The selected metric's definition appears directly above the ranking table, with
+a fuller MATTR explanation. The API returns
 compact statistics and metadata snapshots, not full lexical payloads. The
 comparison query reads only the needed run fields and the statistics JSON
 object, avoiding full analysis payloads and metadata snapshots. Snapshots can
@@ -135,7 +138,7 @@ the distinctive baseline tables; it adds no schema and does not reanalyze
 books.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
-(`/compare`), words (`/words`), the Library tab (`/library-analysis`), and the
+(`/rankings`), words (`/words`), the Library tab (`/library-analysis`), and the
 Database tab (`/database`), with `/` and `/books` as entry points. The entry points start without a selected book; book
 details appear only after choosing a book or opening a specific book URL.
 Comparison search, language,
@@ -278,7 +281,7 @@ score. Books shorter than the window store an unavailable result with a reason
 instead of being scored with a different method. MATTR cannot be backfilled from
 saved analyses because token order is not retained; existing books need
 reanalysis. Compare scores only within the same language, window size, metric
-version, and compatible lemmatizer version. The Compare books tab exposes the
+version, and compatible lemmatizer version. The Book rankings tab exposes the
 score with these caveats, and the per-book value can later feed author
 comparisons as an equal-weight mean across eligible books.
 
@@ -292,7 +295,7 @@ are visible. Also store the token-weighted mean Zipf frequency and the reference
 threshold, and metric versions. Existing analyses need reanalysis. Compare scores
 only within the same language and compatible reference/threshold versions.
 
-The Compare books tab exposes MATTR now. Rare-word share remains future work and
+The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
 
 ### Planned Zipf enhancements (backlog, not yet implemented)
@@ -309,6 +312,69 @@ consistent or dominated by unusual books. It requires per-book ranked curves
 and is the largest of these enhancements.
 
 Suggested order: second-book overlay, library spread band.
+
+### Planned database optimizations (backlog, not yet implemented)
+
+These reduce storage and write cost without changing analysis output. They were
+measured on a 306-book development database (~3.0M `book_word_form` rows and
+651 MB of indexes). Structural key changes (binary UUIDs, binary hashes,
+removing `book_word_form.word_id`) were considered and rejected as not worth the
+migration risk at the current scale.
+
+**Remove redundant indexes.** Drop `ix_analysis_run_book_created`, which repeats
+the `uq_analysis_run_book` prefix and is pointless with one run per book. Drop
+`ix_word_form_hash`, which no query uses; `(word_id, form_hash)` still enforces
+uniqueness. Drop `ix_book_word_form_form_run`, which overlaps the index MariaDB
+creates for the `(word_form_id, word_id)` foreign key; `EXPLAIN` shows the word
+profile query uses that FK index. Declare the FK index explicitly before
+dropping the named one, and declare the other implicit FK indexes on
+`book_word_form` and `library_analysis_item` so the schema does not depend on
+auto-generated names. Expected saving: ~140 MB of index in the measured
+database and fewer index writes per reanalysis.
+
+**Use the lexical unique keys in lookups.** `_get_or_create_words` filters
+`word` by `language_code` and `lemma`, but `lemma` is unindexed `TEXT`, so each
+300-lemma batch full-scans the language's word rows (about 2.8M row checks per
+full analysis in the measured database). Query by `language_code` plus
+`lemma_hash`, which uses `uq_word_language_lemma_pos`, then match `pos` in
+Python. The same review should check other lookups that filter on unindexed
+text columns instead of their stored hash.
+
+**Drop the latest-run window queries.** `uq_analysis_run_book` guarantees one run
+per Grimmory book, so the `ROW_NUMBER()` subqueries in `repository.py` and
+`word_index.py` always select every run. Replace them with plain joins or
+remove the filter rather than sorting runs that cannot be duplicates.
+
+**Reconsider write-only columns.** Nothing reads `book_word.relative_frequency`
+or `book_word.document_frequency` from the database; the UI uses the values in
+`analysis_result.payload`. Dropping them saves ~12 bytes per row and the per-save
+computation. `library_analysis_item.analysis_run_id` is also only written and
+nulled; either drop it or start using it for library history. Decide these
+before writing a migration so the cleanup happens once.
+
+**Improve insert locality.** Sort `book_word` and `book_word_form` rows by their
+primary-key prefix before batching so InnoDB appends within a run instead of
+splitting pages. Increase the 300-row batch size if profiling shows round-trip
+overhead dominates.
+
+**Full-text word search (MariaDB).** Current search uses `LIKE '%term%'` against
+`word.lemma` and `word_form.normalized_form`; both are unindexed `TEXT`, so every
+search scans both tables. Plan:
+
+- Add `FULLTEXT` indexes with the ngram parser on `word.lemma` and
+  `word_form.normalized_form` in a MariaDB-only migration. Do not declare them
+  in the shared SQLAlchemy metadata; SQLite test databases keep the `LIKE`
+  fallback.
+- Keep the existing exact/prefix ranking and combine it with `MATCH ... AGAINST`
+  candidates, or accept the full-text score where ranking is less important.
+- Account for `ngram_token_size` (2 by default) and minimum query length: shorter
+  queries cannot use the ngram index and must fall back to `LIKE`.
+- Guard the query by dialect so the SQLite test suite still exercises the
+  fallback, and verify result quality and latency on a copy of the development
+  database before switching.
+
+Suggested order: index cleanup, lookup fix, latest-run simplification,
+write-only column decision, insert locality, full-text search.
 
 ## Architecture
 
@@ -387,12 +453,15 @@ timestamp and run ID) and unreferenced dictionary records. Back up and verify
 the companion database before this upgrade; a downgrade cannot restore deleted
 results. The migration must run before the worker starts.
 
-The Database tab has a Controls box for starting library analysis and
-distinctive-data rebuilds, followed by a read-only database overview. MariaDB
+The Database tab has a Controls box for starting library analysis, followed by
+a read-only database overview. MariaDB
 `information_schema` supplies approximate row counts and table/data/index
 allocation for the current companion schema only; allocation is not total disk
-usage or reclaimable space. Summary book and token totals use retained complete
-runs; lemma and form totals count stored vocabulary, including stopwords. The
+usage or reclaimable space. The table list gives each table a short description
+and combines data and index sizes into one storage bar, while retaining the
+total allocation and its share of the schema total. Summary book and token
+totals use retained complete runs; lemma and form totals count stored
+vocabulary, including stopwords. The
 per-table row counts remain MariaDB estimates, so they need not match the exact
 vocabulary totals. Statistics refresh on tab entry, manually, and after a batch
 finishes, not on each progress poll. The Library tab's Summary section also shows analyzed-book, lemma, word-form,
@@ -404,20 +473,19 @@ contain private library metadata and vocabulary and are subject to the same
 private-network access controls as the rest of the app. A locally generated SVG
 shows the ER model; `DATA_MODEL.md` is its source.
 
-The Database tab's Controls box also has a “Rebuild distinctive word data”
-action. It recomputes shared baselines from saved analyses in the background,
-reports book progress, and does not read or reanalyze EPUBs. It is unavailable
-while a library batch or individual analysis is running. Rebuild status is kept
-in the web process, so the single-Uvicorn-process deployment constraint that
-applies to the library worker also applies to this action; do not run multiple
-workers or replicas.
+Distinctive-word baselines are maintained incrementally in the same transaction
+as each saved analysis. The Database tab explains the maintenance-only CLI
+command instead of exposing a rebuild control. The CLI rebuild is reserved for
+filtering-rule changes, restoring or repairing analysis data without its derived
+baseline tables, or repairing stale comparison data; it does not read or
+reanalyze EPUBs.
 
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
 cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header.
 `POST /api/distinctive/rebuild` starts the derived-data rebuild and
 `GET /api/distinctive/rebuild` reports its progress; the POST also requires the
-same header. See the app's API documentation for endpoint details.
+same header. The web UI does not expose or poll these rebuild endpoints.
 
 ### Data model
 
@@ -453,9 +521,10 @@ companion database tables and their foreign-key relationships.
   peer statistics derived from retained runs. A baseline is keyed by language,
   lemmatizer name/version, and filtering-rules version; its word rows store the
   containing-book count and summed per-10,000-word rate. They contain no book
-  text and are rebuilt from `book_word_form` when analyses change or the
-  Library analysis action requests a rebuild. The upgrade migration backfills
-  them from stored form counts; it does not read or reanalyze EPUBs.
+  text and are updated with each saved analysis; the maintenance CLI rebuilds
+  them from `book_word_form` when filtering rules change or derived data needs
+  repair. The upgrade migration backfills them from stored form counts; it does
+  not read or reanalyze EPUBs.
 - **`author` / `analysis_run_author`**: preserve Grimmory author IDs when
   available and link them to run-time metadata. When no author ID is supplied,
   keep the fallback identity book-scoped rather than merging names silently.
@@ -497,7 +566,7 @@ Grimmory's library mount.
    run. Statistics include the lemma MATTR score, or a short-book/reanalysis
    note when it is unavailable. The Zipf panel can overlay the same-language
    library curve and reports fitted α/R² readouts.
-4. **Compare books (implemented):** rank the latest saved statistics with inline
+4. **Book rankings (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books. MATTR is a
    selectable metric with its window and comparability caveats stated.
 5. **Word index (implemented):** search lemmas/forms, view counts and variants,
@@ -608,7 +677,7 @@ the runtime image.
    Private-network firewall setup and operational deployment verification
    remain.
 8. [x] Add book-level lemma MATTR to saved statistics, the analysis view, and the
-   Compare books ranking. Author-level MATTR comparison remains future work.
+   Book rankings. Author-level MATTR comparison remains future work.
 
 ## References
 

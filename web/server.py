@@ -113,7 +113,7 @@ def _user_error(e: Exception) -> HTTPException:
 @app.get("/", response_class=HTMLResponse)
 @app.get("/books", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/books/{book_id:int}", response_class=HTMLResponse, include_in_schema=False)
-@app.get("/compare", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/rankings", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/words", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/library-analysis", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/database", response_class=HTMLResponse, include_in_schema=False)
