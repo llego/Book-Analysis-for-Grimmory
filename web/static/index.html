@@ -360,7 +360,6 @@
       </div>
       <p id="word-cloud-filter-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <div id="distinctive-progress" class="analysis-progress distinctive-progress" role="progressbar" aria-label="Finding distinctive words" hidden><span></span></div>
-      <p id="word-cloud-caption" class="chart-caption">Larger terms appear more often</p>
       <div id="word-cloud" class="word-cloud" role="list" aria-label="Frequent terms sized by occurrence"></div>
     </section>
 
@@ -384,7 +383,7 @@
 
     <section id="zipf-section" aria-labelledby="zipf-heading" hidden>
       <div class="panel-heading">
-        <h2 id="zipf-heading">Lemma frequency (Zipf)</h2>
+        <h2 id="zipf-heading">Word frequency (Zipf)</h2>
         <label class="zipf-toggle" for="zipf-show-library">
           <input id="zipf-show-library" type="checkbox" checked>
           <span>Compare with library</span>
@@ -414,7 +413,7 @@
       </section>
       <section id="library-zipf-section" aria-labelledby="library-zipf-heading">
         <div class="panel-heading">
-          <h2 id="library-zipf-heading">Word distribution</h2>
+          <h2 id="library-zipf-heading">Word frequency (Zipf)</h2>
           <label class="zipf-select" for="library-zipf-language">
             Language
             <select id="library-zipf-language" disabled><option>Loading…</option></select>
@@ -2762,12 +2761,6 @@
         : allRows;
       const rows = candidates.slice(0, 36);
       wordCloudSection.hidden = allRows.length === 0;
-      const caption = document.getElementById("word-cloud-caption");
-      caption.textContent = distinctive
-        ? `Distinctive words · size shows frequency here · ${comparison.peer_books} books compared`
-        : useLemmas
-          ? "Most frequent lemmas gather at the center · size reflects occurrence"
-          : "Most frequent words gather at the center · size reflects occurrence";
       if (!rows.length) {
         target.style.height = "";
         const empty = document.createElement("p");

@@ -438,9 +438,7 @@ def test_distinctive_loading_bar_tracks_the_selected_book(browser_page):
     expect(page.locator("#word-cloud-filter-note")).to_have_text(
         "Used 5+ times here and at least 2× as often as in 208 other books, on average."
     )
-    expect(page.locator("#word-cloud-caption")).to_have_text(
-        "Distinctive words · size shows frequency here · 208 books compared"
-    )
+    expect(page.locator("#word-cloud-caption")).to_have_count(0)
     expect(page.locator("#word-cloud")).to_contain_text("beta")
 
 
