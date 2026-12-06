@@ -41,6 +41,9 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     distinctive_title = distinctive_card.get_attribute("title")
     assert "Distinctive in 1 of 2 comparable books" in distinctive_title
     assert "Strongest: Alpha (3.5×)" in distinctive_title
+    assert page.locator("#word-profile-summary .stat").evaluate_all(
+        "(cards) => cards.every((card) => Boolean(card.title))"
+    )
     expect(page.locator("#word-distinctive-note")).to_be_hidden()
     expect(page.locator(".zipf-focus-label")).to_contain_text("lemon · #4")
     expect(page.locator("#word-zipf-legend")).to_contain_text("lemon (selected)")
