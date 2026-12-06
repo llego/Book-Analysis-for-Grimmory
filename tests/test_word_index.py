@@ -196,6 +196,8 @@ def test_word_profile_aggregates_pos_forms_and_zipf_rank(tmp_path):
     assert profile["summary"]["library_rank"] == 4
     assert profile["summary"]["unique_lemmas"] == 5
     assert profile["summary"]["frequency_per_million"] == pytest.approx(22307.6923)
+    assert profile["summary"]["content_frequency_per_million"] == pytest.approx(22307.6923)
+    assert profile["summary"]["median_book_frequency_per_million"] == pytest.approx(50000.0)
     assert profile["parts_of_speech"] == [
         {"pos": "NOUN", "occurrences": 27},
         {"pos": "VERB", "occurrences": 2},
@@ -206,6 +208,7 @@ def test_word_profile_aggregates_pos_forms_and_zipf_rank(tmp_path):
     assert {form["form"] for form in profile["forms"]} == {"café", "cafés"}
     first_book = next(item for item in profile["books"] if item["book_id"] == "1")
     assert first_book["occurrences"] == 9
+    assert first_book["frequency_per_million"] == pytest.approx(90000.0)
     assert first_book["forms"][0] == {"form": "café", "count": 6, "eligible": True}
 
 
@@ -225,25 +228,16 @@ def test_word_profile_distinctiveness_matches_book_view(tmp_path):
     book = next(item for item in profile["books"] if item["book_id"] == "1")
     assert book["comparison_status"] == "available"
     assert book["peer_books"] == 3
-    assert {
-        key: book[key]
-        for key in (
-            "distinctive",
-            "peer_books_containing",
-            "peer_rate_per_10000",
-            "lift",
-        )
-    } == {
-        key: comparison["lemmas"]["lemon"][key]
-        for key in (
-            "distinctive",
-            "peer_books_containing",
-            "peer_rate_per_10000",
-            "lift",
-        )
-    }
-    assert book["rate_per_10000"] == 500.0
-    assert book["peer_rate_per_10000"] == 50.0
+    assert book["distinctive"] == comparison["lemmas"]["lemon"]["distinctive"]
+    assert (
+        book["peer_books_containing"]
+        == comparison["lemmas"]["lemon"]["peer_books_containing"]
+    )
+    assert book["lift"] == comparison["lemmas"]["lemon"]["lift"]
+    assert book["frequency_per_million"] == pytest.approx(50000.0)
+    assert book["peer_frequency_per_million"] == pytest.approx(
+        comparison["lemmas"]["lemon"]["peer_rate_per_10000"] * 100
+    )
 
     other = next(item for item in profile["books"] if item["book_id"] == "2")
     assert other["distinctive"] is False

@@ -123,19 +123,25 @@ not recomputed for every chart request.
 
 The Words tab (`/words`) searches saved canonical lemmas and observed forms;
 the search query, selected lemma, and analysis language are encoded in query
-parameters. A selected word shows its library Zipf rank and frequency, a
-marker on the same-language library curve, coverage and normalized rates across
-books, the books containing it with counts and top forms, a distinctive badge
-and lift where comparable, and form and part-of-speech breakdowns. Counts
-include every stored form, including stopwords; distinctiveness uses only
-content forms and the same thresholds and peer baseline as the book view.
-Books are compared within their own language/lemmatizer cohort, and the page
-explains when a word is filtered, lacks a baseline, or has too few peers.
-Book word-cloud terms and lemma-table rows link to the matching `/words`
-profile using the saved analysis language. The tab reads only `word`,
-`book_word`, `book_word_form`, the analysis runs, and
-the distinctive baseline tables; it adds no schema and does not reanalyze
-books.
+parameters. A selected word shows its library Zipf frequency and rank in
+occurrences per million tokens, a marker on the same-language library curve,
+the median per-book Zipf frequency, coverage across books, the books containing
+it with counts, top forms, and per-book Zipf frequencies, a distinctive badge
+and lift where comparable, summary cards whose tooltips explain each metric,
+including the Distinctive in qualification threshold and strongest book, and
+form and part-of-speech breakdowns. Zipf
+frequency here means observed occurrences per million tokens, not the
+logarithmic `wordfreq` Zipf score described below. Counts shown in the UI
+include every stored form, including stopwords. Distinctiveness uses only forms
+of at least two characters that are not stopwords, with the same thresholds and
+peer baseline as the book view; the UI keeps that eligibility detail internal.
+Books are compared within their own language/lemmatizer cohort, and per-book
+status labels and the unavailable-state note explain when a word is filtered,
+lacks a baseline, or has too few peers. Book word-cloud terms and lemma-table
+rows link to the matching `/words` profile using the saved analysis language,
+and their hover text reports per-million Zipf frequencies. The tab reads only
+`word`, `book_word`, `book_word_form`, the analysis runs, and the distinctive
+baseline tables; it adds no schema and does not reanalyze books.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
 (`/rankings`), words (`/words`), the Library tab (`/library-analysis`), and the
@@ -286,14 +292,15 @@ score with these caveats, and the per-book value can later feed author
 comparisons as an equal-weight mean across eligible books.
 
 **Word rarity: rare-word share (planned).** Calculate the token-weighted percentage of
-content-word tokens whose lemma has a Zipf frequency at or below 4.0 in a bundled
-word-frequency reference. Use `wordfreq`, which supports English, Swedish, and
-Finnish locally; do not send text or lemmas to an external service. Exclude
-stopwords using the existing language-specific lists. Count unknown or unlisted
-lemmas as rare and record their share separately so archaic forms and OCR noise
-are visible. Also store the token-weighted mean Zipf frequency and the reference,
-threshold, and metric versions. Existing analyses need reanalysis. Compare scores
-only within the same language and compatible reference/threshold versions.
+content-word tokens whose lemma has a `wordfreq` Zipf score at or below 4.0 (about
+10 occurrences per million in general-language reference corpora). Use `wordfreq`,
+which supports English, Swedish, and Finnish locally; do not send text or lemmas to
+an external service. Exclude stopwords using the existing language-specific lists.
+Count unknown or unlisted lemmas as rare and record their share separately so archaic
+forms and OCR noise are visible. Also store the token-weighted mean `wordfreq` Zipf
+score and the reference, threshold, and metric versions. Existing analyses need
+reanalysis. Compare scores only within the same language and compatible
+reference/threshold versions.
 
 The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
@@ -571,8 +578,8 @@ Grimmory's library mount.
    selectable metric with its window and comparability caveats stated.
 5. **Word index (implemented):** search lemmas/forms, view counts and variants,
    and navigate from a word to the Grimmory books in which it appears (and
-   back). Each word gets a library Zipf marker, normalized per-book rates,
-   forms, parts of speech, and a distinctive-book breakdown.
+   back). Each word gets a library Zipf marker, per-million per-book Zipf
+   frequencies, forms, parts of speech, and a distinctive-book breakdown.
 6. **Author comparison:** select authors and compare lemma-based MATTR with the
    window size, language, eligible book count, and per-book scores visible.
 7. **Analysis provenance:** show the retained run's timestamp, analyzer/model

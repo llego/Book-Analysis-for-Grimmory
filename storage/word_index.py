@@ -615,8 +615,8 @@ def get_word_profile(
             "created_at": f"{run.created_at.isoformat()}Z",
             "total_words": total_words,
             "occurrences": int(raw_count),
-            "rate_per_10000": (
-                round(raw_count / total_words * 10_000, 2)
+            "frequency_per_million": (
+                round(raw_count / total_words * 1_000_000, 4)
                 if total_words
                 else 0.0
             ),
@@ -626,8 +626,8 @@ def get_word_profile(
                 else 0.0
             ),
             "content_occurrences": int(content_count),
-            "content_rate_per_10000": (
-                round(content_count / total_words * 10_000, 2)
+            "content_frequency_per_million": (
+                round(content_count / total_words * 1_000_000, 4)
                 if total_words
                 else 0.0
             ),
@@ -638,8 +638,8 @@ def get_word_profile(
             "peer_books": peer_books,
             "distinctive": bool(stats and stats["distinctive"]),
             "lift": stats["lift"] if stats else None,
-            "peer_rate_per_10000": (
-                stats["peer_rate_per_10000"] if stats else None
+            "peer_frequency_per_million": (
+                round(stats["peer_rate_per_10000"] * 100, 4) if stats else None
             ),
             "peer_books_containing": (
                 stats["peer_books_containing"] if stats else None
@@ -653,7 +653,7 @@ def get_word_profile(
 
     total_occurrences = sum(book["occurrences"] for book in books)
     content_occurrences = sum(book["content_occurrences"] for book in books)
-    book_rates = [book["rate_per_10000"] for book in books]
+    book_rates = [book["frequency_per_million"] for book in books]
     top_three = sum(
         book["occurrences"]
         for book in sorted(books, key=lambda item: -item["occurrences"])[:3]
@@ -688,18 +688,13 @@ def get_word_profile(
             ),
             "total_occurrences": int(total_occurrences),
             "content_occurrences": int(content_occurrences),
-            "rate_per_10000": (
-                round(total_occurrences / total_tokens * 10_000, 2)
+            "content_frequency_per_million": (
+                round(content_occurrences / total_tokens * 1_000_000, 4)
                 if total_tokens
                 else 0.0
             ),
-            "content_rate_per_10000": (
-                round(content_occurrences / total_tokens * 10_000, 2)
-                if total_tokens
-                else 0.0
-            ),
-            "median_book_rate_per_10000": (
-                round(float(median(book_rates)), 2) if book_rates else 0.0
+            "median_book_frequency_per_million": (
+                round(float(median(book_rates)), 4) if book_rates else 0.0
             ),
             "top_three_share_percentage": (
                 round(top_three / total_occurrences * 100, 2)
