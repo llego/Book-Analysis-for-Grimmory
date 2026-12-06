@@ -586,7 +586,7 @@
             </label>
             <label class="zipf-select" for="word-books-sort">Sort
               <select id="word-books-sort">
-                <option value="rate">Rate per 10,000 words</option>
+                <option value="frequency">Zipf frequency</option>
                 <option value="count">Occurrences</option>
                 <option value="lift">Distinctiveness lift</option>
                 <option value="title">Title</option>
@@ -899,7 +899,7 @@
     let activeWord = null;
     let currentWordProfile = null;
     let currentWordZipf = null;
-    let wordBookSortKey = "rate";
+    let wordBookSortKey = "frequency";
     let libraryBatch = null;
     let libraryPollTimer = null;
     let libraryRequestVersion = 0;
@@ -1847,14 +1847,13 @@
           + (summary.content_occurrences !== summary.total_occurrences
             ? ` · ${wordNumber(summary.content_occurrences, 0)} content`
             : "")],
-        ["Library rate", `${wordNumber(summary.rate_per_10000)} / 10k words`],
         ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`],
         ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`],
         ["Distinctive books", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
           + (profile.distinctiveness.comparable_books
             ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
             : "")],
-        ["Median book rate", `${wordNumber(summary.median_book_rate_per_10000)} / 10k words`],
+        ["Median book Zipf frequency", `${wordNumber(summary.median_book_frequency_per_million)} / million`],
         ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`],
       ];
       for (const [label, value] of entries) {
@@ -1947,8 +1946,8 @@
         const badge = document.createElement("span");
         badge.className = "word-distinctive-badge";
         badge.textContent = `✦ ${wordNumber(book.lift)}×`;
-        badge.title = `${wordNumber(book.peer_rate_per_10000)} per 10,000 words in other books; `
-          + `${wordNumber(book.rate_per_10000)} here`;
+        badge.title = `Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
+          + `${wordNumber(book.frequency_per_million)} here`;
         cell.append(badge);
         return cell;
       }
@@ -1968,9 +1967,9 @@
         muted.title = "The baseline has no saved row for this lemma; rebuild distinctive word data.";
       } else {
         muted.textContent = "Not distinctive";
-        muted.title = book.peer_rate_per_10000 !== null
-          ? `${wordNumber(book.peer_rate_per_10000)} per 10,000 words in other books; `
-            + `${wordNumber(book.rate_per_10000)} here`
+        muted.title = book.peer_frequency_per_million !== null
+          ? `Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
+            + `${wordNumber(book.frequency_per_million)} here`
           : "";
       }
       cell.append(muted);
@@ -1991,7 +1990,7 @@
         if (sortKey === "count") return book.occurrences;
         if (sortKey === "lift") return book.lift ?? -1;
         if (sortKey === "title") return book.title.toLocaleLowerCase();
-        return book.rate_per_10000;
+        return book.frequency_per_million;
       };
       visible.sort((left, right) => {
         const leftValue = value(left);
@@ -2012,7 +2011,7 @@
       const table = document.createElement("table");
       table.className = "word-table";
       const head = table.createTHead().insertRow();
-      for (const label of ["Book", "Occurrences", "Rate / 10k", "Distinctive", "Forms"]) {
+      for (const label of ["Book", "Occurrences", "Zipf frequency", "Distinctive", "Forms"]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -2052,7 +2051,7 @@
           content.title = "Occurrences in forms used for distinctiveness; stopwords and one-character forms are excluded.";
           occurrencesCell.append(content);
         }
-        row.insertCell().textContent = wordNumber(book.rate_per_10000);
+        row.insertCell().textContent = wordNumber(book.frequency_per_million);
         row.insertCell().append(wordDistinctiveCell(book));
 
         const formsCell = row.insertCell();
@@ -3006,7 +3005,7 @@
         term.title = `${label}: ${item.count.toLocaleString()} occurrences`;
         const peerData = distinctiveDataFor(item, comparison);
         if (peerData) {
-          term.title += `; ${peerData.peer_rate_per_10000.toFixed(1)} per 10,000 words in other books (${peerData.lift.toFixed(1)}× here)`;
+          term.title += `; Zipf frequency ${(peerData.peer_rate_per_10000 * 100).toFixed(1)} per million in other books (${peerData.lift.toFixed(1)}× here)`;
         }
         term.setAttribute(
           "aria-label",
@@ -3190,12 +3189,12 @@
         fill.className = "lemma-bar-fill";
         fill.style.width = maxCount > 0 ? `${(item.count / maxCount) * 100}%` : "0%";
         track.append(fill);
-        const perTenThousand = totalWords > 0 ? (item.count / totalWords) * 10000 : 0;
-        const rateLabel = perTenThousand.toLocaleString(undefined, {
+        const perMillion = totalWords > 0 ? (item.count / totalWords) * 1_000_000 : 0;
+        const rateLabel = perMillion.toLocaleString(undefined, {
           minimumFractionDigits: 0,
           maximumFractionDigits: 0,
         });
-        track.title = `${rateLabel} inflected occurrences per 10,000 words`;
+        track.title = `Zipf frequency ${rateLabel} per million (inflected occurrences)`;
         track.setAttribute("role", "img");
         track.setAttribute("aria-label", `${label}: ${track.title}`);
         histogramCell.append(track);

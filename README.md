@@ -9,7 +9,7 @@ Understand and compare the vocabulary and structure of your library. The app ana
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time at 200 words per minute.
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window, including stopwords. Books shorter than the window are left unscored, and scores are comparable only within the same language and lemmatizer version.
-- **Finding distinctive words:** comparing lemma frequencies per 10,000 words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
+- **Finding distinctive words:** comparing lemma frequencies per million words with other analyzed books using the same language and lemmatizer version. Words occurring at least five times are highlighted when their smoothed rate is at least twice the smoothed peer average.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library by analysis language.
 - **Looking up saved words:** searching lemmas and observed forms across books, viewing a word's library Zipf rank and the books where it is distinctive.
 

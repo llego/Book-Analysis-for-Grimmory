@@ -30,6 +30,12 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-profile-title")).to_have_text("lemon")
     expect(page.locator("#word-profile-meta")).to_contain_text("English · NOUN")
     expect(page.locator("#word-profile-summary")).to_contain_text("3 of 4")
+    expect(page.locator("#word-profile-summary")).to_contain_text("15,000 / million")
+    expect(page.locator("#word-profile-summary")).to_contain_text(
+        "Median book Zipf frequency"
+    )
+    expect(page.locator("#word-profile-summary")).to_contain_text("10,000 / million")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("Library rate")
     expect(page.locator("#word-distinctive-note")).to_contain_text(
         "Distinctive in 1 of 2 comparable books"
     )
@@ -69,7 +75,7 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     expect(page.locator("#word-pos-section")).to_have_count(0)
     expect(page.locator("#word-profile-summary")).to_contain_text("75 all forms · 65 content")
     expect(page.locator("#word-books-table thead th")).to_have_text(
-        ["Book", "Occurrences", "Rate / 10k", "Distinctive", "Forms"]
+        ["Book", "Occurrences", "Zipf frequency", "Distinctive", "Forms"]
     )
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
     expect(
@@ -78,6 +84,9 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     expect(
         page.locator("#word-books-table tbody tr", has_text="Alpha").locator("td").nth(1)
     ).to_have_text("50")
+    expect(
+        page.locator("#word-books-table tbody tr", has_text="Alpha").locator("td").nth(2)
+    ).to_have_text("50,000")
     expect(
         page.locator("#word-books-table tbody tr", has_text="Former")
     ).to_contain_text("Filtered")
