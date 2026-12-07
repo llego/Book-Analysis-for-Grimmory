@@ -69,10 +69,12 @@ jobs:
           provenance: true
 
       - name: Summarize published tags
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
             echo "### Published image"
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            echo "$IMAGE_TAGS"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
