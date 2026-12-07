@@ -1,6 +1,6 @@
 [project]
 name = "grimmory-book-analysis"
-version = "0.2.0"
+version = "0.2.1"
 description = "Read-only book analysis companion for Grimmory libraries"
 readme = "README.md"
 license = "MIT"
