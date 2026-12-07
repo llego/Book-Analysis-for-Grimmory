@@ -1,4 +1,5 @@
 # Grimmory Book Analysis Companion
+
 Do you have a Grimmory library? Do you like analysing and visualizing big data sets? Do you find enjoyment in comparing the linguistics between books and authors and time periods? Do you know what Zipf's law is? If you answer yes to all of the above, then you are at the right place. If you have books in multiple different languages, you will find this project even more enticing.
 
 This app is fork of the [Gutenberg corpus analysis app](https://github.com/nichsedge/gutenberg), adapted to explore EPUBs from a [Grimmory](https://grimmory.org) library. It reads books through Grimmory's REST API, stores results in its own MariaDB schema, and displays statistics from a nice web UI. It never changes Grimmory metadata, library files, or Grimmory's database.
@@ -9,16 +10,16 @@ Yes.
 
 ## Screenshots
 
-| Book details | Book rankings |
-| :---: | :---: |
+|                                         Book details                                         |                                 Book rankings                                 |
+| :------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
 | ![Book details tab with a selected book and its metadata](docs/screenshots/book-details.png) | ![Book rankings tab sorted by word count](docs/screenshots/book-rankings.png) |
 
-| Analysis and word cloud | Words |
-| :---: | :---: |
+|                                     Analysis and word cloud                                     |                                         Words                                         |
+| :---------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------: |
 | ![Analysis summary and word cloud for a selected book](docs/screenshots/analysis-wordcloud.png) | ![Word lookup tab with a lemma profile and Zipf position](docs/screenshots/words.png) |
 
-| Library | Database |
-| :---: | :---: |
+|                                           Library                                           |                                           Database                                            |
+| :-----------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: |
 | ![Library tab with aggregate totals and a library Zipf chart](docs/screenshots/library.png) | ![Database tab with analysis controls and table storage usage](docs/screenshots/database.png) |
 
 ## What it does
@@ -29,14 +30,23 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used in that book not so much in other books.
+- **Exploring the top 100 words:** see lemmas and the forms used in the book.
+- **Enjoy a pretty word cloud:** you can filter only for _distinctive_ words.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words across books, viewing a word's library Zipf rank and the books where it is distinctive.
-
-Browse books with Grimmory metadata, explore a word cloud and the top 100 lemmas with their forms, and filter and sort saved book statistics.
-
-Word-rarity (rare-word share) is specified in [DESIGN.md](DESIGN.md) but is not yet implemented.
+  Word-rarity (rare-word share) is specified in [DESIGN.md](DESIGN.md) but is not yet implemented.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
+
+## Performance
+
+On a library of roughly 300 analyzed books:
+
+- **Analysis time:** about 80 minutes for the complete library.
+- **Memory:** about 90 MB idle, rising to 400–500 MB while analyzing.
+- **Database size:** about 1.9 GB for the analysis database.
+
+Actual timings and sizes depend on book length, language, and hardware.
 
 ## Requirements
 
