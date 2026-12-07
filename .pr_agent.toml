@@ -6,9 +6,14 @@
 model = "openrouter/~deepseek/deepseek-flash-latest"
 fallback_models = []
 # Also the completion cap sent to the model. At 16000 the reviewer spent the
-# whole budget on reasoning and returned empty content (finish_reason: length)
-# for a 4.9k-token diff, so raise it well past the reasoning need.
-custom_model_max_tokens = 48000
+# whole budget on reasoning and returned empty content (finish_reason: length).
+custom_model_max_tokens = 24000
+
+[openrouter]
+# This model otherwise reasons for most of the completion budget and returns an
+# empty review body. Effort does not change the completion reserve, unlike
+# reasoning_max_tokens, which reduced the reviewer's input capacity to zero.
+reasoning_effort = "low"
 
 [pr_reviewer]
 enable_large_pr_chunking = true
