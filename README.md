@@ -53,9 +53,6 @@ Actual timings and sizes depend on book length, language, and hardware.
 - **Author comparison:** compare authors using lemma-based MATTR across their books.
 - **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
 - **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
-- **Zipf chart enhancements:** overlay a second book and add a per-book library spread band.
-- **Language-aware POS tagging:** improve part-of-speech data for Finnish and Swedish.
-- **Storage and search optimizations:** reduce the analysis database size and make word search faster.
 
 See [DESIGN.md](DESIGN.md) for the full backlog.
 

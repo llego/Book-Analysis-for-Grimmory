@@ -33,7 +33,6 @@ or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionari
 for lemmas; surface-form frequencies are preserved and an additional grouped
 lemma frequency list is returned for English, Swedish, and Finnish. English
 continues to use NLTK/WordNet.
-Language-aware POS tagging remains future work.
 
 The synchronous individual-book endpoint exposes short-lived, in-memory
 progress: it remains indeterminate during download and analysis, then reports
@@ -307,21 +306,6 @@ reference/threshold versions.
 The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
 
-### Planned Zipf enhancements (backlog, not yet implemented)
-
-**Second-book overlay.** Add a “Compare with another book” selector to the
-selected-book chart, limited to books in the same language. Plot one additional
-book curve and cap the chart at two books plus the library overlay. Reuse the
-existing book Zipf endpoint; no new schema or library aggregation is required.
-
-**Library spread band.** Keep the token-weighted library curve as the bold line
-and add a shaded 10th–90th percentile band of per-book frequency at each rank,
-with an optional median line. This shows whether the aggregate distribution is
-consistent or dominated by unusual books. It requires per-book ranked curves
-and is the largest of these enhancements.
-
-Suggested order: second-book overlay, library spread band.
-
 ### Debloating (partially implemented)
 
 A repository review identified inherited functionality, build artifacts, and
@@ -372,17 +356,7 @@ matches the code path that ran. Missing resources fall back per step (rules
 lemmatizer, heuristic tagger, regex sentence splitting) instead of disabling all
 NLTK behavior at once.
 
-**4. Reduce database storage and query work.** Follow the existing database
-optimization backlog below: verify redundant indexes and required foreign-key
-indexes, use lexical hashes for indexed lookups, remove obsolete latest-run
-window queries after the uniqueness migration, and decide the write-only
-columns before a coordinated migration. Use a backed-up copy of the development
-database to compare query plans, allocations, save/reanalysis, and results;
-preserve retained analyses, forms, distinctive baselines, and job checkpoints.
-Do not delete the development database volume or require reanalysis merely to
-reclaim space. Back up the companion schema before production migrations.
-
-**5. Share expensive library aggregation.** Opening a Words profile requests
+**4. Share expensive library aggregation.** Opening a Words profile requests
 both the word profile and library Zipf series. On a cold cache,
 `library_word_index` and `_zipf_series` independently aggregate and rank much
 of the same library data; saves invalidate both caches. Profile first, then
@@ -391,7 +365,7 @@ hash-based tie ordering, token totals, Zipf bins and labels, per-language
 isolation, concurrent-request behavior, and invalidation after successful saves.
 Measure the memory tradeoff as well as query time.
 
-**6. Remove repeated analysis work.** Calculate syllable counts once per
+**5. Remove repeated analysis work.** Calculate syllable counts once per
 distinct word, and investigate sharing tokenization between basic statistics and
 frequency analysis without changing results. The English POS tagger also runs
 for Finnish and Swedish even though their saved lexical POS is `UNKNOWN`;
@@ -400,7 +374,7 @@ and compatibility. Preserve English WordNet/POS behavior, MATTR and saved
 analysis semantics; version and document any intentional output changes rather
 than silently mixing incompatible results.
 
-**7. Decide whether both rebuild interfaces are needed.** The UI documents the
+**6. Decide whether both rebuild interfaces are needed.** The UI documents the
 maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
 available to API clients. Remove them only after checking consumers; otherwise
 keep the shared write-lock and safety behavior of both interfaces.
@@ -411,69 +385,6 @@ cache invalidation, and schema migrations as relevant. Run the existing suite
 and a development-stack smoke test for each affected workflow. Preserve
 Grimmory's read-only boundary, the separate companion database, existing saved
 results, and rollback paths; production deployment requires an explicit request.
-
-### Planned database optimizations (backlog, not yet implemented)
-
-These reduce storage and write cost without changing analysis output. They were
-measured on a 306-book development database (~3.0M `book_word_form` rows and
-651 MB of indexes). Structural key changes (binary UUIDs, binary hashes,
-removing `book_word_form.word_id`) were considered and rejected as not worth the
-migration risk at the current scale.
-
-**Remove redundant indexes.** Drop `ix_analysis_run_book_created`, which repeats
-the `uq_analysis_run_book` prefix and is pointless with one run per book. Drop
-`ix_word_form_hash`, which no query uses; `(word_id, form_hash)` still enforces
-uniqueness. Drop `ix_book_word_form_form_run`, which overlaps the index MariaDB
-creates for the `(word_form_id, word_id)` foreign key; `EXPLAIN` shows the word
-profile query uses that FK index. Declare the FK index explicitly before
-dropping the named one, and declare the other implicit FK indexes on
-`book_word_form` and `library_analysis_item` so the schema does not depend on
-auto-generated names. Expected saving: ~140 MB of index in the measured
-database and fewer index writes per reanalysis.
-
-**Use the lexical unique keys in lookups.** `_get_or_create_words` filters
-`word` by `language_code` and `lemma`, but `lemma` is unindexed `TEXT`, so each
-300-lemma batch full-scans the language's word rows (about 2.8M row checks per
-full analysis in the measured database). Query by `language_code` plus
-`lemma_hash`, which uses `uq_word_language_lemma_pos`, then match `pos` in
-Python. The same review should check other lookups that filter on unindexed
-text columns instead of their stored hash.
-
-**Drop the latest-run window queries.** `uq_analysis_run_book` guarantees one run
-per Grimmory book, so the `ROW_NUMBER()` subqueries in `repository.py` and
-`word_index.py` always select every run. Replace them with plain joins or
-remove the filter rather than sorting runs that cannot be duplicates.
-
-**Reconsider write-only columns.** Nothing reads `book_word.relative_frequency`
-or `book_word.document_frequency` from the database; the UI uses the values in
-`analysis_result.payload`. Dropping them saves ~12 bytes per row and the per-save
-computation. `library_analysis_item.analysis_run_id` is also only written and
-nulled; either drop it or start using it for library history. Decide these
-before writing a migration so the cleanup happens once.
-
-**Improve insert locality.** Sort `book_word` and `book_word_form` rows by their
-primary-key prefix before batching so InnoDB appends within a run instead of
-splitting pages. Increase the 300-row batch size if profiling shows round-trip
-overhead dominates.
-
-**Full-text word search (MariaDB).** Current search uses `LIKE '%term%'` against
-`word.lemma` and `word_form.normalized_form`; both are unindexed `TEXT`, so every
-search scans both tables. Plan:
-
-- Add `FULLTEXT` indexes with the ngram parser on `word.lemma` and
-  `word_form.normalized_form` in a MariaDB-only migration. Do not declare them
-  in the shared SQLAlchemy metadata; SQLite test databases keep the `LIKE`
-  fallback.
-- Keep the existing exact/prefix ranking and combine it with `MATCH ... AGAINST`
-  candidates, or accept the full-text score where ranking is less important.
-- Account for `ngram_token_size` (2 by default) and minimum query length: shorter
-  queries cannot use the ngram index and must fall back to `LIKE`.
-- Guard the query by dialect so the SQLite test suite still exercises the
-  fallback, and verify result quality and latency on a copy of the development
-  database before switching.
-
-Suggested order: index cleanup, lookup fix, latest-run simplification,
-write-only column decision, insert locality, full-text search.
 
 ## Architecture
 
