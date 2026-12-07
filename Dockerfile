@@ -13,15 +13,18 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
     UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
     uv sync --frozen --no-dev --no-install-project
 
+# Download linguistic resources before copying the source so code-only changes
+# reuse this layer instead of fetching the corpora again.
+RUN python -m nltk.downloader -d "$NLTK_DATA" \
+      averaged_perceptron_tagger_eng wordnet punkt_tab
+
 COPY analyzer/ ./analyzer/
 COPY integrations/ ./integrations/
 COPY storage/ ./storage/
 COPY web/ ./web/
 COPY migrations/ ./migrations/
 COPY alembic.ini docker-entrypoint.sh ./
-RUN python -m nltk.downloader -d "$NLTK_DATA" \
-      averaged_perceptron_tagger_eng wordnet punkt_tab \
-    && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
     && chmod 0755 /app/docker-entrypoint.sh \
     && chown -R app:app /app
 

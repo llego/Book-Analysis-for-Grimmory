@@ -48,34 +48,37 @@
 
 ## Production deployment
 
-Only build or deploy the production analysis service when explicitly requested.
-When requested, run the following steps sequentially after the relevant tests,
-from the Grimmory Compose stack directory specified in local machine instructions.
-If the directory is unknown, ask rather than guessing.
+Only deploy the production analysis service when explicitly requested. Images
+are built and published to GHCR by the release workflow; never build a
+production image locally. When requested, run the following steps sequentially
+after the relevant tests, from the Grimmory Compose stack directory specified in
+local machine instructions. If the directory is unknown, ask rather than
+guessing.
 
-### 1. Preserve the existing image for rollback
+### 1. Back up and select the release
 
-```sh
-docker image tag grimmory-book-analysis:local "grimmory-book-analysis:rollback-before-$(date -u +%Y%m%d%H%M%S)"
-```
+Back up the analysis schema as described in `DESIGN.md`. Set
+`ANALYSIS_IMAGE_TAG` in the stack's `.env` to the published release to deploy,
+for example `ANALYSIS_IMAGE_TAG=0.2.0`. Pin an exact version; never use `latest`.
 
-### 2. Build the updated image
-
-```sh
-docker compose -f compose.yaml build analysis
-```
-
-### 3. Deploy the updated image
+### 2. Pull and deploy
 
 ```sh
+docker compose -f compose.yaml pull analysis
 docker compose -f compose.yaml up -d --no-deps --no-build --wait --wait-timeout 120 analysis
 ```
+
+### Rollback
+
+Set `ANALYSIS_IMAGE_TAG` to the previous release and repeat the pull and deploy
+commands. If the failed release already applied migrations, restore the database
+backup instead; the old image may not work with the migrated schema.
 
 ### Rules
 
 - Execute the steps sequentially and stop if any step fails.
-- Only build and deploy the analysis service.
+- Only deploy the analysis service.
 - Investigate container logs if deployment fails.
-- Do not delete rollback images without explicit permission.
+- Do not delete published release images.
 - When production deployment is requested, consider the task complete only
   after successful deployment.
