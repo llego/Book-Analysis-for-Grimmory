@@ -1,7 +1,7 @@
 import math
 import re
 from statistics import median
-from typing import Dict, Any, List
+from typing import Dict, Any
 from collections import Counter
 from analyzer.nltk_helper import tokenize_words, tokenize_sentences, stopwords_for_language
 

@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.language import normalize_language_code, stopwords_for_language
 from storage.distinctive import (
-    DISTINCTIVE_RATE_SMOOTHING,
     MIN_DISTINCTIVE_LIFT,
     MIN_DISTINCTIVE_OCCURRENCES,
     MIN_DISTINCTIVE_PEER_BOOKS,

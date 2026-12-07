@@ -365,10 +365,12 @@ images and shared layers remain.
 
 NLTK startup recognizes ZIP resources for WordNet, so on-demand workers do not
 try to download the image-provisioned resource. The POS tagger and Punkt must
-still be extracted because their NLTK loaders use filesystem access. The
-existing bootstrap ignores a failed download result, potentially reporting
-WordNet metadata while using fallback behavior. Report missing resources or the
-actual fallback accurately without changing lemmatizer cohort semantics silently.
+still be extracted because their NLTK loaders use filesystem access. Analysis
+now tracks WordNet, tagger, and Punkt availability separately and only reports
+`nltk-wordnet` when WordNet is actually usable, so saved lemmatizer metadata
+matches the code path that ran. Missing resources fall back per step (rules
+lemmatizer, heuristic tagger, regex sentence splitting) instead of disabling all
+NLTK behavior at once.
 
 **4. Reduce database storage and query work.** Follow the existing database
 optimization backlog below: verify redundant indexes and required foreign-key

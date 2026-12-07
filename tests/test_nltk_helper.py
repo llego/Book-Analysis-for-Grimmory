@@ -67,6 +67,31 @@ def test_nltk_bootstrap_requests_extraction_for_zipped_tagger_and_tokenizer(tmp_
     assert downloads == ["averaged_perceptron_tagger_eng", "punkt_tab"]
 
 
+def test_lemmatizer_metadata_matches_the_fallback_that_runs(monkeypatch):
+    from analyzer import nltk_helper
+
+    monkeypatch.setattr(nltk_helper, "WORDNET_AVAILABLE", False)
+
+    assert nltk_helper.lemmatizer_metadata("en") == {
+        "language": "en",
+        "name": "english-rules",
+        "version": "1",
+    }
+    assert nltk_helper.lemmatize("running", "VERB", "en") == "run"
+
+
+def test_missing_punkt_falls_back_to_regex_sentences(monkeypatch):
+    from analyzer import nltk_helper
+
+    monkeypatch.setattr(nltk_helper, "PUNKT_AVAILABLE", False)
+
+    assert nltk_helper.tokenize_sentences("First one. Second one! Third one?") == [
+        "First one.",
+        "Second one!",
+        "Third one?",
+    ]
+
+
 class TestTokenizeWords:
     def test_basic(self):
         tokens = tokenize_words("Hello world")

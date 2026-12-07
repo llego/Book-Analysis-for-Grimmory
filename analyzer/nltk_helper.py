@@ -1,6 +1,4 @@
 import re
-import os
-import string
 import logging
 import unicodedata
 from functools import lru_cache
@@ -11,35 +9,57 @@ from analyzer.language import STOPWORDS, normalize_language_code, stopwords_for_
 logger = logging.getLogger(__name__)
 
 # ── NLTK bootstrap ────────────────────────────────────────────────────────────
-def _ensure_nltk_data() -> bool:
-    """Download required NLTK resources if not already present. Returns True if NLTK is usable."""
+_WORDNET_RESOURCES = ("corpora/wordnet", "corpora/wordnet.zip/wordnet/")
+_TAGGER_RESOURCES = ("taggers/averaged_perceptron_tagger_eng",)
+_PUNKT_RESOURCES = ("tokenizers/punkt_tab",)
+
+
+def _nltk_resource(*resources: str) -> bool:
+    """Return True when any of the given NLTK resources can be loaded."""
     try:
         import nltk
-        _needed = [
-            ("taggers", "averaged_perceptron_tagger_eng"),
-            ("corpora", "wordnet"),
-            ("tokenizers", "punkt_tab"),
-        ]
-        for category, name in _needed:
-            resources = [f"{category}/{name}"]
-            # WordNet can be read directly from its ZIP. The POS
-            # tagger and Punkt use filesystem open(), so still require extraction.
-            if name == "wordnet":
-                resources.append(f"{category}/{name}.zip/{name}/")
-            for resource in resources:
-                try:
-                    nltk.data.find(resource)
-                    break
-                except LookupError:
-                    continue
-            else:
-                nltk.download(name, quiet=True)
+    except Exception:
+        return False
+    for resource in resources:
+        try:
+            nltk.data.find(resource)
+            return True
+        except LookupError:
+            continue
+    return False
+
+
+def _ensure_nltk_data() -> bool:
+    """Try to install missing NLTK resources. Returns True when NLTK imports.
+
+    A failed download is logged rather than fatal; the per-resource flags below
+    decide which analysis steps can use NLTK, so recorded metadata always matches
+    the code path that ran.
+    """
+    try:
+        import nltk
+        needed = (
+            (_TAGGER_RESOURCES, "averaged_perceptron_tagger_eng"),
+            (_WORDNET_RESOURCES, "wordnet"),
+            (_PUNKT_RESOURCES, "punkt_tab"),
+        )
+        for resources, name in needed:
+            if _nltk_resource(*resources):
+                continue
+            if not nltk.download(name, quiet=True):
+                logger.warning(
+                    "NLTK resource %s is unavailable; analysis will use fallbacks.", name
+                )
         return True
     except Exception as e:
         logger.warning(f"NLTK data bootstrap failed: {e}. Falling back to heuristic tagger.")
         return False
 
 NLTK_AVAILABLE: bool = _ensure_nltk_data()
+# WordNet is readable directly from its ZIP; the tagger and Punkt are not.
+WORDNET_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_WORDNET_RESOURCES)
+TAGGER_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_TAGGER_RESOURCES)
+PUNKT_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_PUNKT_RESOURCES)
 
 # ── POS tag mapping Penn Treebank → Universal ─────────────────────────────────
 _PTB_TO_UNIVERSAL: dict[str, str] = {
@@ -86,7 +106,7 @@ def tokenize_words(text: str, lower: bool = True) -> List[str]:
 
 def tokenize_sentences(text: str) -> List[str]:
     """Tokenize sentences / aphorisms."""
-    if NLTK_AVAILABLE:
+    if PUNKT_AVAILABLE:
         try:
             import nltk
             raw_sents = nltk.sent_tokenize(text.strip())
@@ -106,7 +126,7 @@ def lemmatize(word: str, pos: str = "NOUN", language: Optional[str] = None) -> s
     if language_code in {"fi", "sv"}:
         return _simplemma_lemma(unicodedata.normalize("NFC", word.lower()), language_code)
 
-    if NLTK_AVAILABLE:
+    if WORDNET_AVAILABLE:
         try:
             from nltk.stem import WordNetLemmatizer
             _wnl = WordNetLemmatizer()
@@ -155,7 +175,7 @@ def lemmatizer_metadata(language: Optional[str] = None) -> dict[str, Optional[st
             "version": simplemma.__version__,
         }
 
-    if NLTK_AVAILABLE:
+    if WORDNET_AVAILABLE:
         try:
             import nltk
             return {
@@ -208,7 +228,7 @@ def tag_pos_tokens(tokens: List[str]) -> List[Tuple[str, str]]:
     Tag tokens with Universal POS tags: NOUN, VERB, ADJ, ADV, PRON, DET, ADP, CONJ, NUM, PRT, X
     Uses NLTK averaged_perceptron_tagger when available, heuristic fallback otherwise.
     """
-    if NLTK_AVAILABLE:
+    if TAGGER_AVAILABLE:
         try:
             import nltk
             penn_tagged = nltk.pos_tag(tokens)
