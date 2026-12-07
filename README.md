@@ -11,15 +11,15 @@ Yes.
 
 | Book details | Book rankings |
 | :---: | :---: |
-| ![Book details tab with a selected book and its analysis summary](docs/screenshots/book-details.png) | ![Book rankings tab sorted by word count](docs/screenshots/book-rankings.png) |
+| ![Book details tab with a selected book and its metadata](docs/screenshots/book-details.png) | ![Book rankings tab sorted by word count](docs/screenshots/book-rankings.png) |
 
-| Words | Library |
+| Analysis and word cloud | Words |
 | :---: | :---: |
-| ![Word lookup tab with a lemma profile and Zipf position](docs/screenshots/words.png) | ![Library tab with aggregate totals and a library Zipf chart](docs/screenshots/library.png) |
+| ![Analysis summary and word cloud for a selected book](docs/screenshots/analysis-wordcloud.png) | ![Word lookup tab with a lemma profile and Zipf position](docs/screenshots/words.png) |
 
-| Database |
-| :---: |
-| ![Database tab with analysis controls and table storage usage](docs/screenshots/database.png) |
+| Library | Database |
+| :---: | :---: |
+| ![Library tab with aggregate totals and a library Zipf chart](docs/screenshots/library.png) | ![Database tab with analysis controls and table storage usage](docs/screenshots/database.png) |
 
 ## What it does
 
@@ -59,7 +59,7 @@ Add the `analysis` service under the existing `services:` key in your Grimmory C
     environment:
       ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
       ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
-      GRIMMORY_BASE_URL: http://grimmory:6060
+      GRIMMORY_BASE_URL: ${GRIMMORY_BASE_URL:?Set GRIMMORY_BASE_URL}
       GRIMMORY_USERNAME: ${GRIMMORY_USERNAME:?Set GRIMMORY_USERNAME}
       GRIMMORY_PASSWORD: ${GRIMMORY_PASSWORD:?Set GRIMMORY_PASSWORD}
     depends_on:
@@ -75,12 +75,7 @@ Add the `analysis` service under the existing `services:` key in your Grimmory C
 
 Adjust:
 
-- **Image tag:** set `ANALYSIS_IMAGE_TAG` to a release from the [releases page](https://github.com/llego/Book-Analysis-for-Grimmory/releases), for example `0.2.0`.
-- **Service names:** update `depends_on` to match your MariaDB and Grimmory services. If your MariaDB service has no healthcheck, use `condition: service_started` instead of `service_healthy`.
-- **Network:** if your stack uses custom networks, attach `analysis` to the same network as Grimmory and MariaDB.
-- **Grimmory URL:** set the service's `GRIMMORY_BASE_URL` to Grimmory's internal URL, for example `http://grimmory:6060`.
-- **Database host:** use your MariaDB service name, for example `mariadb`, in both database URLs.
-- **Port:** the UI is published on `${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:8455`. Change the host side if `8455` is already in use.
+- **Service names and network:** update `depends_on` to match your MariaDB and Grimmory services (use `condition: service_started` if MariaDB has no healthcheck), and attach `analysis` to your stack's network if it uses a custom one. The image, URLs, credentials, and bind address are configured through the environment variables below.
 
 ### 2. Configure the environment
 
