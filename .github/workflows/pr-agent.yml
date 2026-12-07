@@ -44,6 +44,9 @@ jobs:
           # Repo settings are read from the default branch; these make the first setup PR usable.
           CONFIG__MODEL: "openrouter/~deepseek/deepseek-flash-latest"
           CONFIG__FALLBACK_MODELS: "[]"
-          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "16000"
+          # Reasoning tokens count against this cap; keep it well above the
+          # review text size so the model does not return an empty response.
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "48000"
+          OPENROUTER__REASONING_MAX_TOKENS: "12000"
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
