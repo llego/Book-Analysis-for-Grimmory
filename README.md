@@ -7,6 +7,16 @@ This app is fork of the [Gutenberg corpus analysis app](https://github.com/nichs
 
 Yes.
 
+## Screenshots
+
+| Book details | Book rankings |
+| :---: | :---: |
+| ![Book details tab with a selected book and its analysis summary](docs/screenshots/book-details.png) | ![Book rankings tab sorted by word count](docs/screenshots/book-rankings.png) |
+
+| Words | Library |
+| :---: | :---: |
+| ![Word lookup tab with a lemma profile and Zipf position](docs/screenshots/words.png) | ![Library tab with aggregate totals and a library Zipf chart](docs/screenshots/library.png) |
+
 ## What it does
 
 Understand and compare the vocabulary and structure of books in your library. The app analyzes EPUBs by:
