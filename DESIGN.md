@@ -109,11 +109,12 @@ for each plotted series, alongside the ideal α = 1.00. The fit is labelled as
 approximate because it uses log-binned points rather than every lemma rank. The
 ten most frequent lemmas are returned with rank, occurrence count, and frequency
 per million. The top five are labelled on the primary curve with collision
-avoidance, and a compact lemma list below the chart preserves the names when a
-label is skipped. Library charts also sample representative lemmas along the
-binned tail for labels here and there. Book charts instead always label up to 20
-of the book's distinctive lemmas in rose text, without markers; a label is
-skipped when it duplicates a top-five label or does not fit. Distinctive rows
+avoidance, and a compact lemma list below the book and Library tab charts
+preserves the names when a label is skipped. Library charts also sample
+representative lemmas along the binned tail for labels here and there. Book
+charts instead always label up to 20 of the book's distinctive lemmas in rose
+text, without markers; a label is skipped when it duplicates a top-five label
+or does not fit. Distinctive rows
 carry their exact book-wide Zipf rank and frequency so the labels land at the
 correct chart position. The book and library endpoints read only
 `book_word`, `word`, and `analysis_run`; they add no schema or retained text.

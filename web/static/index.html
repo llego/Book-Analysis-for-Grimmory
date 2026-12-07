@@ -575,7 +575,6 @@
         <p id="word-zipf-fit" class="zipf-fit"></p>
         <div id="word-zipf-chart" class="zipf-chart" role="img" aria-label="Selected lemma on the library rank-frequency distribution"></div>
         <div id="word-zipf-legend" class="zipf-legend"></div>
-        <p id="word-zipf-top-lemmas" class="zipf-top-lemmas"></p>
       </section>
 
       <section id="word-books-section" aria-labelledby="word-books-heading" hidden>
@@ -679,7 +678,6 @@
     const wordZipfStatus = document.getElementById("word-zipf-status");
     const wordZipfFit = document.getElementById("word-zipf-fit");
     const wordZipfLegend = document.getElementById("word-zipf-legend");
-    const wordZipfTopLemmas = document.getElementById("word-zipf-top-lemmas");
     const wordBooksSection = document.getElementById("word-books-section");
     const wordBooksDistinctive = document.getElementById("word-books-distinctive");
     const wordBooksSort = document.getElementById("word-books-sort");
@@ -1815,7 +1813,6 @@
       wordZipfChart.replaceChildren();
       wordZipfLegend.replaceChildren();
       wordZipfFit.textContent = "";
-      wordZipfTopLemmas.textContent = "";
       wordZipfStatus.textContent = "";
       wordZipfStatus.classList.remove("error");
       wordBooksSection.hidden = true;
@@ -1914,7 +1911,6 @@
         renderZipfChart(wordZipfChart, [], { ariaLabel: "No library lemma distribution data" });
         renderZipfLegend(wordZipfLegend, []);
         renderZipfFit(wordZipfFit, []);
-        renderZipfTopLemmas(wordZipfTopLemmas, [], "library");
         return;
       }
       const data = currentWordZipf;
@@ -1924,7 +1920,6 @@
         renderZipfChart(wordZipfChart, [], { ariaLabel: "No library lemma distribution data" });
         renderZipfLegend(wordZipfLegend, []);
         renderZipfFit(wordZipfFit, []);
-        renderZipfTopLemmas(wordZipfTopLemmas, [], "library");
         return;
       }
       const books = Number(data.books) || 0;
@@ -1951,7 +1946,6 @@
       });
       renderZipfLegend(wordZipfLegend, series, { ideal: true, focus });
       renderZipfFit(wordZipfFit, series);
-      renderZipfTopLemmas(wordZipfTopLemmas, data.top_lemmas, languageLabel(data.language));
     }
 
     function wordDistinctiveCell(book) {
