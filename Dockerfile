@@ -25,7 +25,9 @@ COPY web/ ./web/
 COPY migrations/ ./migrations/
 COPY alembic.ini docker-entrypoint.sh ./
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+    && date -u '+%Y-%m-%d %H:%M UTC' > /app/build-timestamp \
     && chmod 0755 /app/docker-entrypoint.sh \
+    && chmod 0644 /app/pyproject.toml /app/build-timestamp \
     && chown -R app:app /app
 
 USER app

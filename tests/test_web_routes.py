@@ -55,6 +55,22 @@ def test_ui_paths_serve_the_same_page(path):
     assert b'id="panel-database"' in body
 
 
+def test_footer_shows_application_version():
+    status, body = get_response("/")
+    assert status == 200
+    assert f"v{server.app.version}".encode() in body
+    assert b"{{ version }}" not in body
+
+
+def test_footer_shows_build_time_and_api_link_last(monkeypatch):
+    monkeypatch.setattr(server, "app_build_timestamp", "2026-12-07 10:30 UTC")
+    status, body = get_response("/")
+    assert status == 200
+    assert b"built 2026-12-07 10:30 UTC" in body
+    assert body.index(b"built 2026-12-07 10:30 UTC") < body.index(b"API documentation")
+    assert b"{{ build_timestamp }}" not in body
+
+
 @pytest.mark.parametrize("path", ["/books/not-a-number", "/not-a-page", "/api/unknown"])
 def test_unknown_paths_remain_404(path):
     status, _body = get_response(path)

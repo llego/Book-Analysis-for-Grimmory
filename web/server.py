@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import tomllib
+from html import escape as escape_html
 from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -79,6 +80,17 @@ def _application_version() -> str:
         return "unknown"
 
 
+def _application_build_timestamp() -> str:
+    """Read the timestamp written when the container image was built."""
+    timestamp_file = Path(__file__).resolve().parent.parent / "build-timestamp"
+    try:
+        return timestamp_file.read_text(encoding="utf-8").strip() or "unknown"
+    except OSError:
+        return "unknown"
+
+
+app_build_timestamp = _application_build_timestamp()
+
 app = FastAPI(
     title="Grimmory Book Analysis",
     description="Read-only book analysis companion for Grimmory",
@@ -118,7 +130,10 @@ async def handle_grimmory_error(_request: Request, exc: GrimmoryError):
 @app.get("/database", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     with open("web/static/index.html", "r", encoding="utf-8") as f:
-        return f.read()
+        page = f.read()
+    return page.replace("{{ version }}", escape_html(app.version)).replace(
+        "{{ build_timestamp }}", escape_html(app_build_timestamp)
+    )
 
 
 # ── Grimmory read-only integration ────────────────────────────────────────────
