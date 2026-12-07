@@ -340,21 +340,21 @@ writable files, and retain book text; those paths and their caches no longer
 exist. The validated, in-memory EPUB parser and companion analysis functions
 remain. Existing cached books and other user data are not deleted.
 
-**2. Restrict build inputs and image contents.** The example stack can place
-MariaDB, Grimmory, and bookdrop data under `data/`, while `COPY . .` and the
-current ignore files do not generally exclude those directories. Prevent local
-data and credentials from entering the Docker build context, image, or Git: use
-an explicit runtime-file copy allowlist and appropriate Docker/Git ignores.
-Verify the image still contains the entrypoint, migrations, static assets, and
-runtime modules, and test that representative private files are excluded.
+**2. Restrict build inputs and image contents (implemented).** A default-deny
+`.dockerignore` admits only runtime source files, static assets, migrations, and
+build inputs; the Dockerfile copies only the required application paths.
+Local `data/`, environment files, and unrelated files stay out of the build
+context. Git ignores `data/` and environment files other than the examples.
+Update the allowlist when adding runtime paths and the Dockerfile when adding
+runtime directories. Tests build an isolated context with representative private
+files to verify the boundary.
 
-Before dependency cleanup, the development image was about 1.52 GiB and retained
-about 404 MiB of `/root/.cache/uv`. The smaller rebuilt image still retains about
-75 MiB of that cache. Use a build cache mount or otherwise keep it out of the
-final image; assess whether `uv` and `uvx` are also needed at runtime. Measure
-the rebuilt image rather than assuming additive savings. Rebuild only the
-development image during ordinary development, and do not delete existing images
-or database volumes as cleanup.
+BuildKit mounts the `uv` executable and dependency cache only during install;
+neither the cache nor `uv`/`uvx` is copied into the runtime image. The build
+uses the installed virtual environment's Python directly for NLTK resources.
+Both mounts are scratch space for the build, so previous images and cached
+layers may still occupy disk. Rebuild only the development image during normal
+development, and do not delete existing images or database volumes as cleanup.
 
 **3. Prune dependencies and linguistic resources (partially implemented).** The
 unused scientific, graph, template, and upload dependencies and the VADER
@@ -405,7 +405,7 @@ maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
 available to API clients. Remove them only after checking consumers; otherwise
 keep the shared write-lock and safety behavior of both interfaces.
 
-Implement the remaining work in the order above, starting with build-context safety.
+Implement the remaining work in the order above, preserving resource metadata.
 Add regression tests for route/file boundaries, offline resource handling,
 cache invalidation, and schema migrations as relevant. Run the existing suite
 and a development-stack smoke test for each affected workflow. Preserve
