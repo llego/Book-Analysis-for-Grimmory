@@ -17,6 +17,10 @@ Yes.
 | :---: | :---: |
 | ![Word lookup tab with a lemma profile and Zipf position](docs/screenshots/words.png) | ![Library tab with aggregate totals and a library Zipf chart](docs/screenshots/library.png) |
 
+| Database |
+| :---: |
+| ![Database tab with analysis controls and table storage usage](docs/screenshots/database.png) |
+
 ## What it does
 
 Understand and compare the vocabulary and structure of books in your library. The app analyzes EPUBs by:
