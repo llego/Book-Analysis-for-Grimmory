@@ -5,14 +5,10 @@
 [config]
 model = "openrouter/~deepseek/deepseek-flash-latest"
 fallback_models = []
-# The reviewer's reasoning tokens count against this cap. At 16000 the model
-# spent the whole budget thinking and returned an empty review
-# (finish_reason: length) for both small and large diffs.
+# Also the completion cap sent to the model. At 16000 the reviewer spent the
+# whole budget on reasoning and returned empty content (finish_reason: length)
+# for a 4.9k-token diff, so raise it well past the reasoning need.
 custom_model_max_tokens = 48000
-
-[openrouter]
-# Bound reasoning so there is room left for the review text itself.
-reasoning_max_tokens = 12000
 
 [pr_reviewer]
 enable_large_pr_chunking = true
