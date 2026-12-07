@@ -3,16 +3,15 @@
 # The API key lives in the repository secret OPENROUTER_KEY.
 
 [config]
-model = "openrouter/~deepseek/deepseek-flash-latest"
-fallback_models = []
-# Also the completion cap sent to the model. At 16000 the reviewer spent the
-# whole budget on reasoning and returned empty content (finish_reason: length).
-custom_model_max_tokens = 24000
-
-[openrouter]
-# This model otherwise reasons for most of the completion budget and returns an
-# empty review body. Effort does not change the completion reserve, unlike
-# reasoning_max_tokens, which reduced the reviewer's input capacity to zero.
+# The previous reasoning-only model spent its whole completion budget thinking
+# and posted empty reviews. This reviewer follows the review format reliably at
+# low cost (~$0.10/$0.50 per million tokens).
+model = "openrouter/anthropic/claude-haiku-5.5"
+# Covers provider failures and empty or truncated responses.
+fallback_models = ["openrouter/z-ai/glm-5.3-flash"]
+# Do not set custom_model_max_tokens. PR-Agent uses it as the model's total
+# context window as well as its completion cap, which is what left earlier
+# reviews with no room to emit content. Keep reasoning modest instead.
 reasoning_effort = "low"
 
 [pr_reviewer]
