@@ -3,9 +3,11 @@
 import json
 import logging
 import math
+import tomllib
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
@@ -52,7 +54,14 @@ def analyzer_version() -> str:
     try:
         return version("grimmory-book-analysis")
     except PackageNotFoundError:
-        return "0.2.0"
+        # The runtime image does not install the project as a package. Read the
+        # release version from the copied project metadata instead.
+        pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        try:
+            with pyproject.open("rb") as file:
+                return str(tomllib.load(file)["project"]["version"])
+        except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError):
+            return "unknown"
 
 
 def _json_safe(value: object) -> object:

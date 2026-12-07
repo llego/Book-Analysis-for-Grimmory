@@ -1,7 +1,10 @@
 """Tests for the companion-owned analysis persistence layer."""
 
 import sqlite3
+import tomllib
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError
+from pathlib import Path
 
 from sqlalchemy import MetaData, UniqueConstraint, create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
@@ -1135,6 +1138,20 @@ def test_database_url_rejects_grimmory_database(monkeypatch):
     with pytest.raises(AnalysisDatabaseConfigurationError) as error:
         get_analysis_repository()
     assert "separate grimmory_book_analysis" in str(error.value)
+
+
+def test_analyzer_version_falls_back_to_project_version(monkeypatch):
+    import storage.repository as repository
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    expected = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+
+    def package_not_installed(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(repository, "version", package_not_installed)
+
+    assert repository.analyzer_version() == expected
 
 
 def test_database_url_is_required(monkeypatch):
