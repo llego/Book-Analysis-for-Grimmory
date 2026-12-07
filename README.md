@@ -166,7 +166,7 @@ Run tests on the host using the Nix development shell and locked Python dependen
 ```bash
 nix develop
 uv sync --locked
-uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab
+uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon
 uv run pytest tests/ -v
 ```
 

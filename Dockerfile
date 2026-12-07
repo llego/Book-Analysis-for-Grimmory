@@ -20,7 +20,7 @@ COPY web/ ./web/
 COPY migrations/ ./migrations/
 COPY alembic.ini docker-entrypoint.sh ./
 RUN python -m nltk.downloader -d "$NLTK_DATA" \
-      averaged_perceptron_tagger_eng wordnet punkt_tab \
+      averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
     && chmod 0755 /app/docker-entrypoint.sh \
     && chown -R app:app /app
