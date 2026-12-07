@@ -13,7 +13,7 @@ from sqlalchemy import and_, delete, func, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
-from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
+from analyzer.language import normalize_language_code, stopwords_for_language
 from storage.distinctive import (
     DISTINCTIVE_RATE_SMOOTHING,
     MIN_DISTINCTIVE_LIFT,
@@ -506,6 +506,10 @@ class AnalysisRepository:
             self._zipf_cache_version += 1
             self._zipf_cache.clear()
             self._word_library_cache.clear()
+
+    def invalidate_analysis_caches(self) -> None:
+        """Discard read caches after a separate worker may have committed."""
+        self._invalidate_zipf_cache()
 
     def _cached_word_library_index(self, session: Session, language: str) -> dict:
         """Cache exact lemma ranks until saved analyses change."""

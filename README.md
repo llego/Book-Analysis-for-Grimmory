@@ -19,6 +19,11 @@ Lemma-based MATTR vocabulary diversity is implemented. Word-rarity (rare-word sh
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
+Book analyses run in an on-demand subprocess, which exits after an individual
+analysis or when a library batch becomes idle. Saved results can be browsed
+without keeping the analysis models loaded. A batch reuses the process across
+books, and its progress and completed results remain in the companion database.
+
 ## Requirements
 
 - Docker Engine with Compose v2.

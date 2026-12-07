@@ -38,11 +38,13 @@ class LibraryAnalysisWorker:
         client_factory: Callable[[], Any],
         analyze: Callable[..., Awaitable[dict]],
         execution_lock: asyncio.Lock,
+        stop_analysis: Callable[[], Awaitable[None]] | None = None,
     ):
         self.repository = repository
         self.client_factory = client_factory
         self.analyze = analyze
         self.execution_lock = execution_lock
+        self.stop_analysis = stop_analysis
         self._client = None
         self._wake = asyncio.Event()
 
@@ -63,26 +65,37 @@ class LibraryAnalysisWorker:
 
     async def run(self) -> None:
         recovered = False
-        while True:
-            try:
-                if not recovered:
-                    await asyncio.to_thread(self.repository().recover_interrupted)
-                    recovered = True
-                outcome, batch_id = await self.run_once()
-                if outcome == "idle":
-                    await self._wait(2)
-                elif outcome == "waiting":
-                    await self._wait(30)
-                    await asyncio.to_thread(self.repository().resume_waiting, batch_id)
-                else:
-                    await asyncio.sleep(0)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                # Avoid logging database URLs, Grimmory credentials or responses.
-                logger.warning("Library worker temporarily unavailable (%s)", type(exc).__name__)
-                recovered = False
-                await self._wait(10)
+        try:
+            while True:
+                try:
+                    if not recovered:
+                        await asyncio.to_thread(self.repository().recover_interrupted)
+                        recovered = True
+                    outcome, batch_id = await self.run_once()
+                    if outcome in {"idle", "waiting"}:
+                        # Do not stop a child currently used by a single-book request.
+                        await self._stop_analysis()
+                    if outcome == "idle":
+                        await self._wait(2)
+                    elif outcome == "waiting":
+                        await self._wait(30)
+                        await asyncio.to_thread(self.repository().resume_waiting, batch_id)
+                    else:
+                        await asyncio.sleep(0)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Library worker temporarily unavailable (%s)", type(exc).__name__)
+                    recovered = False
+                    await self._stop_analysis()
+                    await self._wait(10)
+        finally:
+            await self._stop_analysis()
+
+    async def _stop_analysis(self) -> None:
+        if self.stop_analysis is not None:
+            async with self.execution_lock:
+                await self.stop_analysis()
 
     async def run_once(self) -> tuple[str, str | None]:
         repository = self.repository()

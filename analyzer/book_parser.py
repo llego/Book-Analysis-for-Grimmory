@@ -7,7 +7,6 @@ import re
 import json
 import logging
 import posixpath
-import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Any, Optional
@@ -303,10 +302,13 @@ class BookParser:
         text = file_path.read_text(encoding="utf-8", errors="replace")
         return self._parse_text(text, book_id=book_id, source_path=file_path)
 
-    def _parse_epub(self, file_path: Path, book_id: Optional[str] = None) -> Dict[str, Any]:
-        book = epub.read_epub(str(file_path))
+    def _parse_epub(self, file_path: Path | io.BytesIO, book_id: Optional[str] = None) -> Dict[str, Any]:
+        source = str(file_path) if isinstance(file_path, Path) else file_path
+        book = epub.read_epub(source)
         title_meta = book.get_metadata("DC", "title")
-        title_str = title_meta[0][0] if title_meta else file_path.stem
+        title_str = title_meta[0][0] if title_meta else (
+            file_path.stem if isinstance(file_path, Path) else "book"
+        )
         creator_meta = book.get_metadata("DC", "creator")
         author_str = creator_meta[0][0] if creator_meta else "Unknown"
 
@@ -356,10 +358,9 @@ class BookParser:
         except zipfile.BadZipFile as exc:
             raise ValueError("The downloaded file is not a valid EPUB package.") from exc
 
-        with tempfile.TemporaryDirectory(prefix="book-analysis-") as temp_dir:
-            epub_path = Path(temp_dir) / "book.epub"
-            epub_path.write_bytes(content)
-            return self._parse_epub(epub_path, book_id=book_id)
+        # A terminated analysis process must not leave the downloaded book on
+        # disk. EbookLib accepts the already validated ZIP as an in-memory file.
+        return self._parse_epub(io.BytesIO(content), book_id=book_id)
 
     def _strip_gutenberg_headers(self, text: str) -> str:
         start_match = re.search(

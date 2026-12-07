@@ -541,8 +541,21 @@ def test_parser_rejects_non_epub_bytes(tmp_path):
         parser.parse_unencrypted_epub_bytes(b"not a zip")
 
 
+def test_downloaded_epub_is_parsed_without_a_temporary_file(tmp_path, monkeypatch):
+    import tempfile
+
+    def reject_temporary_directory(*_args, **_kwargs):
+        raise AssertionError("Downloaded EPUB must not be written to disk")
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", reject_temporary_directory)
+    parser = BookParser(str(tmp_path / "cache"))
+    parsed = parser.parse_unencrypted_epub_bytes(make_epub(), book_id="17")
+    assert parsed["id"] == "17"
+    assert "fixture chapter" in parsed["clean_text"]
+
+
 def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_path):
-    from web import server
+    from web import analysis_execution, server
 
     class FakeGrimmory:
         def get_book(self, book_id):
@@ -570,7 +583,8 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
             persisted.update(kwargs)
             return "00000000-0000-0000-0000-000000000017"
 
-    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", lambda: FakeRepository())
+    monkeypatch.setattr(server, "_perform_grimmory_book_analysis", analysis_execution.perform_grimmory_book_analysis)
     frequency_options = {}
     analysis_languages = {"statistics": None, "frequency": None}
 
@@ -603,9 +617,9 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
             },
         }
 
-    monkeypatch.setattr(server, "calculate_basic_statistics", fake_statistics)
-    monkeypatch.setattr(server, "calculate_word_frequencies", fake_frequencies)
-    monkeypatch.setattr(server.engine.parser, "cache_dir", tmp_path)
+    monkeypatch.setattr(analysis_execution, "calculate_basic_statistics", fake_statistics)
+    monkeypatch.setattr(analysis_execution, "calculate_word_frequencies", fake_frequencies)
+    monkeypatch.setattr(analysis_execution.parser, "cache_dir", tmp_path)
     result = asyncio.run(
         server.analyze_grimmory_book(
             17,
@@ -666,8 +680,10 @@ def test_book_listing_and_detail_routes_delegate_to_grimmory(monkeypatch):
     assert cover.headers["x-content-type-options"] == "nosniff"
 
 
-def test_analysis_route_rejects_non_epub_without_downloading():
-    from web import server
+def test_analysis_route_rejects_non_epub_without_downloading(monkeypatch):
+    from web import analysis_execution, server
+
+    monkeypatch.setattr(server, "_perform_grimmory_book_analysis", analysis_execution.perform_grimmory_book_analysis)
 
     class UnsupportedBook:
         downloaded = False

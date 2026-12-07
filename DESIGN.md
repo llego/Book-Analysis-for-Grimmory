@@ -22,11 +22,12 @@ alongside Grimmory metadata. JWT login and one-time
 refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
 analysis runs, summary results, and full per-book lexical counts are persisted
 in the companion-owned MariaDB schema. Individual-book analysis is synchronous;
-library analysis uses the persistent worker described below. Cross-book lookup
-endpoints and book-level lemma MATTR are implemented; author-level MATTR
-comparison remains future work. The parser uses a short-lived temporary
-file; downloaded books are otherwise held in memory; no Grimmory metadata or
-library file is changed. Analysis uses NFC-normalized Unicode tokenization
+library analysis uses the persistent queue and on-demand worker described below.
+Cross-book lookup endpoints and book-level lemma MATTR are implemented;
+author-level MATTR comparison remains future work. Downloaded books are parsed
+in memory, so a terminated worker does not leave an EPUB in a temporary file;
+no Grimmory metadata or library file is changed. Analysis uses NFC-normalized
+Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
@@ -489,19 +490,19 @@ write-only column decision, insert locality, full-text search.
 
 ## Architecture
 
-The diagram describes the current single-process service and its persistent
-library worker. The Zipf distribution and word lookup services are implemented;
-author comparison remains future work.
+The diagram describes the single deployable service, its lightweight queue
+coordinator, and its on-demand analysis subprocess. The Zipf distribution and
+word lookup services are implemented; author comparison remains future work.
 
 ```text
 Browser
   │ same-origin UI and JSON requests
   ▼
-FastAPI companion service ─── Grimmory REST API
-  │                            (metadata, file download, JWT auth)
-  ├── analysis engine
-  ├── persistent job worker
-  └── SQLAlchemy ───────────── MariaDB / grimmory_book_analysis schema
+FastAPI companion service ─── Grimmory REST API (metadata and JWT auth)
+  ├── persistent job coordinator
+  ├── on-demand analysis subprocess ─── Grimmory REST API (EPUB download)
+  └── SQLAlchemy ────────────────────── MariaDB / grimmory_book_analysis schema
+      subprocess writes to the same companion schema using its own connections
 ```
 
 Keep one deployable application service for the first release. Its modules
@@ -511,8 +512,8 @@ should have clear boundaries:
   covers/links, and supported file downloads.
 - **Book/source service:** maps Grimmory IDs and file details to the existing
   parser's input format and computes an input fingerprint.
-- **Analysis service:** invokes `EbookAnalysisEngine` and translates its
-  results into persistable results, including the language-aware lexical index.
+- **Analysis service:** runs the EPUB parser and analysis functions in a child
+  process and persists the resulting language-aware lexical index.
 - **Lexicon service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
 - **Zipf distribution service:** aggregates saved lemma counts into book and
@@ -530,7 +531,7 @@ should have clear boundaries:
 1. The UI can analyze a selected book through the synchronous endpoint, or start
    a library batch in `new` or `all` mode. Library actions ignore UI filters and
    use the library visible to the configured Grimmory account.
-2. The library endpoint persists a batch and returns immediately. The worker
+2. The library endpoint persists a batch and returns immediately. The coordinator
    snapshots Grimmory's current list. It counts non-EPUB primary files as
    unsupported. In `new` mode, it excludes book IDs with a saved analysis and
    retries failures without one; it does not detect changed files or analyzer
@@ -548,10 +549,20 @@ should have clear boundaries:
    `new` mode checks for a saved result again immediately before analysis so an
    individual-book request completed since the snapshot is skipped.
 
-There is one active library batch and one worker in a single Uvicorn process;
-individual analyses share the worker's in-process lock. Do not run multiple
-replicas or Uvicorn worker processes with this queue. No Redis/Celery is needed.
-Batch and item history is retained; there is no automatic history cleanup.
+One Uvicorn process owns the queue and serializes individual and batch analyses
+with an in-process lock. It starts the analysis subprocess only when a book
+actually needs analysis. A single-book request stops the child after the result;
+a batch reuses it across books and stops it when idle, waiting, or cancelled.
+The child uses its own Grimmory client and database connections; it sends only
+progress and the compact result to the web process. The web process invalidates
+its library-rank and Zipf caches after every attempt, including an uncertain
+worker failure that may have occurred after commit. On Linux the child is also
+terminated if its parent dies, so queue recovery cannot race an orphaned writer.
+Normal Grimmory browsing does not load NLTK or the inherited analysis engine in
+the web process; the legacy Gutenberg endpoints load their engine on demand.
+Do not run multiple replicas or Uvicorn worker processes with this queue. No
+Redis/Celery is needed. Batch and item history is retained; there is no
+automatic history cleanup.
 
 The companion retains one successful run per Grimmory book ID, enforced by a
 database unique key. Replacement, old-run deletion, and the library item

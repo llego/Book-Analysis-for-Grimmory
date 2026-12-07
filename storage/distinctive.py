@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, delete, func, insert, select
 from sqlalchemy.orm import Session
 
-from analyzer.nltk_helper import stopwords_for_language
+from analyzer.language import stopwords_for_language
 from storage.models import (
     AnalysisRun,
     BookWord,
