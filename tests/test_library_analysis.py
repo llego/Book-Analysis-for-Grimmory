@@ -16,7 +16,7 @@ from storage.library_jobs import ActiveLibraryAnalysisError, LibraryJobRepositor
 from storage.models import AnalysisRun, LibraryAnalysisItem
 from tests.test_grimmory import book_payload, make_epub
 from tests.test_storage import make_repository
-from web import server
+from web import analysis_execution, server
 from web.library_analysis import LibraryAnalysisWorker
 
 
@@ -64,12 +64,12 @@ def test_new_then_reanalyze_all_use_real_saved_results_and_report_failures(tmp_p
     repository, sessions = make_repository(tmp_path)
     jobs = LibraryJobRepository(sessions)
     save_fixture(repository, 1)
-    monkeypatch.setattr(server, "get_analysis_repository", lambda: repository)
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", lambda: repository)
     client = FixtureGrimmory()
 
     async def scenario():
         worker = LibraryAnalysisWorker(lambda: jobs, lambda: client,
-                                       server._perform_grimmory_book_analysis, asyncio.Lock())
+                                       analysis_execution.perform_grimmory_book_analysis, asyncio.Lock())
         new_id = jobs.start("new")
         await finish_batch(worker, jobs)
         new = jobs.get(new_id)
@@ -182,12 +182,12 @@ def test_reanalysis_keeps_job_history_and_rollback_restores_its_run_link(tmp_pat
 def test_new_batch_skips_book_saved_after_snapshot(tmp_path, monkeypatch):
     repository, sessions = make_repository(tmp_path)
     jobs = LibraryJobRepository(sessions)
-    monkeypatch.setattr(server, "get_analysis_repository", lambda: repository)
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", lambda: repository)
     client = FixtureGrimmory()
 
     async def scenario():
         worker = LibraryAnalysisWorker(lambda: jobs, lambda: client,
-                                       server._perform_grimmory_book_analysis, asyncio.Lock())
+                                       analysis_execution.perform_grimmory_book_analysis, asyncio.Lock())
         batch_id = jobs.start("new")
         await worker.run_once()  # Snapshot the library.
         save_fixture(repository, 1)  # An individual analysis completed while waiting.
@@ -212,12 +212,12 @@ def test_book_specific_persistence_error_does_not_block_the_batch(tmp_path, monk
                 raise ValueError("private result details")
             return repository.persist_analysis(**kwargs)
 
-    monkeypatch.setattr(server, "get_analysis_repository", OneBadResult)
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", OneBadResult)
     client = FixtureGrimmory()
 
     async def scenario():
         worker = LibraryAnalysisWorker(lambda: jobs, lambda: client,
-                                       server._perform_grimmory_book_analysis, asyncio.Lock())
+                                       analysis_execution.perform_grimmory_book_analysis, asyncio.Lock())
         batch_id = jobs.start("all")
         await finish_batch(worker, jobs)
         result = jobs.get(batch_id)
@@ -233,7 +233,7 @@ def test_book_specific_persistence_error_does_not_block_the_batch(tmp_path, monk
 def test_book_specific_permission_error_does_not_block_the_batch(tmp_path, monkeypatch):
     repository, sessions = make_repository(tmp_path)
     jobs = LibraryJobRepository(sessions)
-    monkeypatch.setattr(server, "get_analysis_repository", lambda: repository)
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", lambda: repository)
 
     class RestrictedBook(FixtureGrimmory):
         def get_book(self, book_id):
@@ -243,7 +243,7 @@ def test_book_specific_permission_error_does_not_block_the_batch(tmp_path, monke
 
     async def scenario():
         worker = LibraryAnalysisWorker(lambda: jobs, RestrictedBook,
-                                       server._perform_grimmory_book_analysis, asyncio.Lock())
+                                       analysis_execution.perform_grimmory_book_analysis, asyncio.Lock())
         batch_id = jobs.start("all")
         await finish_batch(worker, jobs)
         result = jobs.get(batch_id)
@@ -481,6 +481,51 @@ def test_cancel_while_single_book_holds_worker_lock_does_not_start_another(tmp_p
         assert analyzed == [99]
         assert jobs.get(batch_id)["status"] == "cancelled"
         assert jobs.get(batch_id)["cancelled"] == 3
+
+    asyncio.run(scenario())
+
+
+def test_idle_coordinator_does_not_stop_an_active_single_book(tmp_path):
+    _repository, sessions = make_repository(tmp_path)
+    jobs = LibraryJobRepository(sessions)
+
+    async def scenario():
+        lock = asyncio.Lock()
+        await lock.acquire()
+        lock_held = True
+        loop = asyncio.get_running_loop()
+        checked_for_work = asyncio.Event()
+        stopped = asyncio.Event()
+
+        class ObservedJobs:
+            def recover_interrupted(self):
+                jobs.recover_interrupted()
+
+            def active_work(self):
+                result = jobs.active_work()
+                loop.call_soon_threadsafe(checked_for_work.set)
+                return result
+
+        async def stop_analysis():
+            stopped.set()
+
+        worker = LibraryAnalysisWorker(
+            ObservedJobs, FixtureGrimmory, None, lock, stop_analysis=stop_analysis
+        )
+        task = asyncio.create_task(worker.run())
+        try:
+            await asyncio.wait_for(checked_for_work.wait(), timeout=5)
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(stopped.wait(), timeout=.2)
+            lock.release()
+            lock_held = False
+            await asyncio.wait_for(stopped.wait(), timeout=5)
+        finally:
+            if lock_held:
+                lock.release()
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     asyncio.run(scenario())
 

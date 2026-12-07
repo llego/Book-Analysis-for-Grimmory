@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from analyzer.nltk_helper import normalize_language_code, stopwords_for_language
+from analyzer.language import normalize_language_code, stopwords_for_language
 from storage.distinctive import (
     MIN_DISTINCTIVE_LIFT,
     MIN_DISTINCTIVE_OCCURRENCES,

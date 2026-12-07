@@ -4,11 +4,11 @@ All CPU-heavy endpoints run in asyncio.to_thread() to avoid blocking the event l
 Error handling distinguishes user input errors (400) from bugs (500).
 """
 import asyncio
-import hashlib
 import logging
 import os
 from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
+from functools import lru_cache
 from typing import Literal, Optional
 from uuid import UUID
 
@@ -16,13 +16,10 @@ from fastapi import Depends, FastAPI, Header, Query, UploadFile, File, Form, HTT
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy.exc import DataError, IntegrityError
 
-from analyzer.basic_stats import calculate_basic_statistics
-from analyzer.engine import EbookAnalysisEngine
-from analyzer.frequency import calculate_word_frequencies
-from analyzer.nltk_helper import normalize_language_code
+from analyzer.language import normalize_language_code
 from integrations.grimmory import GrimmoryClient, GrimmoryError, get_public_grimmory_url
+from web.analysis_process import AnalysisProcess
 from web.analysis_progress import AnalysisProgressStore
 from web.library_analysis import LibraryAnalysisWorker
 from storage.database import (
@@ -43,22 +40,25 @@ maintenance_start_lock = asyncio.Lock()
 distinctive_rebuild_store = DistinctiveRebuildStore()
 distinctive_rebuild_task: asyncio.Task | None = None
 library_worker: LibraryAnalysisWorker | None = None
+analysis_process = AnalysisProcess()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global analysis_execution_lock, maintenance_start_lock, distinctive_rebuild_store
-    global distinctive_rebuild_task, library_worker
+    global distinctive_rebuild_task, library_worker, analysis_process
     # One Uvicorn process owns the worker and serializes all book analysis.
     analysis_execution_lock = asyncio.Lock()
     maintenance_start_lock = asyncio.Lock()
     distinctive_rebuild_store = DistinctiveRebuildStore()
     distinctive_rebuild_task = None
+    analysis_process = AnalysisProcess()
     library_worker = LibraryAnalysisWorker(
         repository=get_library_job_repository,
         client_factory=GrimmoryClient.from_env,
         analyze=_perform_grimmory_book_analysis,
         execution_lock=analysis_execution_lock,
+        stop_analysis=analysis_process.stop,
     )
     task = asyncio.create_task(library_worker.run())
     try:
@@ -67,6 +67,7 @@ async def lifespan(_app: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+        await analysis_process.stop(force=True)
         library_worker = None
 
 
@@ -77,7 +78,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-engine = EbookAnalysisEngine(cache_dir="data/books")
+
+@lru_cache(maxsize=1)
+def _legacy_engine():
+    # The inherited Gutenberg endpoints remain available without importing
+    # their scientific libraries during normal Grimmory browsing.
+    from analyzer.engine import EbookAnalysisEngine
+    return EbookAnalysisEngine(cache_dir="data/books")
+
+
+class _LazyLegacyEngine:
+    def __getattr__(self, name):
+        return getattr(_legacy_engine(), name)
+
+
+engine = _LazyLegacyEngine()
 _grimmory_client: GrimmoryClient | None = None
 analysis_progress_store = AnalysisProgressStore()
 
@@ -251,102 +266,23 @@ async def _perform_grimmory_book_analysis(
     *,
     library_item_id: int | None = None,
 ):
-    book = await asyncio.to_thread(client.get_book, book_id)
-    if not book["supported"]:
-        raise HTTPException(status_code=422, detail="Only EPUB books can be analyzed.")
-
+    # The child creates its own Grimmory client and DB connections. The parent
+    # never receives the book text or the full lexical index.
     try:
-        repository = get_analysis_repository()
-        await asyncio.to_thread(repository.check_connection)
-    except AnalysisDatabaseConfigurationError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Analysis storage is not configured for the separate companion database.",
-        ) from exc
-    except Exception as exc:
-        logger.warning("Analysis database is unavailable or not migrated")
-        raise HTTPException(
-            status_code=503,
-            detail="Analysis storage is unavailable or not initialized.",
-        ) from exc
-
-    content = await asyncio.to_thread(client.download_book, book_id)
-    try:
-        parsed_book = await asyncio.to_thread(
-            engine.parser.parse_unencrypted_epub_bytes, content, str(book_id)
+        return await analysis_process.analyze(
+            book_id, progress_callback, library_item_id=library_item_id
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.exception("Could not parse Grimmory book %s as EPUB", book_id)
-        raise HTTPException(status_code=422, detail="The downloaded EPUB could not be parsed.") from exc
-
-    # Grimmory metadata is authoritative for display; the EPUB metadata is used
-    # only as a fallback when a Grimmory field is missing.
-    parsed_book["title"] = book["title"] or parsed_book.get("title")
-    parsed_book["author"] = book["author"] or parsed_book.get("author")
-    parsed_book["language"] = book.get("language")
-
-    try:
-        stats, frequency = await asyncio.gather(
-            asyncio.to_thread(calculate_basic_statistics, parsed_book),
-            asyncio.to_thread(
-                calculate_word_frequencies,
-                parsed_book,
-                filter_stopwords=True,
-                min_length=2,
-                limit=100,
-            ),
-        )
-    except Exception as exc:
-        logger.exception("Analysis failed for Grimmory book %s", book_id)
-        raise HTTPException(status_code=500, detail="Book analysis failed.") from exc
-
-    if "vocabulary_diversity" in frequency:
-        stats["vocabulary_diversity"] = frequency["vocabulary_diversity"]
-
-    analysis_payload = {
-        "statistics": stats,
-        "frequencies": frequency.get("frequencies", []),
-        "lemma_frequencies": frequency.get("lemma_frequencies", []),
-        "lemmatizer": frequency.get("lemmatizer"),
-    }
-    source_sha256 = hashlib.sha256(content).hexdigest()
-    try:
-        persist_kwargs = {
-            "book": book,
-            "source_sha256": source_sha256,
-            "analysis_payload": analysis_payload,
-            "lexical_index": frequency.get("lexical_index", []),
-        }
-        if progress_callback is not None:
-            persist_kwargs["progress_callback"] = progress_callback
-        if library_item_id is not None:
-            persist_kwargs["library_item_id"] = library_item_id
-        analysis_run_id = await asyncio.to_thread(repository.persist_analysis, **persist_kwargs)
-    except Exception as exc:
-        logger.error(
-            "Could not persist completed analysis for book %s (%s)",
-            book_id,
-            type(exc).__name__,
-        )
-        if library_item_id is not None and isinstance(exc, (ValueError, TypeError, DataError, IntegrityError)):
-            # A bad result or book-specific database constraint will not be
-            # fixed by repeatedly waiting for storage. Fail this item and
-            # allow the rest of the library to continue.
-            raise HTTPException(status_code=500, detail="Book analysis could not be saved.") from exc
-        raise HTTPException(
-            status_code=503,
-            detail="Analysis completed but could not be saved to companion storage.",
-        ) from exc
-
-    return {
-        "book": book,
-        "analysis": analysis_payload,
-        "analysis_run_id": analysis_run_id,
-        "source_sha256": source_sha256,
-        "persisted": True,
-    }
+    finally:
+        try:
+            if library_item_id is None:
+                await analysis_process.stop()
+        finally:
+            # A child can commit and then lose its response. Invalidate even on
+            # error, after it has stopped or confirmed it finished the job.
+            try:
+                get_analysis_repository().invalidate_analysis_caches()
+            except Exception as exc:
+                logger.warning("Could not invalidate analysis caches (%s)", type(exc).__name__)
 
 
 class LibraryAnalysisRequest(BaseModel):

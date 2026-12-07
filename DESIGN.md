@@ -22,11 +22,12 @@ alongside Grimmory metadata. JWT login and one-time
 refresh/retry are handled server-side. The UI is now Grimmory-based. Completed
 analysis runs, summary results, and full per-book lexical counts are persisted
 in the companion-owned MariaDB schema. Individual-book analysis is synchronous;
-library analysis uses the persistent worker described below. Cross-book lookup
-endpoints and book-level lemma MATTR are implemented; author-level MATTR
-comparison remains future work. The parser uses a short-lived temporary
-file; downloaded books are otherwise held in memory; no Grimmory metadata or
-library file is changed. Analysis uses NFC-normalized Unicode tokenization
+library analysis uses the persistent queue and on-demand worker described below.
+Cross-book lookup endpoints and book-level lemma MATTR are implemented;
+author-level MATTR comparison remains future work. Downloaded books are parsed
+in memory, so a terminated worker does not leave an EPUB in a temporary file;
+no Grimmory metadata or library file is changed. Analysis uses NFC-normalized
+Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
@@ -109,11 +110,12 @@ for each plotted series, alongside the ideal α = 1.00. The fit is labelled as
 approximate because it uses log-binned points rather than every lemma rank. The
 ten most frequent lemmas are returned with rank, occurrence count, and frequency
 per million. The top five are labelled on the primary curve with collision
-avoidance, and a compact lemma list below the chart preserves the names when a
-label is skipped. Library charts also sample representative lemmas along the
-binned tail for labels here and there. Book charts instead always label up to 20
-of the book's distinctive lemmas in rose text, without markers; a label is
-skipped when it duplicates a top-five label or does not fit. Distinctive rows
+avoidance, and a compact lemma list below the book and Library tab charts
+preserves the names when a label is skipped. Library charts also sample
+representative lemmas along the binned tail for labels here and there. Book
+charts instead always label up to 20 of the book's distinctive lemmas in rose
+text, without markers; a label is skipped when it duplicates a top-five label
+or does not fit. Distinctive rows
 carry their exact book-wide Zipf rank and frequency so the labels land at the
 correct chart position. The book and library endpoints read only
 `book_word`, `word`, and `analysis_run`; they add no schema or retained text.
@@ -320,6 +322,108 @@ and is the largest of these enhancements.
 
 Suggested order: second-book overlay, library spread band.
 
+### Planned debloating (backlog, not yet implemented)
+
+A repository review identified inherited functionality, build artifacts, and
+duplicate work that can be reduced without changing the Grimmory companion's
+intended features. The measurements below are snapshots from the separate
+development image and database, not production measurements or guaranteed
+savings. Check external API and CLI consumers before removing documented or
+exposed behavior; absence from the current UI alone does not prove disuse.
+
+**1. Address inherited Gutenberg routes and local-file access.** The current
+Grimmory UI does not use the legacy `/api/catalog`, `/api/load-book`, and
+analysis/export routes in `web/server.py`, but they remain exposed. The old
+loader accepts local paths and uploads, uses an unsanitized upload filename,
+reads uploads without a size bound, and can retain book text in unbounded
+in-memory caches or on disk. A client able to reach the service could read
+app-readable files through the legacy analysis/export flow or overwrite files
+the app can write. This conflicts with the companion's EPUB-only, bounded,
+read-only scope. Prioritize disabling or securing those routes; confirm whether
+any external clients or the Gutenberg CLI need them before choosing removal or
+a separately maintained, hardened interface. If the legacy interface is kept,
+reject arbitrary paths, confine and bound uploads, validate EPUB encryption,
+avoid persistent book text, bound caches, and return safe errors.
+
+After the compatibility decision, remove unused legacy routes, parser/catalog
+and engine code, `main.py` entry points, `web/static/app.js`,
+`web/static/style.css`, and obsolete Gutenberg documentation as appropriate.
+Keep the validated EPUB parser and the statistics, frequency, language, and
+storage code used by the companion. Do not delete existing cached books or
+other user data as part of source cleanup without explicit permission.
+
+**2. Restrict build inputs and image contents.** The example stack can place
+MariaDB, Grimmory, and bookdrop data under `data/`, while `COPY . .` and the
+current ignore files do not generally exclude those directories. Prevent local
+data and credentials from entering the Docker build context, image, or Git: use
+an explicit runtime-file copy allowlist and appropriate Docker/Git ignores.
+Verify the image still contains the entrypoint, migrations, static assets, and
+runtime modules, and test that representative private files are excluded.
+
+The reviewed development image was about 1.52 GiB and retained about 404 MiB
+of `/root/.cache/uv` after installing dependencies. Use a build cache mount or
+otherwise keep the package cache out of the final image; assess whether `uv`
+and `uvx` are also needed at runtime. Measure the rebuilt image rather than
+assuming additive savings. Rebuild only the development image during ordinary
+development, and do not delete existing images or database volumes as cleanup.
+
+**3. Prune dependencies and linguistic resources.** `networkx`,
+`scikit-learn`, and `jinja2` have no direct imports in the application source.
+Pandas, SciPy/NumPy, Matplotlib, and `wordcloud` primarily support the inherited
+export, similarity, and image-generation features; `python-multipart` supports
+the legacy upload route. Check the full dependency graph and any retained
+interfaces before removing them and updating the lockfile. The reviewed
+development image's scientific-package directories occupied about 380 MiB;
+this is a candidate footprint, not an independently proven image reduction.
+
+NLTK startup recognizes ZIP resources for WordNet and VADER, so on-demand
+workers do not try to download the image-provisioned resources. The POS tagger
+and Punkt must still be extracted because their NLTK loaders use filesystem
+access. The existing bootstrap ignores a failed download result, potentially
+reporting WordNet metadata while using fallback behavior. Report missing
+resources or the actual fallback accurately without changing lemmatizer cohort
+semantics silently. Retain VADER if sentiment remains supported.
+
+**4. Reduce database storage and query work.** Follow the existing database
+optimization backlog below: verify redundant indexes and required foreign-key
+indexes, use lexical hashes for indexed lookups, remove obsolete latest-run
+window queries after the uniqueness migration, and decide the write-only
+columns before a coordinated migration. Use a backed-up copy of the development
+database to compare query plans, allocations, save/reanalysis, and results;
+preserve retained analyses, forms, distinctive baselines, and job checkpoints.
+Do not delete the development database volume or require reanalysis merely to
+reclaim space. Back up the companion schema before production migrations.
+
+**5. Share expensive library aggregation.** Opening a Words profile requests
+both the word profile and library Zipf series. On a cold cache,
+`library_word_index` and `_zipf_series` independently aggregate and rank much
+of the same library data; saves invalidate both caches. Profile first, then
+consider a shared ranked aggregation or coordinated cache fill. Preserve exact
+hash-based tie ordering, token totals, Zipf bins and labels, per-language
+isolation, concurrent-request behavior, and invalidation after successful saves.
+Measure the memory tradeoff as well as query time.
+
+**6. Remove repeated analysis work.** Calculate syllable counts once per
+distinct word, and investigate sharing tokenization between basic statistics and
+frequency analysis without changing results. The English POS tagger also runs
+for Finnish and Swedish even though their saved lexical POS is `UNKNOWN`;
+skipping it may change exposed frequency fields, so first assess API consumers
+and compatibility. Preserve English WordNet/POS behavior, MATTR and saved
+analysis semantics; version and document any intentional output changes rather
+than silently mixing incompatible results.
+
+**7. Decide whether both rebuild interfaces are needed.** The UI documents the
+maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
+available to API clients. Remove them only after checking consumers; otherwise
+keep the shared write-lock and safety behavior of both interfaces.
+
+Implement in the order above, with the security and build-context issues first.
+Add regression tests for route/file boundaries, offline resource handling,
+cache invalidation, and schema migrations as relevant. Run the existing suite
+and a development-stack smoke test for each affected workflow. Preserve
+Grimmory's read-only boundary, the separate companion database, existing saved
+results, and rollback paths; production deployment requires an explicit request.
+
 ### Planned database optimizations (backlog, not yet implemented)
 
 These reduce storage and write cost without changing analysis output. They were
@@ -385,19 +489,19 @@ write-only column decision, insert locality, full-text search.
 
 ## Architecture
 
-The diagram describes the current single-process service and its persistent
-library worker. The Zipf distribution and word lookup services are implemented;
-author comparison remains future work.
+The diagram describes the single deployable service, its lightweight queue
+coordinator, and its on-demand analysis subprocess. The Zipf distribution and
+word lookup services are implemented; author comparison remains future work.
 
 ```text
 Browser
   │ same-origin UI and JSON requests
   ▼
-FastAPI companion service ─── Grimmory REST API
-  │                            (metadata, file download, JWT auth)
-  ├── analysis engine
-  ├── persistent job worker
-  └── SQLAlchemy ───────────── MariaDB / grimmory_book_analysis schema
+FastAPI companion service ─── Grimmory REST API (metadata and JWT auth)
+  ├── persistent job coordinator
+  ├── on-demand analysis subprocess ─── Grimmory REST API (EPUB download)
+  └── SQLAlchemy ────────────────────── MariaDB / grimmory_book_analysis schema
+      subprocess writes to the same companion schema using its own connections
 ```
 
 Keep one deployable application service for the first release. Its modules
@@ -407,8 +511,8 @@ should have clear boundaries:
   covers/links, and supported file downloads.
 - **Book/source service:** maps Grimmory IDs and file details to the existing
   parser's input format and computes an input fingerprint.
-- **Analysis service:** invokes `EbookAnalysisEngine` and translates its
-  results into persistable results, including the language-aware lexical index.
+- **Analysis service:** runs the EPUB parser and analysis functions in a child
+  process and persists the resulting language-aware lexical index.
 - **Lexicon service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
 - **Zipf distribution service:** aggregates saved lemma counts into book and
@@ -426,7 +530,7 @@ should have clear boundaries:
 1. The UI can analyze a selected book through the synchronous endpoint, or start
    a library batch in `new` or `all` mode. Library actions ignore UI filters and
    use the library visible to the configured Grimmory account.
-2. The library endpoint persists a batch and returns immediately. The worker
+2. The library endpoint persists a batch and returns immediately. The coordinator
    snapshots Grimmory's current list. It counts non-EPUB primary files as
    unsupported. In `new` mode, it excludes book IDs with a saved analysis and
    retries failures without one; it does not detect changed files or analyzer
@@ -444,10 +548,23 @@ should have clear boundaries:
    `new` mode checks for a saved result again immediately before analysis so an
    individual-book request completed since the snapshot is skipped.
 
-There is one active library batch and one worker in a single Uvicorn process;
-individual analyses share the worker's in-process lock. Do not run multiple
-replicas or Uvicorn worker processes with this queue. No Redis/Celery is needed.
-Batch and item history is retained; there is no automatic history cleanup.
+One Uvicorn process owns the queue and serializes individual and batch analyses
+with an in-process lock. It starts the analysis subprocess only when a book
+actually needs analysis. A single-book request stops the child after the result;
+a batch reuses it across books and stops it when idle, waiting, or cancelled.
+The child uses its own Grimmory client and database connections; it sends only
+progress and the compact result to the web process. If forwarding progress
+fails, the supervisor stops the child before accepting another request, so a
+previous result cannot be mistaken for the next book's. The web process
+invalidates its library-rank and Zipf caches after every attempt, including an
+uncertain worker failure that may have occurred after commit. On Linux the child
+is also terminated if its parent dies, so queue recovery cannot race an
+orphaned writer.
+Normal Grimmory browsing does not load NLTK or the inherited analysis engine in
+the web process; the legacy Gutenberg endpoints load their engine on demand.
+Do not run multiple replicas or Uvicorn worker processes with this queue. No
+Redis/Celery is needed. Batch and item history is retained; there is no
+automatic history cleanup.
 
 The companion retains one successful run per Grimmory book ID, enforced by a
 database unique key. Replacement, old-run deletion, and the library item

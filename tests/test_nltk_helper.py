@@ -1,6 +1,10 @@
 """Tests for analyzer/nltk_helper.py"""
+from zipfile import ZipFile
+
+import nltk
 import pytest
 from analyzer.nltk_helper import (
+    _ensure_nltk_data,
     tokenize_words,
     tokenize_sentences,
     lemmatize,
@@ -9,6 +13,61 @@ from analyzer.nltk_helper import (
     STOPWORDS,
     stopwords_for_language,
 )
+
+
+def test_nltk_bootstrap_uses_installed_zip_resources_without_downloading(tmp_path, monkeypatch):
+    for category, name in [
+        ("taggers", "averaged_perceptron_tagger_eng"),
+        ("tokenizers", "punkt_tab"),
+    ]:
+        (tmp_path / category / name).mkdir(parents=True)
+    for category, name in [("corpora", "wordnet"), ("sentiment", "vader_lexicon")]:
+        directory = tmp_path / category
+        directory.mkdir()
+        with ZipFile(directory / f"{name}.zip", "w") as archive:
+            archive.writestr(f"{name}/", "")
+
+    monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
+    downloads = []
+    monkeypatch.setattr(nltk, "download", lambda name, **_kwargs: downloads.append(name))
+
+    assert _ensure_nltk_data() is True
+    assert downloads == []
+
+
+def test_nltk_bootstrap_still_downloads_missing_resources(tmp_path, monkeypatch):
+    for category, name in [
+        ("taggers", "averaged_perceptron_tagger_eng"),
+        ("tokenizers", "punkt_tab"),
+        ("sentiment", "vader_lexicon"),
+    ]:
+        (tmp_path / category / name).mkdir(parents=True)
+    monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
+    downloads = []
+    monkeypatch.setattr(nltk, "download", lambda name, **_kwargs: downloads.append(name))
+
+    assert _ensure_nltk_data() is True
+    assert downloads == ["wordnet"]
+
+
+def test_nltk_bootstrap_requests_extraction_for_zipped_tagger_and_tokenizer(tmp_path, monkeypatch):
+    for category, name in [("corpora", "wordnet"), ("sentiment", "vader_lexicon")]:
+        (tmp_path / category / name).mkdir(parents=True)
+    for category, name in [
+        ("taggers", "averaged_perceptron_tagger_eng"),
+        ("tokenizers", "punkt_tab"),
+    ]:
+        directory = tmp_path / category
+        directory.mkdir()
+        with ZipFile(directory / f"{name}.zip", "w") as archive:
+            archive.writestr(f"{name}/", "")
+
+    monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
+    downloads = []
+    monkeypatch.setattr(nltk, "download", lambda name, **_kwargs: downloads.append(name))
+
+    assert _ensure_nltk_data() is True
+    assert downloads == ["averaged_perceptron_tagger_eng", "punkt_tab"]
 
 
 class TestTokenizeWords:
