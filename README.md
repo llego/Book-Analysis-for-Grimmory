@@ -34,7 +34,6 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Enjoy a pretty word cloud:** you can filter only for _distinctive_ words.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words across books, viewing a word's library Zipf rank and the books where it is distinctive.
-  Word-rarity (rare-word share) is specified in [DESIGN.md](DESIGN.md) but is not yet implemented.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
@@ -42,11 +41,23 @@ Analysis results and word/form counts are stored in the companion's own MariaDB 
 
 On a library of roughly 300 analyzed books:
 
-- **Analysis time:** about 80 minutes for the complete library.
-- **Memory:** about 90 MB idle, rising to 400–500 MB while analyzing.
+- **Analysis time:** about 80 minutes for the complete library. Books are analyzed one at a time by a single-threaded worker, so analysis is effectively limited to one CPU core, which in my case is capped at 2.5 GHz.
+- **Memory:** about 100 MB idle, rising to 400 MB while analyzing.
 - **Database size:** about 1.9 GB for the analysis database.
 
 Actual timings and sizes depend on book length, language, and hardware.
+
+## Planned
+
+- **Word-rarity metric:** token-weighted share of rare lemmas using local `wordfreq` Zipf scores, with unknown lemmas reported separately.
+- **Author comparison:** compare authors using lemma-based MATTR across their books.
+- **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
+- **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
+- **Zipf chart enhancements:** overlay a second book and add a per-book library spread band.
+- **Language-aware POS tagging:** improve part-of-speech data for Finnish and Swedish.
+- **Storage and search optimizations:** reduce the analysis database size and make word search faster.
+
+See [DESIGN.md](DESIGN.md) for the full backlog.
 
 ## Requirements
 
