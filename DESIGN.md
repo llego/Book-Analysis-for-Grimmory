@@ -321,6 +321,109 @@ and is the largest of these enhancements.
 
 Suggested order: second-book overlay, library spread band.
 
+### Planned debloating (backlog, not yet implemented)
+
+A repository review identified inherited functionality, build artifacts, and
+duplicate work that can be reduced without changing the Grimmory companion's
+intended features. The measurements below are snapshots from the separate
+development image and database, not production measurements or guaranteed
+savings. Check external API and CLI consumers before removing documented or
+exposed behavior; absence from the current UI alone does not prove disuse.
+
+**1. Address inherited Gutenberg routes and local-file access.** The current
+Grimmory UI does not use the legacy `/api/catalog`, `/api/load-book`, and
+analysis/export routes in `web/server.py`, but they remain exposed. The old
+loader accepts local paths and uploads, uses an unsanitized upload filename,
+reads uploads without a size bound, and can retain book text in unbounded
+in-memory caches or on disk. A client able to reach the service could read
+app-readable files through the legacy analysis/export flow or overwrite files
+the app can write. This conflicts with the companion's EPUB-only, bounded,
+read-only scope. Prioritize disabling or securing those routes; confirm whether
+any external clients or the Gutenberg CLI need them before choosing removal or
+a separately maintained, hardened interface. If the legacy interface is kept,
+reject arbitrary paths, confine and bound uploads, validate EPUB encryption,
+avoid persistent book text, bound caches, and return safe errors.
+
+After the compatibility decision, remove unused legacy routes, parser/catalog
+and engine code, `main.py` entry points, `web/static/app.js`,
+`web/static/style.css`, and obsolete Gutenberg documentation as appropriate.
+Keep the validated EPUB parser and the statistics, frequency, language, and
+storage code used by the companion. Do not delete existing cached books or
+other user data as part of source cleanup without explicit permission.
+
+**2. Restrict build inputs and image contents.** The example stack can place
+MariaDB, Grimmory, and bookdrop data under `data/`, while `COPY . .` and the
+current ignore files do not generally exclude those directories. Prevent local
+data and credentials from entering the Docker build context, image, or Git: use
+an explicit runtime-file copy allowlist and appropriate Docker/Git ignores.
+Verify the image still contains the entrypoint, migrations, static assets, and
+runtime modules, and test that representative private files are excluded.
+
+The reviewed development image was about 1.52 GiB and retained about 404 MiB
+of `/root/.cache/uv` after installing dependencies. Use a build cache mount or
+otherwise keep the package cache out of the final image; assess whether `uv`
+and `uvx` are also needed at runtime. Measure the rebuilt image rather than
+assuming additive savings. Rebuild only the development image during ordinary
+development, and do not delete existing images or database volumes as cleanup.
+
+**3. Prune dependencies and linguistic resources.** `networkx`,
+`scikit-learn`, and `jinja2` have no direct imports in the application source.
+Pandas, SciPy/NumPy, Matplotlib, and `wordcloud` primarily support the inherited
+export, similarity, and image-generation features; `python-multipart` supports
+the legacy upload route. Check the full dependency graph and any retained
+interfaces before removing them and updating the lockfile. The reviewed
+development image's scientific-package directories occupied about 380 MiB;
+this is a candidate footprint, not an independently proven image reduction.
+
+NLTK startup currently checks unpacked paths for WordNet and VADER even when
+their ZIP resources are present, and can attempt downloads unnecessarily. It
+also ignores a failed download result, potentially reporting WordNet metadata
+while using fallback behavior. Recognize installed ZIP resources, avoid runtime
+downloads for image-provisioned resources, and report missing resources or the
+actual fallback accurately. Retain VADER if sentiment remains supported. Test
+offline startup and missing-resource behavior without changing lemmatizer cohort
+semantics silently.
+
+**4. Reduce database storage and query work.** Follow the existing database
+optimization backlog below: verify redundant indexes and required foreign-key
+indexes, use lexical hashes for indexed lookups, remove obsolete latest-run
+window queries after the uniqueness migration, and decide the write-only
+columns before a coordinated migration. Use a backed-up copy of the development
+database to compare query plans, allocations, save/reanalysis, and results;
+preserve retained analyses, forms, distinctive baselines, and job checkpoints.
+Do not delete the development database volume or require reanalysis merely to
+reclaim space. Back up the companion schema before production migrations.
+
+**5. Share expensive library aggregation.** Opening a Words profile requests
+both the word profile and library Zipf series. On a cold cache,
+`library_word_index` and `_zipf_series` independently aggregate and rank much
+of the same library data; saves invalidate both caches. Profile first, then
+consider a shared ranked aggregation or coordinated cache fill. Preserve exact
+hash-based tie ordering, token totals, Zipf bins and labels, per-language
+isolation, concurrent-request behavior, and invalidation after successful saves.
+Measure the memory tradeoff as well as query time.
+
+**6. Remove repeated analysis work.** Calculate syllable counts once per
+distinct word, and investigate sharing tokenization between basic statistics and
+frequency analysis without changing results. The English POS tagger also runs
+for Finnish and Swedish even though their saved lexical POS is `UNKNOWN`;
+skipping it may change exposed frequency fields, so first assess API consumers
+and compatibility. Preserve English WordNet/POS behavior, MATTR and saved
+analysis semantics; version and document any intentional output changes rather
+than silently mixing incompatible results.
+
+**7. Decide whether both rebuild interfaces are needed.** The UI documents the
+maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
+available to API clients. Remove them only after checking consumers; otherwise
+keep the shared write-lock and safety behavior of both interfaces.
+
+Implement in the order above, with the security and build-context issues first.
+Add regression tests for route/file boundaries, offline resource handling,
+cache invalidation, and schema migrations as relevant. Run the existing suite
+and a development-stack smoke test for each affected workflow. Preserve
+Grimmory's read-only boundary, the separate companion database, existing saved
+results, and rollback paths; production deployment requires an explicit request.
+
 ### Planned database optimizations (backlog, not yet implemented)
 
 These reduce storage and write cost without changing analysis output. They were
