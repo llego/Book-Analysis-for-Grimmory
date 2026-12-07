@@ -322,35 +322,23 @@ and is the largest of these enhancements.
 
 Suggested order: second-book overlay, library spread band.
 
-### Planned debloating (backlog, not yet implemented)
+### Debloating (partially implemented)
 
 A repository review identified inherited functionality, build artifacts, and
 duplicate work that can be reduced without changing the Grimmory companion's
 intended features. The measurements below are snapshots from the separate
 development image and database, not production measurements or guaranteed
-savings. Check external API and CLI consumers before removing documented or
-exposed behavior; absence from the current UI alone does not prove disuse.
+savings. Check consumers before removing other documented or exposed behavior;
+absence from the current UI alone does not prove disuse.
 
-**1. Address inherited Gutenberg routes and local-file access.** The current
-Grimmory UI does not use the legacy `/api/catalog`, `/api/load-book`, and
-analysis/export routes in `web/server.py`, but they remain exposed. The old
-loader accepts local paths and uploads, uses an unsanitized upload filename,
-reads uploads without a size bound, and can retain book text in unbounded
-in-memory caches or on disk. A client able to reach the service could read
-app-readable files through the legacy analysis/export flow or overwrite files
-the app can write. This conflicts with the companion's EPUB-only, bounded,
-read-only scope. Prioritize disabling or securing those routes; confirm whether
-any external clients or the Gutenberg CLI need them before choosing removal or
-a separately maintained, hardened interface. If the legacy interface is kept,
-reject arbitrary paths, confine and bound uploads, validate EPUB encryption,
-avoid persistent book text, bound caches, and return safe errors.
-
-After the compatibility decision, remove unused legacy routes, parser/catalog
-and engine code, `main.py` entry points, `web/static/app.js`,
-`web/static/style.css`, and obsolete Gutenberg documentation as appropriate.
-Keep the validated EPUB parser and the statistics, frequency, language, and
-storage code used by the companion. Do not delete existing cached books or
-other user data as part of source cleanup without explicit permission.
+**1. Remove inherited Gutenberg interfaces (implemented).** The legacy
+Gutenberg API, CLI, unused frontend, and their exclusive analysis modules have
+been removed. This intentionally breaks clients of the old Gutenberg routes and
+CLI; Grimmory API routes and saved companion analyses remain available. The old
+local-path and upload endpoints could read app-accessible files, overwrite
+writable files, and retain book text; those paths and their caches no longer
+exist. The validated, in-memory EPUB parser and companion analysis functions
+remain. Existing cached books and other user data are not deleted.
 
 **2. Restrict build inputs and image contents.** The example stack can place
 MariaDB, Grimmory, and bookdrop data under `data/`, while `COPY . .` and the
@@ -360,29 +348,29 @@ an explicit runtime-file copy allowlist and appropriate Docker/Git ignores.
 Verify the image still contains the entrypoint, migrations, static assets, and
 runtime modules, and test that representative private files are excluded.
 
-The reviewed development image was about 1.52 GiB and retained about 404 MiB
-of `/root/.cache/uv` after installing dependencies. Use a build cache mount or
-otherwise keep the package cache out of the final image; assess whether `uv`
-and `uvx` are also needed at runtime. Measure the rebuilt image rather than
-assuming additive savings. Rebuild only the development image during ordinary
-development, and do not delete existing images or database volumes as cleanup.
+Before dependency cleanup, the development image was about 1.52 GiB and retained
+about 404 MiB of `/root/.cache/uv`. The smaller rebuilt image still retains about
+75 MiB of that cache. Use a build cache mount or otherwise keep it out of the
+final image; assess whether `uv` and `uvx` are also needed at runtime. Measure
+the rebuilt image rather than assuming additive savings. Rebuild only the
+development image during ordinary development, and do not delete existing images
+or database volumes as cleanup.
 
-**3. Prune dependencies and linguistic resources.** `networkx`,
-`scikit-learn`, and `jinja2` have no direct imports in the application source.
-Pandas, SciPy/NumPy, Matplotlib, and `wordcloud` primarily support the inherited
-export, similarity, and image-generation features; `python-multipart` supports
-the legacy upload route. Check the full dependency graph and any retained
-interfaces before removing them and updating the lockfile. The reviewed
-development image's scientific-package directories occupied about 380 MiB;
-this is a candidate footprint, not an independently proven image reduction.
+**3. Prune dependencies and linguistic resources (partially implemented).** The
+unused scientific, graph, template, and upload dependencies and the VADER
+sentiment resource were removed along with the Gutenberg interfaces. In this
+development build, the image decreased from about 1.52 GiB to 0.54 GiB. This
+is an image-size comparison, not necessarily reclaimed disk space: previous
+images and shared layers remain.
 
-NLTK startup recognizes ZIP resources for WordNet and VADER, so on-demand
-workers do not try to download the image-provisioned resources. The POS tagger
-and Punkt must still be extracted because their NLTK loaders use filesystem
-access. The existing bootstrap ignores a failed download result, potentially
-reporting WordNet metadata while using fallback behavior. Report missing
-resources or the actual fallback accurately without changing lemmatizer cohort
-semantics silently. Retain VADER if sentiment remains supported.
+NLTK startup recognizes ZIP resources for WordNet, so on-demand workers do not
+try to download the image-provisioned resource. The POS tagger and Punkt must
+still be extracted because their NLTK loaders use filesystem access. Analysis
+now tracks WordNet, tagger, and Punkt availability separately and only reports
+`nltk-wordnet` when WordNet is actually usable, so saved lemmatizer metadata
+matches the code path that ran. Missing resources fall back per step (rules
+lemmatizer, heuristic tagger, regex sentence splitting) instead of disabling all
+NLTK behavior at once.
 
 **4. Reduce database storage and query work.** Follow the existing database
 optimization backlog below: verify redundant indexes and required foreign-key
@@ -417,7 +405,7 @@ maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
 available to API clients. Remove them only after checking consumers; otherwise
 keep the shared write-lock and safety behavior of both interfaces.
 
-Implement in the order above, with the security and build-context issues first.
+Implement the remaining work in the order above, starting with build-context safety.
 Add regression tests for route/file boundaries, offline resource handling,
 cache invalidation, and schema migrations as relevant. Run the existing suite
 and a development-stack smoke test for each affected workflow. Preserve
@@ -560,8 +548,8 @@ invalidates its library-rank and Zipf caches after every attempt, including an
 uncertain worker failure that may have occurred after commit. On Linux the child
 is also terminated if its parent dies, so queue recovery cannot race an
 orphaned writer.
-Normal Grimmory browsing does not load NLTK or the inherited analysis engine in
-the web process; the legacy Gutenberg endpoints load their engine on demand.
+Normal Grimmory browsing does not load NLTK or the analysis modules in the web
+process.
 Do not run multiple replicas or Uvicorn worker processes with this queue. No
 Redis/Celery is needed. Batch and item history is retained; there is no
 automatic history cleanup.
@@ -705,10 +693,9 @@ Grimmory's library mount.
 8. **Database (implemented):** show the companion database overview, table
    previews, and the data-model diagram in a dedicated tab.
 
-Keep the existing static UI and FastAPI initially; this avoids introducing a
-second frontend build stack. Replace the Gutenberg catalog/ID controls with a
-Grimmory library selector, and adapt current result panels to load persisted
-analysis data. Remove wildcard CORS for the single-origin deployment.
+The static UI and FastAPI avoid a second frontend build stack. The Grimmory
+library selector and result panels load current metadata and persisted analysis
+data. The single-origin deployment does not enable wildcard CORS.
 
 ## Deployment and configuration
 

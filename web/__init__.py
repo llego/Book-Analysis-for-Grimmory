@@ -1,1 +1,1 @@
-# Web package for Gutenberg Ebook Analysis Platform
+"""Web application for the Grimmory companion."""

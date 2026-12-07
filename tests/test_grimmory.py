@@ -457,8 +457,8 @@ def test_download_enforces_size_limit_and_closes_response():
     assert exc_info.value.status_code == 413
 
 
-def test_parser_accepts_unencrypted_epub_and_rejects_encrypted(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_accepts_unencrypted_epub_and_rejects_encrypted():
+    parser = BookParser()
     parsed = parser.parse_unencrypted_epub_bytes(make_epub(), book_id="17")
     assert parsed["id"] == "17"
     assert parsed["title"] == "Fixture title"
@@ -470,8 +470,8 @@ def test_parser_accepts_unencrypted_epub_and_rejects_encrypted(tmp_path):
 
 
 @pytest.mark.parametrize("font_obfuscation", ["adobe", "idpf"])
-def test_parser_accepts_epub_with_font_obfuscation_only(tmp_path, font_obfuscation):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_accepts_epub_with_font_obfuscation_only(font_obfuscation):
+    parser = BookParser()
 
     parsed = parser.parse_unencrypted_epub_bytes(
         make_epub(font_obfuscation=font_obfuscation), book_id="163"
@@ -481,8 +481,8 @@ def test_parser_accepts_epub_with_font_obfuscation_only(tmp_path, font_obfuscati
     assert "fixture chapter" in parsed["clean_text"]
 
 
-def test_parser_accepts_extensionless_font_declared_in_opf(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_accepts_extensionless_font_declared_in_opf():
+    parser = BookParser()
 
     parsed = parser.parse_unencrypted_epub_bytes(
         make_epub(
@@ -497,8 +497,8 @@ def test_parser_accepts_extensionless_font_declared_in_opf(tmp_path):
     assert "fixture chapter" in parsed["clean_text"]
 
 
-def test_parser_rejects_font_obfuscation_algorithm_on_non_font_resource(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_rejects_font_obfuscation_algorithm_on_non_font_resource():
+    parser = BookParser()
 
     with pytest.raises(ValueError, match="Encrypted EPUBs are not supported"):
         parser.parse_unencrypted_epub_bytes(
@@ -511,8 +511,8 @@ def test_parser_rejects_font_obfuscation_algorithm_on_non_font_resource(tmp_path
         )
 
 
-def test_parser_rejects_empty_encryption_manifest(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_rejects_empty_encryption_manifest():
+    parser = BookParser()
 
     with pytest.raises(ValueError, match="Encrypted EPUBs are not supported"):
         parser.parse_unencrypted_epub_bytes(
@@ -526,8 +526,8 @@ def test_parser_rejects_empty_encryption_manifest(tmp_path):
         )
 
 
-def test_parser_rejects_malformed_encryption_manifest(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_rejects_malformed_encryption_manifest():
+    parser = BookParser()
 
     with pytest.raises(ValueError, match="Encrypted EPUBs are not supported"):
         parser.parse_unencrypted_epub_bytes(
@@ -535,8 +535,8 @@ def test_parser_rejects_malformed_encryption_manifest(tmp_path):
         )
 
 
-def test_parser_rejects_non_epub_bytes(tmp_path):
-    parser = BookParser(str(tmp_path / "cache"))
+def test_parser_rejects_non_epub_bytes():
+    parser = BookParser()
     with pytest.raises(ValueError, match="valid EPUB"):
         parser.parse_unencrypted_epub_bytes(b"not a zip")
 
@@ -547,14 +547,42 @@ def test_downloaded_epub_is_parsed_without_a_temporary_file(tmp_path, monkeypatc
     def reject_temporary_directory(*_args, **_kwargs):
         raise AssertionError("Downloaded EPUB must not be written to disk")
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(tempfile, "TemporaryDirectory", reject_temporary_directory)
-    parser = BookParser(str(tmp_path / "cache"))
+    parser = BookParser()
     parsed = parser.parse_unencrypted_epub_bytes(make_epub(), book_id="17")
     assert parsed["id"] == "17"
     assert "fixture chapter" in parsed["clean_text"]
+    assert list(tmp_path.iterdir()) == []
 
 
-def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_path):
+def test_epub_analysis_persists_real_results(tmp_path, monkeypatch):
+    from tests.test_storage import make_repository
+    from web import analysis_execution
+
+    repository, _sessions = make_repository(tmp_path)
+    monkeypatch.setattr(analysis_execution, "get_analysis_repository", lambda: repository)
+
+    class FakeGrimmory:
+        def get_book(self, book_id):
+            return normalize_book(book_payload(book_id))
+
+        def download_book(self, _book_id):
+            return make_epub()
+
+    result = asyncio.run(analysis_execution.perform_grimmory_book_analysis(17, FakeGrimmory()))
+    saved = repository.get_latest_analysis(17)
+
+    assert result["persisted"] is True
+    assert result["analysis"]["statistics"]["total_words"] > 0
+    assert result["analysis"]["lemmatizer"]["name"] == "nltk-wordnet"
+    assert saved["analysis_run_id"] == result["analysis_run_id"]
+    assert saved["analysis"] == result["analysis"]
+    matches = repository.search_words("fixture", language="en")
+    assert any(item["lemma"] == "fixture" for item in matches)
+
+
+def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch):
     from web import analysis_execution, server
 
     class FakeGrimmory:
@@ -619,7 +647,6 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch, tmp_
 
     monkeypatch.setattr(analysis_execution, "calculate_basic_statistics", fake_statistics)
     monkeypatch.setattr(analysis_execution, "calculate_word_frequencies", fake_frequencies)
-    monkeypatch.setattr(analysis_execution.parser, "cache_dir", tmp_path)
     result = asyncio.run(
         server.analyze_grimmory_book(
             17,

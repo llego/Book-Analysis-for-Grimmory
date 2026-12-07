@@ -1,5 +1,5 @@
 import math
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from collections import Counter
 from analyzer.diversity import calculate_mattr
 from analyzer.nltk_helper import (

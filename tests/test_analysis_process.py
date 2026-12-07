@@ -57,7 +57,7 @@ def test_normal_web_import_does_not_load_analysis_dependencies():
     code = (
         "import sys; import web.server; "
         "assert all(name not in sys.modules for name in "
-        "('nltk', 'pandas', 'scipy', 'analyzer.engine', 'web.analysis_execution'))"
+        "('nltk', 'analyzer.book_parser', 'analyzer.frequency', 'web.analysis_execution'))"
     )
     subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=30)
 

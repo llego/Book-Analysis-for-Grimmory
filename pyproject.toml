@@ -1,21 +1,19 @@
 [project]
-name = "gutenberg"
+name = "grimmory-book-analysis"
 version = "0.2.0"
-description = "Computational literary & philosophical corpus analysis platform for Project Gutenberg ebooks"
+description = "Read-only book analysis companion for Grimmory libraries"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 keywords = [
-    "gutenberg",
+    "grimmory",
+    "ebooks",
     "nlp",
     "corpus-linguistics",
     "digital-humanities",
     "text-analysis",
     "computational-linguistics",
     "fastapi",
-    "concordance",
-    "sentiment-analysis",
-    "collocation",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -33,35 +31,22 @@ dependencies = [
     "defusedxml>=0.7.1",
     "ebooklib>=0.20",
     "fastapi>=0.141.1",
-    "jinja2>=3.1.6",
-    "matplotlib>=3.11.1",
-    "networkx>=3.6.1",
     "nltk>=3.9.1",
-    "numpy>=2.5.2",
-    "pandas>=3.0.5",
     "pydantic>=2.13.4",
     "pymysql>=1.1.0",
-    "python-multipart>=0.0.32",
     "requests>=2.32.4",
-    "scikit-learn>=1.9.0",
-    "scipy>=1.15.0",
     "simplemma==2.0.0",
     "sqlalchemy>=2.0.0",
     "uvicorn>=0.52.3",
-    "wordcloud>=1.9.6",
 ]
 
 [project.urls]
-Homepage = "https://github.com/nichsedge/gutenberg"
-Repository = "https://github.com/nichsedge/gutenberg"
-"Bug Tracker" = "https://github.com/nichsedge/gutenberg/issues"
-
-[project.scripts]
-gutenberg = "main:main"
+Homepage = "https://github.com/llego/Book-Analysis-for-Grimmory"
+Repository = "https://github.com/llego/Book-Analysis-for-Grimmory"
+"Bug Tracker" = "https://github.com/llego/Book-Analysis-for-Grimmory/issues"
 
 [dependency-groups]
 dev = [
     "playwright>=1.64,<1.65",
     "pytest>=9.1.1",
 ]
-

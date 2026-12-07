@@ -1,5 +1,5 @@
 """
-Shared test fixtures for the Gutenberg ebook analysis test suite.
+Shared test fixtures for the book analysis test suite.
 """
 import pytest
 

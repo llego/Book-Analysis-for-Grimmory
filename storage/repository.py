@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from analyzer.language import normalize_language_code, stopwords_for_language
 from storage.distinctive import (
-    DISTINCTIVE_RATE_SMOOTHING,
     MIN_DISTINCTIVE_LIFT,
     MIN_DISTINCTIVE_OCCURRENCES,
     MIN_DISTINCTIVE_PEER_BOOKS,
@@ -51,7 +50,7 @@ from storage.retention import collect_run_references, delete_unreferenced_candid
 
 def analyzer_version() -> str:
     try:
-        return version("gutenberg")
+        return version("grimmory-book-analysis")
     except PackageNotFoundError:
         return "0.2.0"
 
