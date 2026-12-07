@@ -1,10 +1,14 @@
 """Tests for the container's idempotent database bootstrap."""
 
+import logging
 from unittest.mock import Mock
+from urllib.parse import quote
 
 import pytest
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 
+from storage import bootstrap
 from storage.bootstrap import (
     _validate_admin_url,
     provision_analysis_database,
@@ -62,3 +66,38 @@ def test_app_account_must_differ_from_bootstrap_account():
             app_database_url="mysql+pymysql://analysis_app:secret@mariadb:3306/grimmory_book_analysis",
             admin_database_url="mysql+pymysql://analysis_app:admin-secret@mariadb:3306/mysql",
         )
+
+
+def test_bootstrap_error_is_actionable_without_logging_passwords(monkeypatch, caplog):
+    password = "bootstrap@test-secret"
+    encoded_password = quote(password, safe="")
+    monkeypatch.setenv(
+        "ANALYSIS_DATABASE_URL",
+        "mysql+pymysql://analysis_app:"
+        f"{encoded_password}@mariadb:3306/grimmory_book_analysis?charset=utf8mb4",
+    )
+    monkeypatch.setenv(
+        "ANALYSIS_DB_ADMIN_URL",
+        f"mysql+pymysql://root:{encoded_password}@mariadb:3306/mysql",
+    )
+
+    def fail_bootstrap(**kwargs):
+        raise OperationalError(
+            "SELECT 1",
+            {},
+            Exception(
+                "Access denied for user 'root'@'mariadb' "
+                f"(using password: {password}, encoded: {encoded_password})"
+            ),
+        )
+
+    monkeypatch.setattr(bootstrap, "bootstrap_and_migrate", fail_bootstrap)
+
+    with caplog.at_level(logging.ERROR, logger="storage.bootstrap"):
+        with pytest.raises(SystemExit):
+            bootstrap.main()
+
+    assert "Access denied for user" in caplog.text
+    assert "Check ANALYSIS_DATABASE_URL and ANALYSIS_DB_ADMIN_URL" in caplog.text
+    assert password not in caplog.text
+    assert encoded_password not in caplog.text

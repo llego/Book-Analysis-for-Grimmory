@@ -33,10 +33,10 @@ services:
       mariadb:
         condition: service_healthy
     ports:
-      - "${GRIMMORY_BIND_ADDRESS:-127.0.0.1}:6060:6060"
+      - "${GRIMMORY_BIND_ADDRESS:-127.0.0.1}:${GRIMMORY_PORT:-6060}:6060"
     volumes:
       - ${GRIMMORY_DATA_DIR:-./data/grimmory}:/app/data
-      - ${GRIMMORY_BOOKS_DIR:?Set GRIMMORY_BOOKS_DIR}:/books
+      - ${GRIMMORY_BOOKS_DIR:?Set GRIMMORY_BOOKS_DIR to an existing directory of EPUBs}:/books
       - ${GRIMMORY_BOOKDROP_DIR:-./data/bookdrop}:/bookdrop
     restart: unless-stopped
 
@@ -45,8 +45,8 @@ services:
     environment:
       ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
       ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
-      ANALYSIS_DB_USER_HOST: "%"
-      GRIMMORY_BASE_URL: http://grimmory:6060
+      ANALYSIS_DB_USER_HOST: ${ANALYSIS_DB_USER_HOST:-%}
+      GRIMMORY_BASE_URL: ${GRIMMORY_BASE_URL:-http://grimmory:6060}
       GRIMMORY_PUBLIC_URL: ${GRIMMORY_PUBLIC_URL:-}
       GRIMMORY_USERNAME: ${GRIMMORY_USERNAME:?Set GRIMMORY_USERNAME}
       GRIMMORY_PASSWORD: ${GRIMMORY_PASSWORD:?Set GRIMMORY_PASSWORD}
@@ -56,7 +56,7 @@ services:
       grimmory:
         condition: service_started
     ports:
-      - "${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:8455:8455"
+      - "${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:${ANALYSIS_PORT:-8455}:8455"
     healthcheck:
       test:
         - CMD

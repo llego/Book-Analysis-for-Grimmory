@@ -37,7 +37,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words across books, viewing a word's library Zipf rank and the books where it is distinctive.
 
-Analysis results and word/form counts are stored in the companion's own MariaDB database, which can run on the same server or container as Grimmory's database. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
+Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
 ## Performance
 
@@ -62,10 +62,19 @@ See [DESIGN.md](DESIGN.md) for the full backlog.
 
 ## Requirements
 
-- An existing Grimmory installation running in Docker Compose, with a MariaDB database the companion can reach.
-- A Grimmory account with library and download access. A dedicated read-only account is recommended.
+- An existing Grimmory installation running in Docker Compose, with a MariaDB server the analysis container can reach. The companion creates its own database on that server; it can be the same MariaDB server as Grimmory's or a separate one. This release is verified against Grimmory 3.5.1.
+- A Grimmory account that can sign in with a username and password, can see the libraries you want to analyze, and can download books. The companion does not create this account. A dedicated read-only account is recommended.
 - MariaDB administrator credentials that can create the `grimmory_book_analysis` database and its user.
+- A Docker host with `linux/amd64` support. The published container image targets that platform only.
 - No need to mount your book library into the analysis container.
+
+If you do not have Grimmory yet, the [complete reference stack](#optional-run-the-complete-reference-stack) runs it alongside the companion.
+
+### Create a Grimmory reader account
+
+In Grimmory's user management (**Settings → User Management** in 3.5.1), create a user, assign the libraries to analyze, and enable **Download books**. Leave upload, metadata-editing, deletion, and admin permissions off. The companion only lists metadata and downloads EPUB files.
+
+The account must use local username/password login. OIDC-only accounts cannot authenticate through the companion's API integration yet. The `analysis-reader` name used in the examples is only a placeholder; it is not created automatically.
 
 ## Deploy with Docker Compose
 
@@ -81,7 +90,9 @@ Add the `analysis` service under the existing `services:` key in your Grimmory C
     environment:
       ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
       ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
+      ANALYSIS_DB_USER_HOST: ${ANALYSIS_DB_USER_HOST:-%}
       GRIMMORY_BASE_URL: ${GRIMMORY_BASE_URL:?Set GRIMMORY_BASE_URL}
+      GRIMMORY_PUBLIC_URL: ${GRIMMORY_PUBLIC_URL:-}
       GRIMMORY_USERNAME: ${GRIMMORY_USERNAME:?Set GRIMMORY_USERNAME}
       GRIMMORY_PASSWORD: ${GRIMMORY_PASSWORD:?Set GRIMMORY_PASSWORD}
     depends_on:
@@ -90,14 +101,14 @@ Add the `analysis` service under the existing `services:` key in your Grimmory C
       grimmory:
         condition: service_started
     ports:
-      - "${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:8455:8455"
+      - "${ANALYSIS_BIND_ADDRESS:-127.0.0.1}:${ANALYSIS_PORT:-8455}:8455"
 ```
 
-[`compose.example.yaml`](compose.example.yaml) also adds optional settings such as a healthcheck and restart policy.
+[`compose.example.yaml`](compose.example.yaml) is a complete reference stack that also starts MariaDB and Grimmory, and it adds a healthcheck and restart policy to the analysis service.
 
 Adjust:
 
-- **Service names and network:** update `depends_on` to match your MariaDB and Grimmory services (use `condition: service_started` if MariaDB has no healthcheck), and attach `analysis` to your stack's network if it uses a custom one. The image, URLs, credentials, and bind address are configured through the environment variables below.
+- **Service names and network:** update `depends_on` to match your MariaDB and Grimmory services (use `condition: service_started` if MariaDB has no healthcheck), and attach `analysis` to your stack's network if it uses a custom one. The image, URLs, credentials, bind address, and host port are configured through the environment variables below. If port 8455 is already in use, set `ANALYSIS_PORT`.
 
 ### 2. Configure the environment
 
@@ -107,19 +118,21 @@ Add these values to the `.env` file next to your Compose file. A variable reache
 | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `ANALYSIS_IMAGE_TAG`    | Yes      | Published release to run. Pin an exact version; do not use `latest` in production.                                                                                                  | `0.2.0`                                                                                      |
 | `GRIMMORY_BASE_URL`     | Yes      | Internal URL the container uses to call Grimmory's API.                                                                                                                             | `http://grimmory:6060`                                                                       |
-| `GRIMMORY_USERNAME`     | Yes      | Grimmory account used by the companion. Needs library and download access.                                                                                                          | `analysis-reader`                                                                            |
+| `GRIMMORY_USERNAME`     | Yes      | Existing Grimmory account used by the companion. Needs library and download access. Not created by the companion.                                                                    | `analysis-reader`                                                                            |
 | `GRIMMORY_PASSWORD`     | Yes      | Password for that account.                                                                                                                                                          | `change-me-to-a-long-random-password`                                                        |
 | `ANALYSIS_DATABASE_URL` | Yes      | Connection URL for the companion's own schema and restricted account. Must use `mysql+pymysql` and database `grimmory_book_analysis`.                                               | `mysql+pymysql://analysis_app:change-me@mariadb:3306/grimmory_book_analysis?charset=utf8mb4` |
 | `ANALYSIS_DB_ADMIN_URL` | Yes      | MariaDB administrator URL used only during startup to create the schema/user and apply migrations. Must target the same server as `ANALYSIS_DATABASE_URL` and use a different user. | `mysql+pymysql://root:change-me@mariadb:3306/mysql`                                          |
 | `GRIMMORY_PUBLIC_URL`   | No       | Browser-facing Grimmory URL for links from book titles and authors. Leave empty to show plain text.                                                                                 | `https://grimmory.example.com`                                                               |
 | `ANALYSIS_BIND_ADDRESS` | No       | Host interface for the companion UI. Defaults to loopback.                                                                                                                          | `127.0.0.1`                                                                                  |
-| `ANALYSIS_DB_USER_HOST` | No       | MariaDB host pattern for the app account. The example sets `%`.                                                                                                                     | `%`                                                                                          |
+| `ANALYSIS_PORT`         | No       | Host port for the companion UI. Defaults to `8455`.                                                                                                                                 | `8455`                                                                                       |
+| `ANALYSIS_DB_USER_HOST` | No       | MariaDB host pattern for the app account. Defaults to `%` for container-to-container access.                                                                                         | `%`                                                                                          |
 
 Notes:
 
-- URL-encode special characters in database passwords, for example `@` as `%40`.
-- Use different passwords for the MariaDB admin account, Grimmory's database user, and the analysis app user.
-- The analysis app password is defined inside `ANALYSIS_DATABASE_URL`. Do not reuse Grimmory's database user or password.
+- Generate URL-safe secrets for each account, for example with `openssl rand -hex 24`, and use different passwords for the MariaDB admin account, Grimmory's database user, and the analysis app user.
+- If a database password contains reserved URL characters, URL-encode it in both database URLs, for example `@` as `%40`. In `.env`, wrap values containing `$` or `#` in single quotes, or escape `$` as `$$`.
+- The analysis app user and password are created from `ANALYSIS_DATABASE_URL` on startup. The Grimmory account is not created; create it first and set `GRIMMORY_USERNAME` and `GRIMMORY_PASSWORD`.
+- Restrict access to `.env`, for example with `chmod 600 .env`. Changing credentials requires recreating the analysis service because environment variables are read at container start.
 - `compose.example.yaml` also defines variables for its bundled MariaDB and Grimmory (for example `MYSQL_ROOT_PASSWORD`, `GRIMMORY_DB_PASSWORD`, and `GRIMMORY_BOOKS_DIR`). Ignore those when adding only the analysis service to an existing stack; the file is also available as a complete reference stack.
 
 ### 3. Start the companion
@@ -138,6 +151,18 @@ docker compose logs -f analysis
 ```
 
 You do not need to create the analysis database or its user manually. The entrypoint creates or reconciles them on every start. See [DESIGN.md](DESIGN.md) for startup, backup, and access details.
+
+If startup fails, the log identifies the stage that failed. Common causes are:
+
+- **Database bootstrap fails:** `ANALYSIS_DB_ADMIN_URL` cannot create the database, user, or grants. Verify its host, port, credentials, and privileges, and confirm it uses a different account from `ANALYSIS_DATABASE_URL`.
+- **Grimmory login fails:** `GRIMMORY_BASE_URL` is unreachable from the container, or the reader account cannot use username/password login. Check the URL and credentials.
+- **The UI loads but lists no books:** the account cannot see a Grimmory library with EPUBs, or the library scan has not finished.
+
+After changing `.env`, recreate the service:
+
+```bash
+docker compose up -d --force-recreate analysis
+```
 
 ### 4. Upgrade or roll back
 
@@ -159,6 +184,29 @@ docker compose up -d --no-deps --wait --wait-timeout 120 analysis
 ```
 
 To roll back, set `ANALYSIS_IMAGE_TAG` to the previous release and run the same commands. If the newer release already applied migrations, restore the database backup; the old image may not work with the migrated schema.
+
+### Optional: run the complete reference stack
+
+If you do not already have a Grimmory installation, `compose.example.yaml` can run Grimmory, MariaDB, and the companion together:
+
+```bash
+cp compose.example.yaml compose.yaml
+cp .env.example .env
+chmod 600 .env
+# Edit .env: set GRIMMORY_BOOKS_DIR to an existing host directory of EPUBs
+# and replace every placeholder password with a distinct, strong secret.
+docker compose --env-file .env -f compose.yaml up -d
+```
+
+On first start:
+
+1. Open <http://localhost:6060> and complete Grimmory's initial setup.
+2. Create a Grimmory library whose path is `/books`, the container mount for `GRIMMORY_BOOKS_DIR`, and wait for the library scan to finish.
+3. Create the reader account described above.
+4. Set `GRIMMORY_USERNAME` and `GRIMMORY_PASSWORD` in `.env`, then run `docker compose --env-file .env -f compose.yaml up -d --force-recreate analysis`.
+5. Open <http://localhost:8455/>.
+
+The analysis container may show a Grimmory error until steps 1–4 are complete. `GRIMMORY_PORT` and `ANALYSIS_PORT` change the published host ports if the defaults are already in use. The MariaDB, Grimmory, and bookdrop data directories default to `./data`; keep them with the stack and back them up if needed.
 
 ## License
 

@@ -3,6 +3,7 @@
 import logging
 import os
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 from alembic import command
 from alembic.config import Config
@@ -18,6 +19,27 @@ from storage.config import (
 logger = logging.getLogger("storage.bootstrap")
 DATABASE_NAME = "grimmory_book_analysis"
 DEFAULT_USER_HOST = "%"
+
+
+def _redact_database_passwords(message: str, *database_urls: str) -> str:
+    """Remove account passwords from database error text before logging."""
+    for database_url in database_urls:
+        try:
+            password = make_url(database_url).password
+        except (ArgumentError, ValueError):
+            continue
+        if not password:
+            continue
+        for variant in {password, quote(password, safe=""), quote_plus(password)}:
+            message = message.replace(variant, "***")
+    return message
+
+
+def _database_error_detail(exc: Exception, *database_urls: str) -> str:
+    """Return the actionable first line of a database error, with secrets hidden."""
+    message = str(exc).strip()
+    first_line = message.splitlines()[0] if message else ""
+    return _redact_database_passwords(first_line, *database_urls)
 
 
 def _validate_admin_url(admin_database_url: str, app_url: URL) -> URL:
@@ -140,7 +162,13 @@ def main() -> None:
             user_host=user_host,
         )
     except (AnalysisDatabaseConfigurationError, SQLAlchemyError) as exc:
-        logger.error("Analysis database bootstrap failed (%s).", type(exc).__name__)
+        detail = _database_error_detail(exc, app_database_url, admin_database_url)
+        logger.error(
+            "Analysis database bootstrap failed (%s)%s. Check ANALYSIS_DATABASE_URL "
+            "and ANALYSIS_DB_ADMIN_URL credentials, host, port, and grants.",
+            type(exc).__name__,
+            f": {detail}" if detail else "",
+        )
         raise SystemExit(1) from exc
 
 

@@ -692,9 +692,12 @@ Copy `.env.dev.example` to `.env.dev`, restrict access to it, and set
 `GRIMMORY_DEV_BASE_URL` to an API URL reachable from the development container.
 Generate different values for `ANALYSIS_DEV_DB_ROOT_PASSWORD` and
 `ANALYSIS_DEV_DB_PASSWORD`, and set `ANALYSIS_DEV_UID` and `ANALYSIS_DEV_GID`
-to the checkout owner's IDs (`id -u` and `id -g`). The example URL uses
-`host.docker.internal`; it cannot reach a Grimmory service bound only to the
-host's loopback interface. Optionally set `GRIMMORY_DEV_PUBLIC_URL`.
+to the checkout owner's IDs (`id -u` and `id -g`). The `GRIMMORY_DEV_USERNAME`
+account must already exist in Grimmory with local password login, access to the
+libraries to analyze, and download permission; see the README's reader-account
+instructions. The example URL uses `host.docker.internal`; it cannot reach a
+Grimmory service bound only to the host's loopback interface. Optionally set
+`GRIMMORY_DEV_PUBLIC_URL`.
 
 The development UI binds to `127.0.0.1:8456` by default. For headless remote
 development, set `ANALYSIS_DEV_BIND_ADDRESS` to a private host interface and
