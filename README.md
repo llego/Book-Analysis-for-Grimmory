@@ -53,6 +53,7 @@ Actual timings and sizes depend on book length, language, and hardware.
 - **Author comparison:** compare authors using lemma-based MATTR across their books.
 - **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
 - **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
+- **Language lexicons:** add lexicons for English, Swedish, and Finnish.
 
 See [DESIGN.md](DESIGN.md) for the full backlog.
 
