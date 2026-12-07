@@ -2,6 +2,7 @@
 *.txt
 *.html
 !web/static/index.html
+/data/
 books
 
 scrape/config.ini
@@ -146,7 +147,9 @@ celerybeat.pid
 
 # Environments
 .env
-.env.dev
+.env.*
+!.env.example
+!.env.dev.example
 .envrc
 .venv
 .nltk_data/

@@ -29,7 +29,7 @@ analyses are unaffected; old Gutenberg cache files are not deleted.
 
 ## Requirements
 
-- Docker Engine with Compose v2.
+- Docker Engine with BuildKit enabled and Compose v2.
 - An existing Grimmory installation running in Docker Compose, with a MariaDB database the companion can reach.
 - A Grimmory account with library and download access. A dedicated read-only account is recommended.
 - MariaDB administrator credentials that can create the `grimmory_book_analysis` database and its user.
@@ -154,6 +154,12 @@ docker compose --env-file .env.dev -f compose.dev.yaml restart analysis-dev
 ```
 
 Stopping the development services does not remove their database volume. Do not remove the volume unless you intend to delete development analysis data. The production container and database are not modified by this stack.
+
+Docker builds use a default-deny `.dockerignore` and explicit runtime copies;
+update the allowlist when adding runtime paths and the `Dockerfile` when adding
+runtime directories. Local `data/` and environment files are excluded from the
+build context; Git also ignores those files, except for the environment examples.
+BuildKit keeps the dependency download cache outside the final image.
 
 Run tests on the host using the Nix development shell and locked Python dependencies. The NLTK data download requires network access and can be skipped once the data is present:
 

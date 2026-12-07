@@ -2,21 +2,24 @@ FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
 FROM python:3.13-slim
 
-COPY --from=uv /uv /uvx /bin/
-
-ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    NLTK_DATA=/usr/local/share/nltk_data \
+ENV NLTK_DATA=/usr/local/share/nltk_data \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
+    uv sync --frozen --no-dev --no-install-project
 
-COPY . .
-RUN uv run --no-sync python -m nltk.downloader -d "$NLTK_DATA" \
+COPY analyzer/ ./analyzer/
+COPY integrations/ ./integrations/
+COPY storage/ ./storage/
+COPY web/ ./web/
+COPY migrations/ ./migrations/
+COPY alembic.ini docker-entrypoint.sh ./
+RUN python -m nltk.downloader -d "$NLTK_DATA" \
       averaged_perceptron_tagger_eng wordnet punkt_tab \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
     && chmod 0755 /app/docker-entrypoint.sh \
