@@ -17,8 +17,6 @@ TOP_LEVEL_FILES = (
 # else must be shipped: an asset added without an allowlist entry fails the test.
 NOT_SHIPPED = {
     Path("migrations/README"),  # Alembic template notes, not read at runtime
-    Path("web/static/app.js"),  # unused Gutenberg frontend
-    Path("web/static/style.css"),
 }
 
 
