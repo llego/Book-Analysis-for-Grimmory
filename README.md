@@ -4,6 +4,8 @@ Do you have a Grimmory library? Do you like analysing and visualizing big data s
 
 This app is fork of the [Gutenberg corpus analysis app](https://github.com/nichsedge/gutenberg), adapted to explore EPUBs from a [Grimmory](https://grimmory.org) library. It reads books through Grimmory's REST API, stores results in its own MariaDB schema, and displays statistics from a nice web UI. It never changes Grimmory metadata, library files, or Grimmory's database.
 
+Note that this app is in early alpha.
+
 > Is it vibe-coded?
 
 Yes.
