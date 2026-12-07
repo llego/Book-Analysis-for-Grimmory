@@ -592,6 +592,22 @@ filtering-rule changes, restoring or repairing analysis data without its derived
 baseline tables, or repairing stale comparison data; it does not read or
 reanalyze EPUBs.
 
+From the production Compose stack, run:
+
+```bash
+docker compose exec analysis python -m storage.rebuild_distinctive
+```
+
+For the development stack:
+
+```bash
+docker compose --env-file .env.dev -f compose.dev.yaml exec analysis-dev python -m storage.rebuild_distinctive
+```
+
+The rebuild uses the same MariaDB advisory write lock as analysis saves, so it
+can run while the web service is active, but avoid starting it during a library
+batch. It does not need the web UI.
+
 API clients can start a batch with `POST /api/library-analysis` and a `mode` of
 `new` or `all`, and check progress with `GET /api/library-analysis`. Starting or
 cancelling a batch requires the `X-Requested-With: XMLHttpRequest` header.
@@ -729,26 +745,101 @@ access to the host `.env` and Docker administration restricted.
 Provide `.env.example` with names and safe placeholders only. Do not commit
 real tokens, passwords, library paths, or database dumps.
 
+### Releases
+
+GitHub Actions publishes the container image when a GitHub release is
+published. The workflow verifies that the release tag matches the version in
+`pyproject.toml`, builds for `linux/amd64`, and pushes the image to
+`ghcr.io/llego/book-analysis-for-grimmory`. It publishes the exact version
+(for example `0.2.0`), the major/minor tag (`0.2`), and `latest` for
+non-prereleases. Production pins the exact version and never deploys `latest`.
+
+To cut a release:
+
+1. Update `version` in `pyproject.toml`, commit, and merge to `master`.
+2. Tag the commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Publish a GitHub release for that tag.
+4. After the first publish, set the GHCR package visibility to **Public**.
+   GHCR packages start private; public visibility allows pulls without logging
+   in.
+
+The image uses the same locked application dependencies from `uv.lock`, and
+dev-only tooling stays out of the runtime image.
+
 ## Development environment
 
 Run the development app with `compose.dev.yaml`: a separate reload-enabled
 companion uses a dedicated MariaDB container and persistent volume, while
-accessing Grimmory only through its read-only API. Mount source directories
-read-only and keep development credentials in an untracked `.env.dev`. The
-database has no published host port, and the UI binds to loopback by default;
+accessing Grimmory only through its read-only API. It never mounts the Grimmory
+library and saves analyses only in the development database. Mount source
+directories read-only and keep development credentials in an untracked `.env.dev`.
+The database has no published host port, and the UI binds to loopback by default;
 remote access must use a private interface restricted to trusted clients. Never
 point development at the deployed analysis database or expose the UI publicly.
+
+Copy `.env.dev.example` to `.env.dev`, restrict access to it, and set
+`GRIMMORY_DEV_BASE_URL` to an API URL reachable from the development container.
+Generate different values for `ANALYSIS_DEV_DB_ROOT_PASSWORD` and
+`ANALYSIS_DEV_DB_PASSWORD`, and set `ANALYSIS_DEV_UID` and `ANALYSIS_DEV_GID`
+to the checkout owner's IDs (`id -u` and `id -g`). The example URL uses
+`host.docker.internal`; it cannot reach a Grimmory service bound only to the
+host's loopback interface. Optionally set `GRIMMORY_DEV_PUBLIC_URL`.
+
+The development UI binds to `127.0.0.1:8456` by default. For headless remote
+development, set `ANALYSIS_DEV_BIND_ADDRESS` to a private host interface and
+restrict the port with the host firewall or a VPN; do not expose it publicly.
+
+Start the stack with:
+
+```bash
+docker compose --env-file .env.dev -f compose.dev.yaml up -d --build --wait
+```
+
+Open `http://localhost:8456/` on the host, or use the configured private
+address. Stopping the stack does not remove its database volume; do not remove
+the volume unless development analysis data should be deleted. The production
+container and database are not modified by this stack.
 
 Use the `flake.nix` development shell and `uv` for host-side tests. The shell
 provides the Python version pinned in `.python-version` and tooling; `uv.lock`
 remains the source of truth for Python packages. Provision linguistic resources
 in the application image. Changes in mounted Python packages reload in the
-development container; dependency and other unmounted-file changes require an
-image rebuild, and migration changes require a restart to run bootstrap.
+development container; static-file changes appear after a browser refresh.
+Dependency and other unmounted-file changes require an image rebuild, and
+migration changes require a restart to run bootstrap:
 
-For deployment, build a versioned container image from the same Python project
-and use the same locked application dependencies. Keep dev-only tooling out of
-the runtime image.
+```bash
+docker compose --env-file .env.dev -f compose.dev.yaml restart analysis-dev
+```
+
+Run tests on the host with:
+
+```bash
+nix develop
+uv sync --locked
+uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab
+uv run pytest tests/ -v
+```
+
+The NLTK download requires network access and can be skipped once the data is
+present. The x86_64 Linux dev shell includes headless Chromium. With the
+development server running on its default loopback address, capture the library
+screen with:
+
+```bash
+uv run python scripts/capture_ui.py --url http://127.0.0.1:8456/ --output "$HOME/grimmory-library.png"
+```
+
+Replace `BOOK_ID` with a Grimmory book ID to capture analysis results too. This
+downloads and analyzes that book read-only; results are saved in the companion
+database:
+
+```bash
+uv run python scripts/capture_ui.py --url http://127.0.0.1:8456/ --output "$HOME/grimmory-book.png" --book-id BOOK_ID
+```
+
+Screenshots may contain private book metadata and analysis output; do not attach
+them to public issues.
 
 ## Operational and security requirements
 

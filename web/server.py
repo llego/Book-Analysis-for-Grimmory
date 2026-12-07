@@ -2,8 +2,10 @@
 import asyncio
 import logging
 import os
+import tomllib
 from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from typing import Literal, Optional
 from uuid import UUID
 
@@ -66,10 +68,21 @@ async def lifespan(_app: FastAPI):
         library_worker = None
 
 
+def _application_version() -> str:
+    """Read the release version from the project metadata."""
+    pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    try:
+        with pyproject.open("rb") as file:
+            return str(tomllib.load(file)["project"]["version"])
+    except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError):
+        logger.warning("Could not read the application version from %s", pyproject)
+        return "unknown"
+
+
 app = FastAPI(
     title="Grimmory Book Analysis",
     description="Read-only book analysis companion for Grimmory",
-    version="0.1.0",
+    version=_application_version(),
     lifespan=lifespan,
 )
 

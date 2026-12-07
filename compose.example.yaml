@@ -41,10 +41,7 @@ services:
     restart: unless-stopped
 
   analysis:
-    image: grimmory-book-analysis:local
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/llego/book-analysis-for-grimmory:${ANALYSIS_IMAGE_TAG:?Set ANALYSIS_IMAGE_TAG}
     environment:
       ANALYSIS_DATABASE_URL: ${ANALYSIS_DATABASE_URL:?Set ANALYSIS_DATABASE_URL}
       ANALYSIS_DB_ADMIN_URL: ${ANALYSIS_DB_ADMIN_URL:?Set ANALYSIS_DB_ADMIN_URL}
