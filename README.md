@@ -33,7 +33,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used in that book not so much in other books.
 - **Exploring the top 100 words:** see lemmas and the forms used in the book.
-- **Enjoy a pretty word cloud:** you can filter only for _distinctive_ words.
+- **Rendering a pretty word cloud:** you can filter for _distinctive_ words only.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words across books, viewing a word's library Zipf rank and the books where it is distinctive.
 
@@ -56,6 +56,7 @@ Actual timings and sizes depend on book length, language, and hardware.
 - **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
 - **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
 - **Language lexicons:** add lexicons for English, Swedish, and Finnish.
+- **OIDC:** cause why not.
 
 See [DESIGN.md](DESIGN.md) for the full backlog.
 
