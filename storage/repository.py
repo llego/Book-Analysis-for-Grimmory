@@ -51,7 +51,7 @@ from storage.retention import collect_run_references, delete_unreferenced_candid
 
 def analyzer_version() -> str:
     try:
-        return version("gutenberg")
+        return version("grimmory-book-analysis")
     except PackageNotFoundError:
         return "0.2.0"
 

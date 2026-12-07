@@ -2,31 +2,32 @@
 
 import asyncio
 import json
+from urllib.parse import urlencode
 
 import pytest
 
 from web import server
 
 
-def get_response(path):
+def get_response(path, *, method="GET", query_string=b"", headers=(), body=b""):
     async def request():
         messages = []
         scope = {
             "type": "http",
             "asgi": {"version": "3.0", "spec_version": "2.3"},
             "http_version": "1.1",
-            "method": "GET",
+            "method": method,
             "scheme": "http",
             "path": path,
             "raw_path": path.encode(),
-            "query_string": b"",
-            "headers": [],
+            "query_string": query_string,
+            "headers": list(headers),
             "server": ("test", 80),
             "client": ("test", 1234),
         }
 
         async def receive():
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.request", "body": body, "more_body": False}
 
         async def send(message):
             messages.append(message)
@@ -64,6 +65,42 @@ def test_api_docs_are_not_shadowed_by_ui_routes():
     status, body = get_response("/openapi.json")
     assert status == 200
     assert b'"/api/books"' in body
+
+
+def test_legacy_gutenberg_routes_are_not_in_api_docs():
+    status, body = get_response("/openapi.json")
+    paths = json.loads(body)["paths"]
+    legacy_paths = {
+        "/api/catalog", "/api/load-book", "/api/stats", "/api/frequency",
+        "/api/wordcloud", "/api/ngrams", "/api/pos-patterns", "/api/pos-query",
+        "/api/repeated-verses", "/api/repeated-phrases", "/api/ontology",
+        "/api/word-info", "/api/collocation", "/api/concordance",
+        "/api/pause-marks", "/api/similarity", "/api/sentiment",
+        "/api/compare", "/api/search", "/api/export",
+    }
+    assert status == 200
+    assert legacy_paths.isdisjoint(paths)
+
+
+def test_legacy_upload_and_local_file_export_are_not_exposed(tmp_path):
+    target = tmp_path / "private.txt"
+    target.write_text("private test content", encoding="utf-8")
+    upload = (
+        f'--test-boundary\r\nContent-Disposition: form-data; name="file"; '
+        f'filename="{target}"\r\nContent-Type: text/plain\r\n\r\n'
+        'replacement\r\n--test-boundary--\r\n'
+    ).encode()
+    status, _body = get_response(
+        "/api/load-book", method="POST", body=upload,
+        headers=[(b"content-type", b"multipart/form-data; boundary=test-boundary")],
+    )
+    assert status == 404
+    assert target.read_text(encoding="utf-8") == "private test content"
+
+    query = urlencode({"book_id": str(target)}).encode()
+    status, body = get_response("/api/export", query_string=query)
+    assert status == 404
+    assert b"private test content" not in body
 
 
 @pytest.mark.parametrize(

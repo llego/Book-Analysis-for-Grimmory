@@ -15,7 +15,7 @@ from storage.database import AnalysisDatabaseConfigurationError, get_analysis_re
 
 
 logger = logging.getLogger(__name__)
-parser = BookParser(cache_dir="data/books")
+parser = BookParser()
 
 
 async def perform_grimmory_book_analysis(

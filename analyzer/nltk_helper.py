@@ -19,13 +19,12 @@ def _ensure_nltk_data() -> bool:
             ("taggers", "averaged_perceptron_tagger_eng"),
             ("corpora", "wordnet"),
             ("tokenizers", "punkt_tab"),
-            ("sentiment", "vader_lexicon"),
         ]
         for category, name in _needed:
             resources = [f"{category}/{name}"]
-            # WordNet and VADER can be read directly from their ZIPs. The POS
+            # WordNet can be read directly from its ZIP. The POS
             # tagger and Punkt use filesystem open(), so still require extraction.
-            if name in {"wordnet", "vader_lexicon"}:
+            if name == "wordnet":
                 resources.append(f"{category}/{name}.zip/{name}/")
             for resource in resources:
                 try:

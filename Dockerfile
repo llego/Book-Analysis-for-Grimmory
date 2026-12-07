@@ -17,7 +17,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY . .
 RUN uv run --no-sync python -m nltk.downloader -d "$NLTK_DATA" \
-      averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon \
+      averaged_perceptron_tagger_eng wordnet punkt_tab \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
     && chmod 0755 /app/docker-entrypoint.sh \
     && chown -R app:app /app

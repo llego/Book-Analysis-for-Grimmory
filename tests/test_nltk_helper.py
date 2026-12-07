@@ -15,17 +15,16 @@ from analyzer.nltk_helper import (
 )
 
 
-def test_nltk_bootstrap_uses_installed_zip_resources_without_downloading(tmp_path, monkeypatch):
+def test_nltk_bootstrap_uses_installed_wordnet_zip_without_downloading(tmp_path, monkeypatch):
     for category, name in [
         ("taggers", "averaged_perceptron_tagger_eng"),
         ("tokenizers", "punkt_tab"),
     ]:
         (tmp_path / category / name).mkdir(parents=True)
-    for category, name in [("corpora", "wordnet"), ("sentiment", "vader_lexicon")]:
-        directory = tmp_path / category
-        directory.mkdir()
-        with ZipFile(directory / f"{name}.zip", "w") as archive:
-            archive.writestr(f"{name}/", "")
+    directory = tmp_path / "corpora"
+    directory.mkdir()
+    with ZipFile(directory / "wordnet.zip", "w") as archive:
+        archive.writestr("wordnet/", "")
 
     monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
     downloads = []
@@ -39,7 +38,6 @@ def test_nltk_bootstrap_still_downloads_missing_resources(tmp_path, monkeypatch)
     for category, name in [
         ("taggers", "averaged_perceptron_tagger_eng"),
         ("tokenizers", "punkt_tab"),
-        ("sentiment", "vader_lexicon"),
     ]:
         (tmp_path / category / name).mkdir(parents=True)
     monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
@@ -51,8 +49,7 @@ def test_nltk_bootstrap_still_downloads_missing_resources(tmp_path, monkeypatch)
 
 
 def test_nltk_bootstrap_requests_extraction_for_zipped_tagger_and_tokenizer(tmp_path, monkeypatch):
-    for category, name in [("corpora", "wordnet"), ("sentiment", "vader_lexicon")]:
-        (tmp_path / category / name).mkdir(parents=True)
+    (tmp_path / "corpora" / "wordnet").mkdir(parents=True)
     for category, name in [
         ("taggers", "averaged_perceptron_tagger_eng"),
         ("tokenizers", "punkt_tab"),

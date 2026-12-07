@@ -1,1 +1,1 @@
-# Analyzer package for Gutenberg Ebook Analysis Platform
+"""Book analysis for the Grimmory companion."""

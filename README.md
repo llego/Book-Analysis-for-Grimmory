@@ -24,6 +24,9 @@ analysis or when a library batch becomes idle. Saved results can be browsed
 without keeping the analysis models loaded. A batch reuses the process across
 books, and its progress and completed results remain in the companion database.
 
+The inherited Gutenberg API and CLI are no longer available. Existing companion
+analyses are unaffected; old Gutenberg cache files are not deleted.
+
 ## Requirements
 
 - Docker Engine with Compose v2.
@@ -157,7 +160,7 @@ Run tests on the host using the Nix development shell and locked Python dependen
 ```bash
 nix develop
 uv sync --locked
-uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab vader_lexicon
+uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab
 uv run pytest tests/ -v
 ```
 
