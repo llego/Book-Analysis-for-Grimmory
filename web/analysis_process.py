@@ -65,10 +65,18 @@ class AnalysisProcess:
                 if not line:
                     raise EOFError("Analysis worker closed its output")
                 message = json.loads(line)
+                if not isinstance(message, dict):
+                    raise ValueError("Invalid worker response")
                 event = message.get("event")
                 if event == "progress":
                     if progress_callback is not None:
-                        progress_callback(int(message["completed"]), int(message["total"]))
+                        try:
+                            progress_callback(int(message["completed"]), int(message["total"]))
+                        except Exception:
+                            # The response is still in flight. Never reuse this
+                            # protocol stream after its consumer has failed.
+                            await self.stop(force=True)
+                            raise
                 elif event == "result" and isinstance(message.get("result"), dict):
                     return message["result"]
                 elif event == "error":

@@ -22,9 +22,18 @@ def _ensure_nltk_data() -> bool:
             ("sentiment", "vader_lexicon"),
         ]
         for category, name in _needed:
-            try:
-                nltk.data.find(f"{category}/{name}")
-            except LookupError:
+            resources = [f"{category}/{name}"]
+            # WordNet and VADER can be read directly from their ZIPs. The POS
+            # tagger and Punkt use filesystem open(), so still require extraction.
+            if name in {"wordnet", "vader_lexicon"}:
+                resources.append(f"{category}/{name}.zip/{name}/")
+            for resource in resources:
+                try:
+                    nltk.data.find(resource)
+                    break
+                except LookupError:
+                    continue
+            else:
                 nltk.download(name, quiet=True)
         return True
     except Exception as e:

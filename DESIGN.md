@@ -376,14 +376,13 @@ interfaces before removing them and updating the lockfile. The reviewed
 development image's scientific-package directories occupied about 380 MiB;
 this is a candidate footprint, not an independently proven image reduction.
 
-NLTK startup currently checks unpacked paths for WordNet and VADER even when
-their ZIP resources are present, and can attempt downloads unnecessarily. It
-also ignores a failed download result, potentially reporting WordNet metadata
-while using fallback behavior. Recognize installed ZIP resources, avoid runtime
-downloads for image-provisioned resources, and report missing resources or the
-actual fallback accurately. Retain VADER if sentiment remains supported. Test
-offline startup and missing-resource behavior without changing lemmatizer cohort
-semantics silently.
+NLTK startup recognizes ZIP resources for WordNet and VADER, so on-demand
+workers do not try to download the image-provisioned resources. The POS tagger
+and Punkt must still be extracted because their NLTK loaders use filesystem
+access. The existing bootstrap ignores a failed download result, potentially
+reporting WordNet metadata while using fallback behavior. Report missing
+resources or the actual fallback accurately without changing lemmatizer cohort
+semantics silently. Retain VADER if sentiment remains supported.
 
 **4. Reduce database storage and query work.** Follow the existing database
 optimization backlog below: verify redundant indexes and required foreign-key
@@ -554,10 +553,13 @@ with an in-process lock. It starts the analysis subprocess only when a book
 actually needs analysis. A single-book request stops the child after the result;
 a batch reuses it across books and stops it when idle, waiting, or cancelled.
 The child uses its own Grimmory client and database connections; it sends only
-progress and the compact result to the web process. The web process invalidates
-its library-rank and Zipf caches after every attempt, including an uncertain
-worker failure that may have occurred after commit. On Linux the child is also
-terminated if its parent dies, so queue recovery cannot race an orphaned writer.
+progress and the compact result to the web process. If forwarding progress
+fails, the supervisor stops the child before accepting another request, so a
+previous result cannot be mistaken for the next book's. The web process
+invalidates its library-rank and Zipf caches after every attempt, including an
+uncertain worker failure that may have occurred after commit. On Linux the child
+is also terminated if its parent dies, so queue recovery cannot race an
+orphaned writer.
 Normal Grimmory browsing does not load NLTK or the inherited analysis engine in
 the web process; the legacy Gutenberg endpoints load their engine on demand.
 Do not run multiple replicas or Uvicorn worker processes with this queue. No

@@ -37,6 +37,9 @@ async def analyze(book_id, client, progress, *, library_item_id):
         os._exit(17)
     if book_id == 5:
         await asyncio.sleep(60)
+    if book_id == 7:
+        print("[]", flush=True)
+        await asyncio.sleep(.1)
     if progress is not None:
         progress(1, 2)
         progress(2, 2)
@@ -99,6 +102,38 @@ def test_child_crash_is_reported_and_next_analysis_can_restart():
     asyncio.run(scenario())
 
 
+def test_progress_callback_failure_cannot_mix_results_between_books():
+    async def scenario():
+        process = fixture_process()
+
+        def fail_progress(_completed, _total):
+            raise RuntimeError("Progress notification failed")
+
+        try:
+            with pytest.raises(RuntimeError, match="Progress notification failed"):
+                await process.analyze(1, fail_progress)
+            result = await process.analyze(6)
+            assert result["book_id"] == 6
+        finally:
+            await process.stop()
+
+    asyncio.run(scenario())
+
+
+def test_invalid_worker_message_cannot_mix_results_between_books():
+    async def scenario():
+        process = fixture_process()
+        try:
+            with pytest.raises(HTTPException) as error:
+                await process.analyze(7)
+            assert error.value.status_code == 503
+            assert (await process.analyze(6))["book_id"] == 6
+        finally:
+            await process.stop()
+
+    asyncio.run(scenario())
+
+
 def test_cancelling_a_running_request_stops_the_child():
     async def scenario():
         process = fixture_process()
@@ -137,7 +172,7 @@ def test_child_exits_when_web_parent_dies():
                 # An orphaned zombie has exited and is waiting for its init reaper.
                 if stat.read().split(") ", 1)[1].startswith("Z "):
                     return
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return
         time.sleep(.02)
     pytest.fail("Analysis child survived its web parent")

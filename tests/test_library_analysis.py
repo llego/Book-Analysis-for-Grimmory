@@ -485,6 +485,51 @@ def test_cancel_while_single_book_holds_worker_lock_does_not_start_another(tmp_p
     asyncio.run(scenario())
 
 
+def test_idle_coordinator_does_not_stop_an_active_single_book(tmp_path):
+    _repository, sessions = make_repository(tmp_path)
+    jobs = LibraryJobRepository(sessions)
+
+    async def scenario():
+        lock = asyncio.Lock()
+        await lock.acquire()
+        lock_held = True
+        loop = asyncio.get_running_loop()
+        checked_for_work = asyncio.Event()
+        stopped = asyncio.Event()
+
+        class ObservedJobs:
+            def recover_interrupted(self):
+                jobs.recover_interrupted()
+
+            def active_work(self):
+                result = jobs.active_work()
+                loop.call_soon_threadsafe(checked_for_work.set)
+                return result
+
+        async def stop_analysis():
+            stopped.set()
+
+        worker = LibraryAnalysisWorker(
+            ObservedJobs, FixtureGrimmory, None, lock, stop_analysis=stop_analysis
+        )
+        task = asyncio.create_task(worker.run())
+        try:
+            await asyncio.wait_for(checked_for_work.wait(), timeout=5)
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(stopped.wait(), timeout=.2)
+            lock.release()
+            lock_held = False
+            await asyncio.wait_for(stopped.wait(), timeout=5)
+        finally:
+            if lock_held:
+                lock.release()
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    asyncio.run(scenario())
+
+
 def test_background_worker_recovers_and_finishes_after_restart(tmp_path):
     repository, sessions = make_repository(tmp_path)
     jobs = LibraryJobRepository(sessions)
