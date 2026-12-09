@@ -30,3 +30,9 @@ migrations/**
 !migrations/versions/
 migrations/versions/**
 !migrations/versions/*.py
+!scripts/
+scripts/**
+!scripts/build_lexicons.py
+!docs/
+docs/**
+!docs/lexicons.md

@@ -563,12 +563,31 @@ async def search_saved_words(
             detail="Analysis storage is not configured for the separate companion database.",
         ) from exc
     except Exception as exc:
-        logger.warning("Could not search saved words")
+        logger.warning("Could not search saved words and definitions")
         raise HTTPException(
             status_code=503,
-            detail="Saved word index data is unavailable.",
+            detail="Word and definition search data is unavailable.",
         ) from exc
     return {"results": results}
+
+
+@app.get("/api/lexicon/languages")
+async def get_lexicon_languages():
+    try:
+        repository = get_analysis_repository()
+        languages = await asyncio.to_thread(repository.lexicon_languages)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read lexicon languages")
+        raise HTTPException(
+            status_code=503,
+            detail="Dictionary language data is unavailable.",
+        ) from exc
+    return {"languages": languages}
 
 
 @app.get("/api/words/profile")
@@ -592,12 +611,12 @@ async def get_saved_word_profile(
         logger.warning("Could not read saved word profile")
         raise HTTPException(
             status_code=503,
-            detail="Saved word index data is unavailable.",
+            detail="Word statistics and definition data are unavailable.",
         ) from exc
     if result is None:
         raise HTTPException(
             status_code=404,
-            detail="No saved analyses contain this lemma.",
+            detail="No saved analysis or dictionary definition was found for this lemma.",
         )
     return result
 

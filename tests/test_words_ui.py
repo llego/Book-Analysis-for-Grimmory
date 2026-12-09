@@ -3,6 +3,9 @@
 from playwright.sync_api import expect
 
 from tests.test_comparison_ui import (
+    DEFINITION_ONLY_PROFILE,
+    DEFINITION_ONLY_RESULT,
+    WORD_PROFILE,
     browser_page,
     hold_distinctive_comparisons,
     mock_app,
@@ -48,6 +51,12 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
         "(cards) => cards.every((card) => Boolean(card.title))"
     )
     expect(page.locator("#word-distinctive-note")).to_be_hidden()
+    expect(page.locator("#word-definitions")).to_be_visible()
+    expect(page.locator("#word-definition-list")).to_contain_text(
+        "A yellow citrus fruit"
+    )
+    expect(page.locator("#word-definition-list")).to_contain_text("Synonyms: lemon tree")
+    expect(page.locator("#word-definitions-source")).to_contain_text("WordNet")
     expect(page.locator(".zipf-focus-label")).to_contain_text("lemon · #4")
     expect(page.locator("#word-zipf-legend")).to_contain_text("lemon (selected)")
     expect(page.locator("#word-books-table tbody tr")).to_have_count(3)
@@ -123,12 +132,12 @@ def test_words_search_remains_available_without_saved_languages(browser_page):
     expect(page.locator("#word-search")).to_be_enabled()
     expect(page.locator("#word-language-fieldset")).to_have_js_property("disabled", True)
     expect(page.locator("#words-search-status")).to_contain_text(
-        "No saved analyses yet"
+        "No saved analyses or definitions are available yet"
     )
 
     page.locator("#word-search").fill("lem")
     expect(page.locator("#words-search-status")).to_have_text(
-        "No saved words match the search."
+        "No saved words or definitions match the search."
     )
 
 
@@ -145,8 +154,114 @@ def test_word_language_selector_uses_chips(browser_page):
     )
     assert page.evaluate("new URLSearchParams(location.search).get('language')") == "fi"
     expect(page.locator("#words-search-status")).to_have_text(
-        "Type at least two characters to search saved words."
+        "Type at least two characters to search words and definitions."
     )
+
+
+def test_words_profile_hides_definitions_when_unavailable(browser_page):
+    page = browser_page
+    profile = {
+        **WORD_PROFILE,
+        "definitions": {
+            "available": False,
+            "reason": "No definition data is imported for this language.",
+            "source": None,
+            "senses": [],
+            "truncated": False,
+        },
+    }
+    mock_app(page, path="/words?lemma=lemon&language=en", word_profile=profile)
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+    expect(page.locator("#word-definitions")).to_be_hidden()
+
+
+def test_definition_only_profile_loads_from_direct_url(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/words?lemma=lemur&language=en",
+        word_profile=DEFINITION_ONLY_PROFILE,
+        lexicon_languages=[
+            {"language": "en", "name": "wordnet", "entry_count": 206918},
+        ],
+    )
+
+    expect(page.locator("#word-profile-title")).to_have_text("lemur")
+    expect(page.locator("#word-profile-meta")).to_contain_text("definition only")
+    expect(page.locator("#word-definitions")).to_be_visible()
+    expect(page.locator("#word-definition-list")).to_contain_text(
+        "A small primate with a pointed snout"
+    )
+    expect(page.locator("#word-profile-summary")).to_be_hidden()
+    expect(page.locator("#word-zipf-section")).to_be_hidden()
+    expect(page.locator("#word-books-section")).to_be_hidden()
+    expect(page.locator("#word-forms-section")).to_be_hidden()
+
+
+def test_words_search_uses_lexicon_languages_without_saved_analyses(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/words",
+        languages=[],
+        word_results=[DEFINITION_ONLY_RESULT],
+        word_profile=DEFINITION_ONLY_PROFILE,
+        lexicon_languages=[
+            {"language": "en", "name": "wordnet", "entry_count": 206918},
+        ],
+    )
+
+    expect(page.locator("#word-language-fieldset")).to_have_js_property(
+        "disabled", False
+    )
+    expect(page.locator("#words-search-status")).to_have_text(
+        "Type at least two characters to search definitions."
+    )
+    page.locator("#word-search").fill("lemur")
+    expect(page.locator("#word-results")).to_contain_text(
+        "A small primate with a pointed snout"
+    )
+
+
+def test_words_search_shows_definition_only_lexicon_entries(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/words",
+        word_results=[DEFINITION_ONLY_RESULT],
+        word_profile=DEFINITION_ONLY_PROFILE,
+        lexicon_languages=[
+            {"language": "en", "name": "wordnet", "entry_count": 206918},
+        ],
+    )
+
+    page.locator("#word-search").fill("lemur")
+    expect(page.locator("#word-results")).to_contain_text(
+        "A small primate with a pointed snout"
+    )
+    expect(page.locator(".word-result-match").first).to_have_text("definition")
+    expect(page.locator("#words-search-status")).to_contain_text(
+        "word or definition"
+    )
+    page.locator(".word-result").first.click()
+
+    expect(page).to_have_url(
+        "http://book-analysis.test/words?q=lemur&lemma=lemur&language=en"
+    )
+    expect(page.locator("#word-profile-title")).to_have_text("lemur")
+    expect(page.locator("#word-profile-meta")).to_contain_text("definition only")
+    expect(page.locator("#word-count-note")).to_contain_text(
+        "not in any saved analysis"
+    )
+    expect(page.locator("#word-definitions")).to_be_visible()
+    expect(page.locator("#word-definition-list")).to_contain_text(
+        "A small primate with a pointed snout"
+    )
+    expect(page.locator("#word-definitions-source")).to_contain_text("WordNet")
+    expect(page.locator("#word-profile-summary")).to_be_hidden()
+    expect(page.locator("#word-zipf-section")).to_be_hidden()
+    expect(page.locator("#word-books-section")).to_be_hidden()
+    expect(page.locator("#word-forms-section")).to_be_hidden()
 
 
 def test_book_word_links_open_word_statistics(browser_page):
@@ -175,7 +290,7 @@ def test_words_search_requires_two_characters_and_links_to_book(browser_page):
 
     page.locator("#word-search").fill("l")
     expect(page.locator("#words-search-status")).to_have_text(
-        "Type at least two characters to search saved words."
+        "Type at least two characters to search words and definitions."
     )
     expect(page.locator("#word-results")).to_be_hidden()
 

@@ -1,7 +1,6 @@
 """Shared lemma statistics used to rank distinctive words across books."""
 
 import hashlib
-import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,6 +18,7 @@ from storage.models import (
     Word,
     WordForm,
 )
+from storage.normalization import normalize_term, term_hash
 
 # Increment when the stopword or form-filtering rules change. A version change
 # requires a rebuild; old baselines are never mixed with new results.
@@ -78,14 +78,6 @@ class BaselineContribution:
     lemmatizer_version: str | None
     total_words: int
     lemmas: dict[str, tuple[str, int]]
-
-
-def normalize_term(value: object) -> str:
-    return unicodedata.normalize("NFC", str(value)).lower()
-
-
-def term_hash(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def baseline_group_hash(

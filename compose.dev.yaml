@@ -74,8 +74,8 @@ services:
         - import socket; socket.create_connection(('127.0.0.1', 8455), timeout=2).close()
       interval: 5s
       timeout: 5s
-      retries: 20
-      start_period: 30s
+      retries: 24
+      start_period: 180s
     restart: unless-stopped
 
 volumes:

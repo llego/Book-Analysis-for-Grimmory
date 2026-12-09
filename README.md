@@ -35,9 +35,12 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Exploring the top 100 words:** see lemmas and the forms used in the book.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
-- **Looking up saved words:** searching words across books, viewing a word's library Zipf rank and the books where it is distinctive.
+- **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is distinctive.
+- **Looking up definitions:** showing WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
+
+English definitions come from Princeton WordNet 3.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/lexicons.md](docs/lexicons.md) for source versions, attribution, and licensing.
 
 ## Performance
 
@@ -47,7 +50,9 @@ On a library of roughly 300 analyzed books:
 - **Memory:** about 100 MB idle, rising to 400 MB while analyzing.
 - **Database size:** about 1.9 GB for the analysis database.
 
-Actual timings and sizes depend on book length, language, and hardware.
+Actual timings and sizes depend on book length, language, and hardware. The
+bundled dictionary seed is about 25 MB compressed and is imported into MariaDB
+once per data version; its database footprint depends on MariaDB overhead.
 
 ## Planned
 
@@ -55,7 +60,6 @@ Actual timings and sizes depend on book length, language, and hardware.
 - **Author comparison:** compare authors using lemma-based MATTR across their books.
 - **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
 - **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
-- **Language lexicons:** add lexicons for English, Swedish, and Finnish.
 - **OIDC:** cause why not.
 
 See [DESIGN.md](DESIGN.md) for the full backlog.
@@ -180,8 +184,10 @@ Set `ANALYSIS_IMAGE_TAG` in `.env` to the new release, then run:
 
 ```bash
 docker compose pull analysis
-docker compose up -d --no-deps --wait --wait-timeout 120 analysis
+docker compose up -d --no-deps --wait --wait-timeout 600 analysis
 ```
+
+The first upgrade that contains a new bundled dictionary version imports the seed into MariaDB before the web server starts. That one-time import can add a few minutes to startup on slow hardware; later starts skip unchanged data. The longer wait timeout covers it.
 
 To roll back, set `ANALYSIS_IMAGE_TAG` to the previous release and run the same commands. If the newer release already applied migrations, restore the database backup; the old image may not work with the migrated schema.
 
@@ -210,4 +216,8 @@ The analysis container may show a Grimmory error until steps 1–4 are complete.
 
 ## License
 
-MIT
+The application source code is MIT.
+
+The bundled word-definition data has separate terms: English definitions come
+from Princeton WordNet 3.0, and Swedish and Finnish definitions come from
+Wiktionary under CC BY-SA 4.0. See [docs/lexicons.md](docs/lexicons.md).

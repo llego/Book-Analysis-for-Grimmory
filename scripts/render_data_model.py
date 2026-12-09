@@ -27,8 +27,11 @@ POSITIONS = {
     "WORD_FORM": (30, 1040),
     "DISTINCTIVE_BASELINE_WORD": (365, 1250),
     "DISTINCTIVE_BASELINE": (700, 1250),
+    "LEXICON_SOURCE": (30, 1500),
+    "LEXICON_ENTRY": (365, 1500),
 }
 WIDTH = 280
+HEIGHT = 1900
 
 # Each path runs between table edges; endpoint labels show the cardinality at
 # that end. Keep these relationships in sync with the Mermaid lines.
@@ -45,6 +48,9 @@ RELATIONSHIPS = {
     ("WORD_FORM", "BOOK_WORD_FORM"): ("M310 1095 H840 V882", "1", 315, 1085, "0..*", 848, 899),
     ("DISTINCTIVE_BASELINE", "DISTINCTIVE_BASELINE_WORD"): (
         "M700 1310 H645", "1", 663, 1300, "0..*", 642, 1330,
+    ),
+    ("LEXICON_SOURCE", "LEXICON_ENTRY"): (
+        "M310 1560 H365", "1", 315, 1550, "0..*", 337, 1550,
     ),
 }
 
@@ -71,10 +77,10 @@ def render() -> str:
         raise ValueError("Update the SVG layout for the changed data-model entities or relationships.")
 
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1500" role="img" aria-labelledby="title desc">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 {HEIGHT}" role="img" aria-labelledby="title desc">',
         '<title id="title">Companion database entity-relationship diagram</title>',
-        '<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, forms, and shared distinctive-word baselines. Numbers indicate cardinality.</desc>',
-        '<rect width="1020" height="1500" fill="#141518"/>',
+        '<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, forms, shared distinctive-word baselines, and imported dictionary definitions. Numbers indicate cardinality.</desc>',
+        f'<rect width="1020" height="{HEIGHT}" fill="#141518"/>',
         '<g fill="none" stroke="#a4a1a0" stroke-width="2">',
     ]
     for path, *_ in RELATIONSHIPS.values():

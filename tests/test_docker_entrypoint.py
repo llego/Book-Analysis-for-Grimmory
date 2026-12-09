@@ -27,7 +27,7 @@ def test_entrypoint_bootstraps_then_unsets_admin_url_before_server(tmp_path):
     fake_server = tmp_path / "server"
     _write_executable(
         fake_python,
-        '#!/bin/sh\nprintf "bootstrap:%s:%s\\n" "$*" "$ANALYSIS_DB_ADMIN_URL" >> "$ENTRYPOINT_LOG"\n',
+        '#!/bin/sh\nprintf "bootstrap:%s:%s\\n" "$*" "${ANALYSIS_DB_ADMIN_URL-unset}" >> "$ENTRYPOINT_LOG"\n',
     )
     _write_executable(
         fake_server,
@@ -49,6 +49,7 @@ def test_entrypoint_bootstraps_then_unsets_admin_url_before_server(tmp_path):
     assert result.returncode == 0
     assert log_path.read_text(encoding="utf-8").splitlines() == [
         "bootstrap:-m storage.bootstrap:admin-secret-url",
+        "bootstrap:-m storage.lexicon_import:unset",
         "server:unset:--serve",
     ]
 

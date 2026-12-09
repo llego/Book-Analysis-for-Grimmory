@@ -26,6 +26,7 @@ from storage.models import (
     Word,
     WordForm,
 )
+from storage.lexicon import get_definitions, search_lexicon_entries
 
 
 def _latest_runs_subquery():
@@ -66,7 +67,7 @@ def search_words(
     language: str | None = None,
     limit: int = 20,
 ) -> list[dict]:
-    """Search canonical lemmas and observed forms across saved analyses."""
+    """Search saved lemmas/forms and imported dictionary lemmas."""
     normalized = normalize_term(query).strip()
     if len(normalized) < 2:
         return []
@@ -156,7 +157,7 @@ def search_words(
         }
 
     if not best_matches:
-        return []
+        return _merge_lexicon_results(session, [], normalized, language, limit)
 
     groups: dict[tuple[str, str], dict] = {}
     grouped_word_ids: set[int] = set()
@@ -246,14 +247,41 @@ def search_words(
         results.append({
             "lemma": group["lemma"],
             "language": group["language"],
+            "lemma_hash": group["lemma_hash"],
             "parts_of_speech": sorted(group["parts_of_speech"]),
             "occurrences": int(row.occurrences),
             "book_count": int(row.book_count),
             "match": _form_match_label(group["match_rank"]),
             "matched_form": group["matched_form"],
+            "in_library": True,
+            "definition_only": False,
             "_match_rank": group["match_rank"],
         })
 
+    return _merge_lexicon_results(session, results, normalized, language, limit)
+
+
+def _merge_lexicon_results(
+    session: Session,
+    results: list[dict],
+    normalized: str,
+    language: str | None,
+    limit: int,
+) -> list[dict]:
+    saved_keys = {
+        (item["language"], item["lemma_hash"])
+        for item in results
+    }
+    for item in search_lexicon_entries(
+        session,
+        normalized,
+        language=language,
+        limit=limit,
+    ):
+        key = (item["language"], item["lemma_hash"])
+        if key in saved_keys:
+            continue
+        results.append(item)
     results.sort(key=lambda item: (
         item["_match_rank"],
         -item["occurrences"],
@@ -424,6 +452,51 @@ def library_word_index(session: Session, language: str) -> dict:
 
 
 def get_word_profile(
+    session: Session,
+    language: str,
+    lemma: str,
+    *,
+    library_index_loader: Callable[[str], dict] | None = None,
+) -> dict | None:
+    """Return analyzed statistics or a definition-only profile for a lemma."""
+    profile = _analyzed_word_profile(
+        session,
+        language,
+        lemma,
+        library_index_loader=library_index_loader,
+    )
+    if profile is not None:
+        return profile
+    return _definition_only_profile(session, language, lemma)
+
+
+def _definition_only_profile(
+    session: Session,
+    language: str,
+    lemma: str,
+) -> dict | None:
+    """Return a dictionary entry when no saved analysis contains the lemma."""
+    normalized_language = normalize_language_code(language)
+    normalized_lemma = normalize_term(lemma).strip()
+    if not normalized_lemma:
+        return None
+    definitions = get_definitions(
+        session,
+        normalized_language,
+        term_hash(normalized_lemma),
+    )
+    if not definitions.get("available") or not definitions.get("senses"):
+        return None
+    return {
+        "lemma": normalized_lemma,
+        "language": normalized_language,
+        "in_library": False,
+        "definition_only": True,
+        "definitions": definitions,
+    }
+
+
+def _analyzed_word_profile(
     session: Session,
     language: str,
     lemma: str,
@@ -671,9 +744,12 @@ def get_word_profile(
             key=lambda item: (-item[1], item[0]),
         )
     ]
-    return {
+    preferred_pos = [item["pos"] for item in parts_of_speech]
+    profile = {
         "lemma": display_lemma,
         "language": language,
+        "in_library": True,
+        "definition_only": False,
         "parts_of_speech": parts_of_speech,
         "forms": forms,
         "forms_truncated": forms_truncated,
@@ -720,3 +796,10 @@ def get_word_profile(
             sorted(cohorts),
         ),
     }
+    profile["definitions"] = get_definitions(
+        session,
+        language,
+        lemma_hash,
+        preferred_pos=preferred_pos,
+    )
+    return profile

@@ -18,6 +18,21 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
 RUN python -m nltk.downloader -d "$NLTK_DATA" \
       averaged_perceptron_tagger_eng wordnet punkt_tab
 
+# Build the bundled definition seed from pinned public dictionaries. The raw
+# dumps and builder script stay out of the final image; only the compressed seed
+# and its metadata are shipped and imported into MariaDB at startup.
+ARG SVWIKTIONARY_DATE=20261201
+ARG FIWIKTIONARY_DATE=20261201
+RUN --mount=type=bind,source=scripts/build_lexicons.py,target=/tmp/build_lexicons.py \
+    python /tmp/build_lexicons.py \
+      --output /usr/local/share/lexicon/lexicon.jsonl.xz \
+      --meta /usr/local/share/lexicon/lexicon-meta.json \
+      --sv-date "$SVWIKTIONARY_DATE" \
+      --fi-date "$FIWIKTIONARY_DATE" \
+      --download-dir /tmp/lexicon-download \
+    && rm -rf /tmp/lexicon-download
+COPY docs/lexicons.md /usr/local/share/lexicon/NOTICE
+
 COPY analyzer/ ./analyzer/
 COPY integrations/ ./integrations/
 COPY storage/ ./storage/
