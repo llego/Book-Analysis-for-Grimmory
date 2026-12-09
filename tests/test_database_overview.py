@@ -67,7 +67,7 @@ def test_language_breakdown_counts_shared_vocabulary_once_and_tracks_reanalysis(
     persist_comparison_book(repository, 4, {"shared": 40}, language="sv", total_words=40)
     with sessions.begin() as session:
         # A stored word can exist without a form or saved book. It still belongs
-        # to its own language and must not disappear from the lexicon counts.
+        # to its own language and must not disappear from the word-index counts.
         session.add(Word(language_code="de", lemma="orphan", lemma_hash="f" * 64, pos="UNKNOWN"))
 
     overview = DatabaseOverviewRepository(sessions)

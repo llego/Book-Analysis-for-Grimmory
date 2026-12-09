@@ -1,9 +1,9 @@
 """Add imported dictionary sources and their per-lemma definitions.
 
-Revision ID: 0005_lexicon
+Revision ID: 0005_dictionary
 Revises: 0004_distinctive_baselines
 
-The tables hold read-only dictionary data imported from the bundled lexicon
+The tables hold read-only dictionary data imported from the bundled dictionary
 seed. They are separate from the analysis `word` tables because dictionary
 senses are independent of whether a book used the lemma. The startup importer
 replaces rows by data version; this migration only creates the schema.
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import mysql
 
 
-revision = "0005_lexicon"
+revision = "0005_dictionary"
 down_revision = "0004_distinctive_baselines"
 branch_labels = None
 depends_on = None
@@ -22,7 +22,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.create_table(
-        "lexicon_source",
+        "dictionary_source",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("language_code", sa.String(length=16), nullable=False),
         sa.Column("name", sa.String(length=64), nullable=False),
@@ -37,12 +37,12 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("language_code", name="uq_lexicon_source_language"),
+        sa.UniqueConstraint("language_code", name="uq_dictionary_source_language"),
         mysql_engine="InnoDB",
         mysql_charset="utf8mb4",
     )
     op.create_table(
-        "lexicon_entry",
+        "dictionary_entry",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("source_id", sa.Integer(), nullable=False),
         sa.Column("language_code", sa.String(length=16), nullable=False),
@@ -56,8 +56,8 @@ def upgrade() -> None:
         sa.Column("source_url", sa.String(length=1024), nullable=True),
         sa.ForeignKeyConstraint(
             ["source_id"],
-            ["lexicon_source.id"],
-            name="fk_lexicon_entry_source",
+            ["dictionary_source.id"],
+            name="fk_dictionary_entry_source",
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id"),
@@ -67,20 +67,20 @@ def upgrade() -> None:
             "lemma_hash",
             "pos",
             "sense_rank",
-            name="uq_lexicon_entry_sense",
+            name="uq_dictionary_entry_sense",
         ),
         mysql_engine="InnoDB",
         mysql_charset="utf8mb4",
     )
     op.create_index(
-        "ix_lexicon_entry_lookup",
-        "lexicon_entry",
+        "ix_dictionary_entry_lookup",
+        "dictionary_entry",
         ["language_code", "lemma_hash", "sense_rank"],
         unique=False,
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_lexicon_entry_lookup", table_name="lexicon_entry")
-    op.drop_table("lexicon_entry")
-    op.drop_table("lexicon_source")
+    op.drop_index("ix_dictionary_entry_lookup", table_name="dictionary_entry")
+    op.drop_table("dictionary_entry")
+    op.drop_table("dictionary_source")

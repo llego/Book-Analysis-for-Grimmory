@@ -49,7 +49,7 @@ def test_entrypoint_bootstraps_then_unsets_admin_url_before_server(tmp_path):
     assert result.returncode == 0
     assert log_path.read_text(encoding="utf-8").splitlines() == [
         "bootstrap:-m storage.bootstrap:admin-secret-url",
-        "bootstrap:-m storage.lexicon_import:unset",
+        "bootstrap:-m storage.dictionary_import:unset",
         "server:unset:--serve",
     ]
 

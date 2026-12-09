@@ -33,7 +33,7 @@ or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionari
 for lemmas; surface-form frequencies are preserved and an additional grouped
 lemma frequency list is returned for English, Swedish, and Finnish. English
 continues to use NLTK/WordNet. Word definitions are available from a bundled
-lexicon: WordNet 3.0 senses for English and monolingual definitions from the
+dictionary: WordNet 3.0 senses for English and monolingual definitions from the
 Swedish and Finnish Wiktionary dumps. The seed is imported into the companion
 schema at startup when its version changes; the Words tab reads it without
 calling an external dictionary service.
@@ -310,7 +310,7 @@ reference/threshold versions.
 The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
 
-### Word definitions: bundled lexicons imported into the companion schema
+### Word definitions: bundled dictionaries imported into the companion schema
 
 English definitions use Princeton WordNet 3.0, which is already provisioned for
 lemmatization. Swedish and Finnish definitions use the Swedish and Finnish
@@ -332,8 +332,8 @@ labels where available, and records part of speech, sense order, source URL,
 source name, and data version. The raw dumps are not copied into the runtime
 image.
 
-At startup, after migrations and before Uvicorn, `storage.lexicon_import`
-compares the content-derived seed version with `lexicon_source.version`.
+At startup, after migrations and before Uvicorn, `storage.dictionary_import`
+compares the content-derived seed version with `dictionary_source.version`.
 Unchanged data is skipped. A changed language is replaced in one transaction:
 old entries and the old source row are deleted, then new entries are inserted
 in batches. A malformed seed or a failed insert rolls back and leaves the
@@ -341,33 +341,33 @@ previous dictionary available. A missing seed is a warning, not a startup
 failure; definitions are optional and analysis continues.
 
 Definitions live in the companion schema but not in `word`:
-`lexicon_source` identifies one source per language, and `lexicon_entry` stores
-each sense keyed by `(language_code, lemma_hash, pos, sense_rank)`. This keeps
-analysis lemmas independent of whether a book used the word, supports multiple
-senses and parts of speech, and prevents run replacement cleanup from removing
-dictionary data. Lookup uses the same normalized lemma hash as `word`; no schema
-coupling or foreign key is needed.
+`dictionary_source` identifies one source per language, and `dictionary_entry`
+stores each sense keyed by `(language_code, lemma_hash, pos, sense_rank)`. This
+keeps analysis lemmas independent of whether a book used the word, supports
+multiple senses and parts of speech, and prevents run replacement cleanup from
+removing dictionary data. Lookup uses the same normalized lemma hash as `word`;
+no schema coupling or foreign key is needed.
 
 The Words tab shows a Definitions card for the selected lemma with part-of-speech
-chips, definitions, WordNet examples and synonyms, the source page, data version,
-and license. Missing definitions are shown explicitly. The service reads
-MariaDB only, so the web process does not load NLTK for dictionary lookups.
+chips, definitions, WordNet examples and synonyms, and the license link. Missing
+definitions are shown explicitly. The service reads MariaDB only, so the web
+process does not load NLTK for dictionary lookups.
 The Words search merges analyzed lemmas/forms with exact and prefix dictionary
 lemma matches. Dictionary-only results carry a preview and are marked as
 definitions; selecting one loads a definition-only profile with the word,
 language, definitions, and attribution but without library statistics, Zipf,
 books, or forms. The same profile endpoint serves direct `/words?lemma=` URLs,
-so a dictionary-only word remains usable after reload. `/api/lexicon/languages`
+so a dictionary-only word remains usable after reload. `/api/dictionary/languages`
 exposes imported languages for the Words language chips even when a language has
 no analyzed books.
 
 WordNet is distributed under its permissive Princeton license. The Swedish and
 Finnish definition data is derived from Wiktionary and is distributed under
 CC BY-SA 4.0; attribution and share-alike apply to the data, while the
-application source remains MIT. `docs/lexicons.md` records the source versions,
-notices, and rebuild instructions. The definitions are dictionary glosses, not
-context-sensitive translations; coverage varies and unsupported words remain
-undefined rather than being guessed.
+application source remains MIT. `docs/dictionaries.md` records the source
+versions, notices, and rebuild instructions. The definitions are dictionary
+glosses, not context-sensitive translations; coverage varies and unsupported
+words remain undefined rather than being guessed.
 
 ### Debloating (partially implemented)
 
@@ -475,7 +475,7 @@ should have clear boundaries:
   parser's input format and computes an input fingerprint.
 - **Analysis service:** runs the EPUB parser and analysis functions in a child
   process and persists the resulting language-aware lexical index.
-- **Lexicon service:** resolves normalized lemmas and observed forms, and
+- **Word index service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
 - **Dictionary service:** reads imported WordNet and Wiktionary senses from the
   companion schema, searches exact and prefix lemmas, and returns definitions
@@ -617,11 +617,12 @@ companion database tables and their foreign-key relationships.
 - **`word_form`**: distinct observed spellings/forms, each linked to its
   canonical `word`; preserve language-appropriate characters and normalize
   consistently without stripping diacritics.
-- **`lexicon_source` / `lexicon_entry` (implemented)**: imported dictionary
-  sources and their senses. Entries are keyed by language, normalized lemma
-  hash, part of speech, and sense rank; they are independent of analysis runs
-  and are replaced by the version-gated startup importer. The source row keeps
-  the data version, license, attribution URL, entry count, and import timestamp.
+- **`dictionary_source` / `dictionary_entry` (implemented)**: imported
+  dictionary sources and their senses. Entries are keyed by language, normalized
+  lemma hash, part of speech, and sense rank; they are independent of analysis
+  runs and are replaced by the version-gated startup importer. The source row
+  keeps the data version, license, attribution URL, entry count, and import
+  timestamp.
 - **`book_word`**: join table from an analysis run to a `word`, with token count
   and relative frequency. This is the persistent word-to-book link; the run
   identifies the Grimmory book; older run links are removed on reanalysis.
@@ -645,7 +646,7 @@ companion database tables and their foreign-key relationships.
   the live metadata from the run-time snapshot.
 
 Index all lexical tokens, including stopwords; presentation filters may hide
-them but must not remove them from the lexicon. Store language and lemmatizer
+them but must not remove them from the word index. Store language and lemmatizer
 name/version with the run; the MATTR result in the run's statistics JSON carries
 its window and metric version. Word search should support looking
 up a lemma and listing the books/runs where it appears, and opening a book to
@@ -814,8 +815,8 @@ The NLTK download requires network access and can be skipped once the data is
 present. The development image also builds and imports the bundled dictionary
 seed; the importer is version-gated, so ordinary restarts do not repeat it.
 Parser and import tests use small fixture dumps and do not need network access.
-To inspect or rebuild the real seed, use `scripts/build_lexicons.py` and
-`docs/lexicons.md`; the raw dumps belong in a temporary directory, not the
+To inspect or rebuild the real seed, use `scripts/build_dictionaries.py` and
+`docs/dictionaries.md`; the raw dumps belong in a temporary directory, not the
 repository or a data volume. The x86_64 Linux dev shell includes headless Chromium. With the
 development server running on its default loopback address, capture the library
 screen with:

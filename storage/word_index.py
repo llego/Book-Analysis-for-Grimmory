@@ -26,7 +26,7 @@ from storage.models import (
     Word,
     WordForm,
 )
-from storage.lexicon import get_definitions, search_lexicon_entries
+from storage.dictionary import get_definitions, search_dictionary_entries
 
 
 def _latest_runs_subquery():
@@ -157,7 +157,7 @@ def search_words(
         }
 
     if not best_matches:
-        return _merge_lexicon_results(session, [], normalized, language, limit)
+        return _merge_dictionary_results(session, [], normalized, language, limit)
 
     groups: dict[tuple[str, str], dict] = {}
     grouped_word_ids: set[int] = set()
@@ -258,10 +258,10 @@ def search_words(
             "_match_rank": group["match_rank"],
         })
 
-    return _merge_lexicon_results(session, results, normalized, language, limit)
+    return _merge_dictionary_results(session, results, normalized, language, limit)
 
 
-def _merge_lexicon_results(
+def _merge_dictionary_results(
     session: Session,
     results: list[dict],
     normalized: str,
@@ -272,7 +272,7 @@ def _merge_lexicon_results(
         (item["language"], item["lemma_hash"])
         for item in results
     }
-    for item in search_lexicon_entries(
+    for item in search_dictionary_entries(
         session,
         normalized,
         language=language,

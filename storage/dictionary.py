@@ -8,11 +8,11 @@ from sqlalchemy import case, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from storage.models import LexiconEntry, LexiconSource
+from storage.models import DictionaryEntry, DictionarySource
 from storage.normalization import normalize_term
 
 
-logger = logging.getLogger("storage.lexicon")
+logger = logging.getLogger("storage.dictionary")
 
 MAX_SENSES = 12
 SOURCE_LABELS = {
@@ -40,43 +40,43 @@ def get_definitions(
     preferred_pos: list[str] | tuple[str, ...] = (),
     limit: int = MAX_SENSES,
 ) -> dict:
-    """Return ordered senses for one normalized lemma from the bundled lexicon."""
+    """Return ordered senses for one normalized lemma from the bundled dictionary."""
     if not lemma_hash:
         return _unavailable("No lemma hash was supplied.")
     try:
         source = session.execute(
-            select(LexiconSource).where(
-                LexiconSource.language_code == language
+            select(DictionarySource).where(
+                DictionarySource.language_code == language
             )
         ).scalar_one_or_none()
         if source is None:
             return _unavailable("No definition data is imported for this language.")
         rows = session.execute(
             select(
-                LexiconEntry.pos,
-                LexiconEntry.sense_rank,
-                LexiconEntry.definition,
-                LexiconEntry.examples,
-                LexiconEntry.synonyms,
-                LexiconEntry.source_url,
+                DictionaryEntry.pos,
+                DictionaryEntry.sense_rank,
+                DictionaryEntry.definition,
+                DictionaryEntry.examples,
+                DictionaryEntry.synonyms,
+                DictionaryEntry.source_url,
             )
             .where(
-                LexiconEntry.language_code == language,
-                LexiconEntry.lemma_hash == lemma_hash,
+                DictionaryEntry.language_code == language,
+                DictionaryEntry.lemma_hash == lemma_hash,
             )
-            .order_by(LexiconEntry.pos, LexiconEntry.sense_rank, LexiconEntry.id)
+            .order_by(DictionaryEntry.pos, DictionaryEntry.sense_rank, DictionaryEntry.id)
             .limit(max(limit * 8, 64))
         ).all()
     except SQLAlchemyError:
         logger.warning(
-            "Lexicon tables are unavailable; returning no definitions."
+            "Dictionary tables are unavailable; returning no definitions."
         )
         return _unavailable("Definition data is unavailable.")
 
     if not rows:
         return {
             "available": True,
-            "reason": "No definition was found for this word in the bundled lexicon.",
+            "reason": "No definition was found for this word in the bundled dictionary.",
             "source": _source_payload(source),
             "senses": [],
             "truncated": False,
@@ -110,18 +110,18 @@ def get_definitions(
     }
 
 
-def list_lexicon_languages(session: Session) -> list[dict]:
+def list_dictionary_languages(session: Session) -> list[dict]:
     """Return imported dictionary languages for the Words tab."""
     try:
         rows = session.execute(
             select(
-                LexiconSource.language_code,
-                LexiconSource.name,
-                LexiconSource.entry_count,
-            ).order_by(LexiconSource.language_code)
+                DictionarySource.language_code,
+                DictionarySource.name,
+                DictionarySource.entry_count,
+            ).order_by(DictionarySource.language_code)
         ).all()
     except SQLAlchemyError:
-        logger.warning("Lexicon sources are unavailable; returning no languages.")
+        logger.warning("Dictionary sources are unavailable; returning no languages.")
         return []
     return [
         {
@@ -133,7 +133,7 @@ def list_lexicon_languages(session: Session) -> list[dict]:
     ]
 
 
-def search_lexicon_entries(
+def search_dictionary_entries(
     session: Session,
     query: str,
     *,
@@ -152,11 +152,11 @@ def search_lexicon_entries(
         try:
             languages = list(
                 session.execute(
-                    select(LexiconSource.language_code)
+                    select(DictionarySource.language_code)
                 ).scalars()
             )
         except SQLAlchemyError:
-            logger.warning("Lexicon sources are unavailable; skipping definition search.")
+            logger.warning("Dictionary sources are unavailable; skipping definition search.")
             return []
     if not languages:
         return []
@@ -166,23 +166,23 @@ def search_lexicon_entries(
         for code in languages:
             rows = session.execute(
                 select(
-                    LexiconEntry.lemma,
-                    LexiconEntry.lemma_hash,
-                    LexiconEntry.pos,
-                    LexiconEntry.definition,
+                    DictionaryEntry.lemma,
+                    DictionaryEntry.lemma_hash,
+                    DictionaryEntry.pos,
+                    DictionaryEntry.definition,
                 )
                 .where(
-                    LexiconEntry.language_code == code,
-                    LexiconEntry.sense_rank == 0,
+                    DictionaryEntry.language_code == code,
+                    DictionaryEntry.sense_rank == 0,
                     or_(
-                        LexiconEntry.lemma == normalized,
-                        LexiconEntry.lemma.startswith(normalized, autoescape=True),
+                        DictionaryEntry.lemma == normalized,
+                        DictionaryEntry.lemma.startswith(normalized, autoescape=True),
                     ),
                 )
                 .order_by(
-                    case((LexiconEntry.lemma == normalized, 0), else_=1),
-                    LexiconEntry.lemma,
-                    LexiconEntry.pos,
+                    case((DictionaryEntry.lemma == normalized, 0), else_=1),
+                    DictionaryEntry.lemma,
+                    DictionaryEntry.pos,
                 )
                 .limit(limit * 12)
             ).all()
@@ -202,7 +202,7 @@ def search_lexicon_entries(
                 if row.lemma == normalized:
                     group["exact"] = True
     except SQLAlchemyError:
-        logger.warning("Lexicon search is unavailable; returning no definitions.")
+        logger.warning("Dictionary search is unavailable; returning no definitions.")
         return []
 
     results = []
@@ -232,7 +232,7 @@ def search_lexicon_entries(
     return results[:limit]
 
 
-def _source_payload(source: LexiconSource) -> dict:
+def _source_payload(source: DictionarySource) -> dict:
     return {
         "name": source.name,
         "label": SOURCE_LABELS.get(source.name, source.name),

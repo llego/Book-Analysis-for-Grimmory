@@ -329,7 +329,7 @@ def ui_origin():
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
              distinctive=None, word_results=None, word_profile=None, languages=None,
-             lexicon_languages=None, diversity=None, latest_total_words=None):
+             dictionary_languages=None, diversity=None, latest_total_words=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -353,9 +353,9 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             payload = {"batch": None}
         elif path == "/api/words/search":
             payload = {"results": WORDS_RESULTS if word_results is None else word_results}
-        elif path == "/api/lexicon/languages":
+        elif path == "/api/dictionary/languages":
             payload = {
-                "languages": [] if lexicon_languages is None else lexicon_languages
+                "languages": [] if dictionary_languages is None else dictionary_languages
             }
         elif path == "/api/words/profile":
             if word_profile is None:

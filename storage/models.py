@@ -251,12 +251,12 @@ class DistinctiveBaselineWord(Base):
     )
 
 
-class LexiconSource(Base):
+class DictionarySource(Base):
     """One imported dictionary source for one analysis language."""
 
-    __tablename__ = "lexicon_source"
+    __tablename__ = "dictionary_source"
     __table_args__ = (
-        UniqueConstraint("language_code", name="uq_lexicon_source_language"),
+        UniqueConstraint("language_code", name="uq_dictionary_source_language"),
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
     )
 
@@ -273,10 +273,10 @@ class LexiconSource(Base):
     )
 
 
-class LexiconEntry(Base):
+class DictionaryEntry(Base):
     """A dictionary definition for one lemma, part of speech, and sense order."""
 
-    __tablename__ = "lexicon_entry"
+    __tablename__ = "dictionary_entry"
     __table_args__ = (
         UniqueConstraint(
             "source_id",
@@ -284,16 +284,16 @@ class LexiconEntry(Base):
             "lemma_hash",
             "pos",
             "sense_rank",
-            name="uq_lexicon_entry_sense",
+            name="uq_dictionary_entry_sense",
         ),
         Index(
-            "ix_lexicon_entry_lookup",
+            "ix_dictionary_entry_lookup",
             "language_code",
             "lemma_hash",
             "sense_rank",
         ),
         Index(
-            "ix_lexicon_entry_lemma",
+            "ix_dictionary_entry_lemma",
             "language_code",
             "lemma",
             mysql_length={"lemma": 191},
@@ -303,7 +303,7 @@ class LexiconEntry(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     source_id: Mapped[int] = mapped_column(
-        ForeignKey("lexicon_source.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("dictionary_source.id", ondelete="CASCADE"), nullable=False
     )
     language_code: Mapped[str] = mapped_column(String(16), nullable=False)
     lemma: Mapped[str] = mapped_column(Text, nullable=False)

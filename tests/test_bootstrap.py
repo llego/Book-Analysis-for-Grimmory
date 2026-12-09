@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from urllib.parse import quote
 
 import pytest
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
@@ -101,3 +102,29 @@ def test_bootstrap_error_is_actionable_without_logging_passwords(monkeypatch, ca
     assert "Check ANALYSIS_DATABASE_URL and ANALYSIS_DB_ADMIN_URL" in caplog.text
     assert password not in caplog.text
     assert encoded_password not in caplog.text
+
+
+def test_adopts_legacy_dictionary_revision_names(tmp_path):
+    legacy_revision, current_revision = next(
+        iter(bootstrap.LEGACY_ALEMBIC_REVISIONS.items())
+    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'revisions.db'}")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE alembic_version "
+            "(version_num VARCHAR(32) NOT NULL)"
+        ))
+        connection.execute(
+            text(
+                "INSERT INTO alembic_version (version_num) "
+                "VALUES (:version)"
+            ),
+            {"version": legacy_revision},
+        )
+
+    bootstrap._adopt_legacy_revision_names(str(engine.url))
+
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one() == current_revision

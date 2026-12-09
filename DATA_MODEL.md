@@ -114,7 +114,7 @@ erDiagram
         float rate_sum
     }
 
-    LEXICON_SOURCE {
+    DICTIONARY_SOURCE {
         int id PK
         string language_code UK
         string name
@@ -126,7 +126,7 @@ erDiagram
         datetime imported_at
     }
 
-    LEXICON_ENTRY {
+    DICTIONARY_ENTRY {
         int id PK
         int source_id FK
         string language_code
@@ -151,7 +151,7 @@ erDiagram
     BOOK_WORD ||--o{ BOOK_WORD_FORM : counts
     WORD_FORM ||--o{ BOOK_WORD_FORM : observed_as
     DISTINCTIVE_BASELINE ||--o{ DISTINCTIVE_BASELINE_WORD : summarizes
-    LEXICON_SOURCE ||--o{ LEXICON_ENTRY : supplies
+    DICTIONARY_SOURCE ||--o{ DICTIONARY_ENTRY : supplies
 ```
 
 ## Keys and interpretation
@@ -191,11 +191,11 @@ erDiagram
   the number of books containing it and the sum of their per-10,000-word rates.
   Rows are derived from `book_word_form`; they do not store excerpts or per-book
   distinctive-word decisions.
-- `lexicon_source` records one imported dictionary source per analysis language:
+- `dictionary_source` records one imported dictionary source per analysis language:
   its name, bundled data version, license and attribution links, entry count, and
   import timestamp. The startup importer skips an unchanged version and replaces
   a changed language in one transaction.
-- `lexicon_entry` stores dictionary definitions independently of analyzed books.
+- `dictionary_entry` stores dictionary definitions independently of analyzed books.
   Its lookup key is `(language_code, lemma_hash)`, matching the normalized lemma
   hash used by `word`; the unique key includes source, part of speech, and sense
   rank. Definitions are not deleted when an analysis run is replaced.

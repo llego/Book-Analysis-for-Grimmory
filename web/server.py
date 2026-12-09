@@ -571,18 +571,18 @@ async def search_saved_words(
     return {"results": results}
 
 
-@app.get("/api/lexicon/languages")
-async def get_lexicon_languages():
+@app.get("/api/dictionary/languages")
+async def get_dictionary_languages():
     try:
         repository = get_analysis_repository()
-        languages = await asyncio.to_thread(repository.lexicon_languages)
+        languages = await asyncio.to_thread(repository.dictionary_languages)
     except AnalysisDatabaseConfigurationError as exc:
         raise HTTPException(
             status_code=503,
             detail="Analysis storage is not configured for the separate companion database.",
         ) from exc
     except Exception as exc:
-        logger.warning("Could not read lexicon languages")
+        logger.warning("Could not read dictionary languages")
         raise HTTPException(
             status_code=503,
             detail="Dictionary language data is unavailable.",

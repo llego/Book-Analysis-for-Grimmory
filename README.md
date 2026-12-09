@@ -40,7 +40,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
-English definitions come from Princeton WordNet 3.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/lexicons.md](docs/lexicons.md) for source versions, attribution, and licensing.
+English definitions come from Princeton WordNet 3.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md) for source versions, attribution, and licensing.
 
 ## Performance
 
@@ -220,4 +220,4 @@ The application source code is MIT.
 
 The bundled word-definition data has separate terms: English definitions come
 from Princeton WordNet 3.0, and Swedish and Finnish definitions come from
-Wiktionary under CC BY-SA 4.0. See [docs/lexicons.md](docs/lexicons.md).
+Wiktionary under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md).

@@ -1689,7 +1689,7 @@
         const count = Number(entry.books) || 0;
         const details = [];
         if (count) details.push(`${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`);
-        if (entry.lexicon) details.push("definitions");
+        if (entry.dictionary) details.push("definitions");
         options.push({
           value: entry.language,
           text: label,
@@ -1715,12 +1715,12 @@
     async function loadWordLanguages() {
       if (wordLanguagesLoaded) return;
       wordLanguagesLoaded = true;
-      const [zipfResult, lexiconResult] = await Promise.allSettled([
+      const [zipfResult, dictionaryResult] = await Promise.allSettled([
         api("/api/library/zipf"),
-        api("/api/lexicon/languages"),
+        api("/api/dictionary/languages"),
       ]);
-      if (zipfResult.status === "rejected" && lexiconResult.status === "rejected") {
-        const error = zipfResult.reason || lexiconResult.reason;
+      if (zipfResult.status === "rejected" && dictionaryResult.status === "rejected") {
+        const error = zipfResult.reason || dictionaryResult.reason;
         wordLanguagesLoaded = false;
         wordLanguageFieldset.disabled = true;
         wordSearch.disabled = false;
@@ -1736,23 +1736,23 @@
           const merged = {
             ...entry,
             books: Number(entry.books) || 0,
-            lexicon: false,
+            dictionary: false,
           };
           languages.push(merged);
           byCode.set(merged.language, merged);
         }
       }
-      if (lexiconResult.status === "fulfilled") {
-        for (const entry of (lexiconResult.value.languages || [])) {
+      if (dictionaryResult.status === "fulfilled") {
+        for (const entry of (dictionaryResult.value.languages || [])) {
           if (!entry.language) continue;
           const existing = byCode.get(entry.language);
           if (existing) {
-            existing.lexicon = true;
+            existing.dictionary = true;
           } else {
             const merged = {
               language: entry.language,
               books: 0,
-              lexicon: true,
+              dictionary: true,
               name: entry.name,
               entry_count: entry.entry_count,
             };
@@ -2204,7 +2204,7 @@
       const senses = Array.isArray(data.senses) ? data.senses : [];
       if (!senses.length) {
         wordDefinitionsStatus.textContent = data.reason
-          || "No definition was found for this word in the bundled lexicon.";
+          || "No definition was found for this word in the bundled dictionary.";
       }
       for (const sense of senses) {
         const item = document.createElement("li");
@@ -3710,8 +3710,8 @@
       distinctive_baseline_word: "Per-lemma peer statistics used to mark distinctive words.",
       library_analysis_batch: "Library analysis jobs, modes, scan counts, and status.",
       library_analysis_item: "Per-book checkpoints and outcomes for library jobs.",
-      lexicon_entry: "Imported dictionary definitions by language, lemma, and part of speech.",
-      lexicon_source: "Imported dictionary sources, versions, licenses, and entry counts.",
+      dictionary_entry: "Imported dictionary definitions by language, lemma, and part of speech.",
+      dictionary_source: "Imported dictionary sources, versions, licenses, and entry counts.",
       word: "Canonical lemmas by language and part of speech.",
       word_form: "Normalized surface forms observed for a lemma.",
     };

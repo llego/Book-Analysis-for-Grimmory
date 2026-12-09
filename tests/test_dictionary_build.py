@@ -1,4 +1,4 @@
-"""Lexicon build parser and seed checks."""
+"""Dictionary build parser and seed checks."""
 
 from html import escape
 import json
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import scripts.build_lexicons as builder
+import scripts.build_dictionaries as builder
 from storage.normalization import normalize_term, term_hash
 
 
@@ -208,8 +208,8 @@ def test_build_seed_writes_compressed_records_and_metadata(tmp_path):
 #rakennus, jossa ihmiset asuvat
 """),
     ), encoding="utf-8")
-    output = tmp_path / "lexicon.jsonl.xz"
-    meta_path = tmp_path / "lexicon-meta.json"
+    output = tmp_path / "dictionary.jsonl.xz"
+    meta_path = tmp_path / "dictionary-meta.json"
 
     metadata = builder.build_seed(
         output=output,

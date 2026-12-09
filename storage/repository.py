@@ -31,7 +31,7 @@ from storage.distinctive import (
     rebuild_distinctive_baselines,
     term_hash as _term_hash,
 )
-from storage.lexicon import list_lexicon_languages
+from storage.dictionary import list_dictionary_languages
 from storage.word_index import (
     get_word_profile,
     library_word_index,
@@ -704,10 +704,10 @@ class AnalysisRepository:
                 limit=limit,
             )
 
-    def lexicon_languages(self) -> list[dict]:
+    def dictionary_languages(self) -> list[dict]:
         """Return the languages that have imported dictionary definitions."""
         with self._sessions() as session:
-            return list_lexicon_languages(session)
+            return list_dictionary_languages(session)
 
     def get_word_profile(self, language: str, lemma: str) -> dict | None:
         """Return saved statistics for one lemma in one analysis language."""

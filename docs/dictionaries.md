@@ -1,7 +1,7 @@
 # Bundled word definitions
 
 The companion ships a compact dictionary seed that is imported into the
-`lexicon_source` and `lexicon_entry` tables in the companion-owned
+`dictionary_source` and `dictionary_entry` tables in the companion-owned
 `grimmory_book_analysis` schema. The feature is offline: the app never sends
 library words to a third-party dictionary service.
 
@@ -14,7 +14,7 @@ library words to a third-party dictionary service.
 | Finnish | Finnish Wiktionary (`fi.wiktionary.org`) | 2026-12-01 dump | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
 The Swedish and Finnish definition text is derived from Wiktionary
-contributors and is distributed under CC BY-SA 4.0. The imported lexicon rows
+contributors and is distributed under CC BY-SA 4.0. The imported dictionary rows
 remain available under that license; the application source code remains under
 the repository's MIT license. If a database dump or the bundled seed is
 redistributed, keep the attribution and license notice with it.
@@ -63,39 +63,39 @@ subset used by those lines, and adds WordNet senses. It skips inflected and
 derived form-of entries because the application looks definitions up by lemma.
 
 ```sh
-python scripts/build_lexicons.py \
-  --output /usr/local/share/lexicon/lexicon.jsonl.xz \
-  --meta /usr/local/share/lexicon/lexicon-meta.json \
+python scripts/build_dictionaries.py \
+  --output /usr/local/share/dictionary/dictionary.jsonl.xz \
+  --meta /usr/local/share/dictionary/dictionary-meta.json \
   --sv-date 20261201 \
   --fi-date 20261201
 ```
 
 The container image runs this during the Docker build. The raw dumps are not
 copied into the final image. The startup importer compares the seed version
-with `lexicon_source.version`; unchanged data is skipped and changed data is
+with `dictionary_source.version`; unchanged data is skipped and changed data is
 replaced in a per-language transaction. The seed version is derived from the
 record contents, so a changed dump, WordNet resource, or extraction rule
 triggers a fresh import automatically. The importer reads
-`/usr/local/share/lexicon/lexicon.jsonl.xz` and `lexicon-meta.json` by default;
-`LEXICON_DATA_PATH` and `LEXICON_META_PATH` override those paths for development
+`/usr/local/share/dictionary/dictionary.jsonl.xz` and `dictionary-meta.json` by default;
+`DICTIONARY_DATA_PATH` and `DICTIONARY_META_PATH` override those paths for development
 or a custom data image.
 
 To rebuild the seed locally, install the NLTK WordNet resource first:
 
 ```sh
 uv run python -m nltk.downloader -d "$NLTK_DATA" wordnet
-python scripts/build_lexicons.py --output /tmp/lexicon.jsonl.xz --meta /tmp/lexicon-meta.json
+python scripts/build_dictionaries.py --output /tmp/dictionary.jsonl.xz --meta /tmp/dictionary-meta.json
 ```
 
 To import it into an existing analysis database:
 
 ```sh
 docker compose exec analysis \
-  python -m storage.lexicon_import --data /usr/local/share/lexicon/lexicon.jsonl.xz
+  python -m storage.dictionary_import --data /usr/local/share/dictionary/dictionary.jsonl.xz
 ```
 
 Use `--force` to reimport even when the saved version matches, for example
-after manually clearing the lexicon tables. Use `--strict` to make a failed
+after manually clearing the dictionary tables. Use `--strict` to make a failed
 import return a nonzero exit code instead of leaving the app running without
 definitions.
 
@@ -109,8 +109,8 @@ examples/synonyms, and source attribution, but without library statistics,
 Zipf, book, or form panels. The language chips also include languages that only
 have imported definitions.
 
-The search index is `lexicon_entry (language_code, lemma prefix)`, created by
-migration `0006_lexicon_search_index`; it avoids scanning the full dictionary for
+The search index is `dictionary_entry (language_code, lemma prefix)`, created by
+migration `0006_dictionary_search_index`; it avoids scanning the full dictionary for
 each search.
 
 ## Interpretation

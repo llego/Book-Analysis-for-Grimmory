@@ -23,15 +23,15 @@ RUN python -m nltk.downloader -d "$NLTK_DATA" \
 # and its metadata are shipped and imported into MariaDB at startup.
 ARG SVWIKTIONARY_DATE=20261201
 ARG FIWIKTIONARY_DATE=20261201
-RUN --mount=type=bind,source=scripts/build_lexicons.py,target=/tmp/build_lexicons.py \
-    python /tmp/build_lexicons.py \
-      --output /usr/local/share/lexicon/lexicon.jsonl.xz \
-      --meta /usr/local/share/lexicon/lexicon-meta.json \
+RUN --mount=type=bind,source=scripts/build_dictionaries.py,target=/tmp/build_dictionaries.py \
+    python /tmp/build_dictionaries.py \
+      --output /usr/local/share/dictionary/dictionary.jsonl.xz \
+      --meta /usr/local/share/dictionary/dictionary-meta.json \
       --sv-date "$SVWIKTIONARY_DATE" \
       --fi-date "$FIWIKTIONARY_DATE" \
-      --download-dir /tmp/lexicon-download \
-    && rm -rf /tmp/lexicon-download
-COPY docs/lexicons.md /usr/local/share/lexicon/NOTICE
+      --download-dir /tmp/dictionary-download \
+    && rm -rf /tmp/dictionary-download
+COPY docs/dictionaries.md /usr/local/share/dictionary/NOTICE
 
 COPY analyzer/ ./analyzer/
 COPY integrations/ ./integrations/

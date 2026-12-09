@@ -1,4 +1,4 @@
-"""Lexicon import, lookup, and word-profile integration checks."""
+"""Dictionary import, lookup, and word-profile integration checks."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from storage.lexicon import get_definitions, list_lexicon_languages
-from storage.lexicon_import import import_lexicons
-from storage.models import Base, LexiconEntry, LexiconSource
+from storage.dictionary import get_definitions, list_dictionary_languages
+from storage.dictionary_import import import_dictionaries
+from storage.models import Base, DictionaryEntry, DictionarySource
 from storage.normalization import normalize_term, term_hash
 from tests.test_storage import make_repository
 from tests.test_word_index import save_book
 
 
 def make_sessions(tmp_path: Path) -> sessionmaker[Session]:
-    engine = create_engine(f"sqlite:///{tmp_path / 'lexicon-test.db'}")
+    engine = create_engine(f"sqlite:///{tmp_path / 'dictionary-test.db'}")
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -63,7 +63,7 @@ def write_seed(
     records: list[dict],
     languages: tuple[str, ...] = ("sv", "fi"),
 ) -> tuple[Path, Path]:
-    data_path = tmp_path / "lexicon.jsonl.xz"
+    data_path = tmp_path / "dictionary.jsonl.xz"
     with lzma.open(data_path, "wt", encoding="utf-8") as handle:
         for item in records:
             handle.write(json.dumps(item, ensure_ascii=False) + "\n")
@@ -71,7 +71,7 @@ def write_seed(
         language: sum(1 for item in records if item["language"] == language)
         for language in languages
     }
-    meta_path = tmp_path / "lexicon-meta.json"
+    meta_path = tmp_path / "dictionary-meta.json"
     meta_path.write_text(json.dumps({
         "version": version,
         "sources": [
@@ -93,10 +93,10 @@ def add_definition(
     name: str | None = None,
 ) -> None:
     source = session.execute(
-        select(LexiconSource).where(LexiconSource.language_code == language)
+        select(DictionarySource).where(DictionarySource.language_code == language)
     ).scalar_one_or_none()
     if source is None:
-        source = LexiconSource(
+        source = DictionarySource(
             language_code=language,
             name=name or f"{language}.wiktionary",
             version="test",
@@ -107,7 +107,7 @@ def add_definition(
         )
         session.add(source)
         session.flush()
-    session.add(LexiconEntry(
+    session.add(DictionaryEntry(
         source_id=source.id,
         language_code=language,
         lemma=normalize_term(lemma),
@@ -134,21 +134,21 @@ def test_import_is_version_gated_and_replaces_changed_languages(tmp_path):
         ],
     )
 
-    first = import_lexicons(
+    first = import_dictionaries(
         sessions=sessions, data_path=data_path, meta_path=meta_path
     )
     assert first["imported"] == {"sv": 2, "fi": 1}
     assert first["skipped"] == []
 
     with sessions() as session:
-        sources = session.execute(select(LexiconSource)).scalars().all()
+        sources = session.execute(select(DictionarySource)).scalars().all()
         assert {source.language_code for source in sources} == {"sv", "fi"}
         assert all(source.version == "v1" for source in sources)
         assert session.execute(
-            select(func.count(LexiconEntry.id))
+            select(func.count(DictionaryEntry.id))
         ).scalar_one() == 3
 
-    second = import_lexicons(
+    second = import_dictionaries(
         sessions=sessions, data_path=data_path, meta_path=meta_path
     )
     assert second["imported"] == {}
@@ -162,23 +162,23 @@ def test_import_is_version_gated_and_replaces_changed_languages(tmp_path):
             record("fi", "talo", "asuinrakennus"),
         ],
     )
-    third = import_lexicons(
+    third = import_dictionaries(
         sessions=sessions, data_path=data_path, meta_path=meta_path
     )
     assert third["imported"] == {"sv": 1, "fi": 1}
     with sessions() as session:
         source = session.execute(
-            select(LexiconSource).where(LexiconSource.language_code == "sv")
+            select(DictionarySource).where(DictionarySource.language_code == "sv")
         ).scalar_one()
         assert source.version == "v2"
         assert session.execute(
-            select(LexiconEntry.definition).where(
-                LexiconEntry.language_code == "sv",
-                LexiconEntry.lemma_hash == term_hash("hund"),
+            select(DictionaryEntry.definition).where(
+                DictionaryEntry.language_code == "sv",
+                DictionaryEntry.lemma_hash == term_hash("hund"),
             )
         ).scalar_one() == "en hund"
 
-    forced = import_lexicons(
+    forced = import_dictionaries(
         sessions=sessions, data_path=data_path, meta_path=meta_path, force=True
     )
     assert forced["imported"] == {"sv": 1, "fi": 1}
@@ -192,7 +192,7 @@ def test_import_rolls_back_a_language_when_the_seed_is_invalid(tmp_path):
         records=[record("sv", "hund", "ett djur")],
         languages=("sv",),
     )
-    import_lexicons(sessions=sessions, data_path=data_path, meta_path=meta_path)
+    import_dictionaries(sessions=sessions, data_path=data_path, meta_path=meta_path)
 
     with lzma.open(data_path, "wt", encoding="utf-8") as handle:
         handle.write("not json\n")
@@ -207,22 +207,22 @@ def test_import_rolls_back_a_language_when_the_seed_is_invalid(tmp_path):
         ],
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid JSON"):
-        import_lexicons(
+        import_dictionaries(
             sessions=sessions, data_path=data_path, meta_path=meta_path
         )
 
     with sessions() as session:
-        source = session.execute(select(LexiconSource)).scalar_one()
+        source = session.execute(select(DictionarySource)).scalar_one()
         assert source.version == "v1"
         assert session.execute(
-            select(LexiconEntry.definition)
+            select(DictionaryEntry.definition)
         ).scalar_one() == "ett djur"
 
 
 def test_import_requires_the_seed_files(tmp_path):
     sessions = make_sessions(tmp_path)
     with pytest.raises(FileNotFoundError, match="metadata"):
-        import_lexicons(
+        import_dictionaries(
             sessions=sessions,
             data_path=tmp_path / "absent.xz",
             meta_path=tmp_path / "absent.json",
@@ -237,7 +237,7 @@ def test_import_keeps_previous_data_when_a_language_has_no_records(tmp_path):
         records=[record("sv", "hund", "ett djur")],
         languages=("sv",),
     )
-    import_lexicons(sessions=sessions, data_path=data_path, meta_path=meta_path)
+    import_dictionaries(sessions=sessions, data_path=data_path, meta_path=meta_path)
 
     data_path, meta_path = write_seed(
         tmp_path,
@@ -245,17 +245,17 @@ def test_import_keeps_previous_data_when_a_language_has_no_records(tmp_path):
         records=[record("fi", "talo", "rakennus")],
         languages=("sv",),
     )
-    result = import_lexicons(
+    result = import_dictionaries(
         sessions=sessions, data_path=data_path, meta_path=meta_path
     )
 
     assert result["imported"] == {}
     assert result["skipped"] == ["sv"]
     with sessions() as session:
-        source = session.execute(select(LexiconSource)).scalar_one()
+        source = session.execute(select(DictionarySource)).scalar_one()
         assert source.version == "v1"
         assert session.execute(
-            select(LexiconEntry.definition)
+            select(DictionaryEntry.definition)
         ).scalar_one() == "ett djur"
 
 
@@ -312,7 +312,7 @@ def test_definitions_truncate_large_sense_lists(tmp_path):
     assert result["senses"][0]["definition"] == "merkitys 0"
 
 
-def test_word_profile_includes_lexicon_definitions(tmp_path):
+def test_word_profile_includes_dictionary_definitions(tmp_path):
     repository, sessions = make_repository(tmp_path)
     save_book(repository, 1, [("lemon", "NOUN", {"lemon": 8})])
     with sessions() as session:
@@ -362,25 +362,25 @@ def test_word_profile_falls_back_to_a_definition_only_entry(tmp_path):
     assert repository.get_word_profile("en", "absent") is None
 
 
-def test_lexicon_languages_lists_imported_sources(tmp_path):
+def test_dictionary_languages_lists_imported_sources(tmp_path):
     sessions = make_sessions(tmp_path)
     with sessions() as session:
         add_definition(session, "en", "lemon", "citrus fruit", name="wordnet")
         add_definition(session, "sv", "hund", "ett djur")
 
     with sessions() as session:
-        languages = list_lexicon_languages(session)
+        languages = list_dictionary_languages(session)
 
     assert {item["language"] for item in languages} == {"en", "sv"}
     assert {item["name"] for item in languages} == {"wordnet", "sv.wiktionary"}
 
 
-def test_definitions_degrade_when_the_lexicon_tables_are_missing(tmp_path):
+def test_definitions_degrade_when_the_dictionary_tables_are_missing(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'old-schema.db'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
-    LexiconEntry.__table__.drop(engine)
-    LexiconSource.__table__.drop(engine)
+    DictionaryEntry.__table__.drop(engine)
+    DictionarySource.__table__.drop(engine)
 
     with sessions() as session:
         result = get_definitions(session, "sv", term_hash("hund"))

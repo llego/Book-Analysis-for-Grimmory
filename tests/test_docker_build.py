@@ -14,8 +14,8 @@ TOP_LEVEL_FILES = (
     "Dockerfile", "pyproject.toml", "uv.lock", "alembic.ini", "docker-entrypoint.sh",
 )
 BUILD_FILES = (
-    "scripts/build_lexicons.py",
-    "docs/lexicons.md",
+    "scripts/build_dictionaries.py",
+    "docs/dictionaries.md",
 )
 # Files inside the copied directories that the image does not need. Everything
 # else must be shipped: an asset added without an allowlist entry fails the test.

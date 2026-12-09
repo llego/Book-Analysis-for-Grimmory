@@ -1,8 +1,8 @@
-"""Import the bundled lexicon seed into the companion's MariaDB schema.
+"""Import the bundled dictionary seed into the companion's MariaDB schema.
 
 The seed is a compressed JSONL artifact built with
-``scripts/build_lexicons.py``. Import is version-gated per language: a normal
-restart compares the seed version with ``lexicon_source.version`` and skips
+``scripts/build_dictionaries.py``. Import is version-gated per language: a normal
+restart compares the seed version with ``dictionary_source.version`` and skips
 unchanged data. A changed version replaces one language's rows in a single
 transaction, so a failed import keeps the previous dictionary.
 """
@@ -26,14 +26,14 @@ from storage.config import (
     AnalysisDatabaseConfigurationError,
     validate_analysis_database_url,
 )
-from storage.models import LexiconEntry, LexiconSource
+from storage.models import DictionaryEntry, DictionarySource
 from storage.normalization import normalize_term, term_hash
 
 
-logger = logging.getLogger("storage.lexicon_import")
+logger = logging.getLogger("storage.dictionary_import")
 
-DEFAULT_DATA_PATH = Path("/usr/local/share/lexicon/lexicon.jsonl.xz")
-DEFAULT_META_PATH = Path("/usr/local/share/lexicon/lexicon-meta.json")
+DEFAULT_DATA_PATH = Path("/usr/local/share/dictionary/dictionary.jsonl.xz")
+DEFAULT_META_PATH = Path("/usr/local/share/dictionary/dictionary-meta.json")
 BATCH_SIZE = 2000
 MAX_EXAMPLES = 5
 MAX_SYNONYMS = 8
@@ -52,16 +52,16 @@ def _string_list(value: object, limit: int) -> list[str] | None:
 
 def _load_metadata(path: Path) -> dict:
     if not path.is_file():
-        raise FileNotFoundError(f"Lexicon metadata is missing: {path}")
+        raise FileNotFoundError(f"Dictionary metadata is missing: {path}")
     metadata = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(metadata, dict):
-        raise ValueError("Lexicon metadata must be a JSON object.")
+        raise ValueError("Dictionary metadata must be a JSON object.")
     version = str(metadata.get("version") or "").strip()
     if not version:
-        raise ValueError("Lexicon metadata has no version.")
+        raise ValueError("Dictionary metadata has no version.")
     sources = metadata.get("sources")
     if not isinstance(sources, list) or not sources:
-        raise ValueError("Lexicon metadata has no sources.")
+        raise ValueError("Dictionary metadata has no sources.")
     return metadata
 
 
@@ -95,7 +95,7 @@ def _entry_row(
     }
 
 
-def import_lexicons(
+def import_dictionaries(
     *,
     sessions: sessionmaker[Session],
     data_path: str | Path = DEFAULT_DATA_PATH,
@@ -108,22 +108,22 @@ def import_lexicons(
     meta_path = Path(meta_path)
     metadata = _load_metadata(meta_path)
     if not data_path.is_file():
-        raise FileNotFoundError(f"Lexicon data is missing: {data_path}")
+        raise FileNotFoundError(f"Dictionary data is missing: {data_path}")
     version = str(metadata["version"])
     imported: dict[str, int] = {}
     skipped: list[str] = []
 
     for specification in metadata["sources"]:
         if not isinstance(specification, dict):
-            raise ValueError("Lexicon source entries must be objects.")
+            raise ValueError("Dictionary source entries must be objects.")
         language = str(specification.get("language") or "").strip()
         name = str(specification.get("name") or "").strip()
         if not language or not name:
-            raise ValueError("Lexicon sources need a language and name.")
+            raise ValueError("Dictionary sources need a language and name.")
         with sessions() as session:
             existing = session.execute(
-                select(LexiconSource).where(
-                    LexiconSource.language_code == language
+                select(DictionarySource).where(
+                    DictionarySource.language_code == language
                 )
             ).scalar_one_or_none()
             if (
@@ -133,23 +133,23 @@ def import_lexicons(
             ):
                 skipped.append(language)
                 logger.info(
-                    "Lexicon %s is already at version %s; skipping.",
+                    "Dictionary %s is already at version %s; skipping.",
                     language,
                     version,
                 )
                 continue
 
             session.execute(
-                delete(LexiconEntry).where(
-                    LexiconEntry.language_code == language
+                delete(DictionaryEntry).where(
+                    DictionaryEntry.language_code == language
                 )
             )
             session.execute(
-                delete(LexiconSource).where(
-                    LexiconSource.language_code == language
+                delete(DictionarySource).where(
+                    DictionarySource.language_code == language
                 )
             )
-            source = LexiconSource(
+            source = DictionarySource(
                 language_code=language,
                 name=name,
                 version=version,
@@ -192,7 +192,7 @@ def import_lexicons(
                             continue
                         batch.append(row)
                         if len(batch) >= BATCH_SIZE:
-                            session.execute(insert(LexiconEntry), batch)
+                            session.execute(insert(DictionaryEntry), batch)
                             inserted += len(batch)
                             batch.clear()
                             if inserted % 100000 == 0:
@@ -203,16 +203,16 @@ def import_lexicons(
                                 )
             except lzma.LZMAError as exc:
                 raise ValueError(
-                    f"Lexicon data is not a valid xz file: {data_path}"
+                    f"Dictionary data is not a valid xz file: {data_path}"
                 ) from exc
             if batch:
-                session.execute(insert(LexiconEntry), batch)
+                session.execute(insert(DictionaryEntry), batch)
                 inserted += len(batch)
 
             if inserted == 0:
                 session.rollback()
                 logger.warning(
-                    "Lexicon %s has no definitions in the seed; keeping the previous data.",
+                    "Dictionary %s has no definitions in the seed; keeping the previous data.",
                     language,
                 )
                 skipped.append(language)
@@ -245,14 +245,14 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s — %(message)s",
     )
     data_path = args.data or Path(
-        os.environ.get("LEXICON_DATA_PATH", DEFAULT_DATA_PATH)
+        os.environ.get("DICTIONARY_DATA_PATH", DEFAULT_DATA_PATH)
     )
     meta_path = args.meta or Path(
-        os.environ.get("LEXICON_META_PATH", DEFAULT_META_PATH)
+        os.environ.get("DICTIONARY_META_PATH", DEFAULT_META_PATH)
     )
     if not data_path.is_file() or not meta_path.is_file():
         logger.warning(
-            "Lexicon seed is unavailable (%s, %s); word definitions are disabled.",
+            "Dictionary seed is unavailable (%s, %s); word definitions are disabled.",
             data_path,
             meta_path,
         )
@@ -260,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
 
     database_url = (args.database_url or os.environ.get("ANALYSIS_DATABASE_URL") or "").strip()
     if not database_url:
-        logger.error("ANALYSIS_DATABASE_URL is required to import lexicons.")
+        logger.error("ANALYSIS_DATABASE_URL is required to import dictionaries.")
         return 1 if args.strict else 0
     try:
         validate_analysis_database_url(database_url)
@@ -271,14 +271,14 @@ def main(argv: list[str] | None = None) -> int:
     engine = create_engine(database_url, pool_pre_ping=True, pool_recycle=1800)
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
     try:
-        result = import_lexicons(
+        result = import_dictionaries(
             sessions=sessions,
             data_path=data_path,
             meta_path=meta_path,
             force=args.force,
         )
         logger.info(
-            "Lexicon import complete: %s imported, %s skipped, version %s.",
+            "Dictionary import complete: %s imported, %s skipped, version %s.",
             result["imported"],
             result["skipped"],
             result["version"],
@@ -290,11 +290,11 @@ def main(argv: list[str] | None = None) -> int:
             else ""
         )
         logger.error(
-            "Lexicon import failed (%s)%s; saved definitions were left unchanged.",
+            "Dictionary import failed (%s)%s; saved definitions were left unchanged.",
             type(exc).__name__,
             detail,
         )
-        logger.debug("Lexicon import traceback", exc_info=True)
+        logger.debug("Dictionary import traceback", exc_info=True)
         if args.strict:
             return 1
         return 0

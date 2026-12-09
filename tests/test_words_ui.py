@@ -181,7 +181,7 @@ def test_definition_only_profile_loads_from_direct_url(browser_page):
         page,
         path="/words?lemma=lemur&language=en",
         word_profile=DEFINITION_ONLY_PROFILE,
-        lexicon_languages=[
+        dictionary_languages=[
             {"language": "en", "name": "wordnet", "entry_count": 206918},
         ],
     )
@@ -198,7 +198,7 @@ def test_definition_only_profile_loads_from_direct_url(browser_page):
     expect(page.locator("#word-forms-section")).to_be_hidden()
 
 
-def test_words_search_uses_lexicon_languages_without_saved_analyses(browser_page):
+def test_words_search_uses_dictionary_languages_without_saved_analyses(browser_page):
     page = browser_page
     mock_app(
         page,
@@ -206,7 +206,7 @@ def test_words_search_uses_lexicon_languages_without_saved_analyses(browser_page
         languages=[],
         word_results=[DEFINITION_ONLY_RESULT],
         word_profile=DEFINITION_ONLY_PROFILE,
-        lexicon_languages=[
+        dictionary_languages=[
             {"language": "en", "name": "wordnet", "entry_count": 206918},
         ],
     )
@@ -223,14 +223,14 @@ def test_words_search_uses_lexicon_languages_without_saved_analyses(browser_page
     )
 
 
-def test_words_search_shows_definition_only_lexicon_entries(browser_page):
+def test_words_search_shows_definition_only_dictionary_entries(browser_page):
     page = browser_page
     mock_app(
         page,
         path="/words",
         word_results=[DEFINITION_ONLY_RESULT],
         word_profile=DEFINITION_ONLY_PROFILE,
-        lexicon_languages=[
+        dictionary_languages=[
             {"language": "en", "name": "wordnet", "entry_count": 206918},
         ],
     )

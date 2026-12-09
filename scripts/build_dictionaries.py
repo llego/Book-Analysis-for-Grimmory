@@ -34,7 +34,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 
-LOGGER = logging.getLogger("build_lexicons")
+LOGGER = logging.getLogger("build_dictionaries")
 
 BUILDER_VERSION = "1"
 DEFAULT_SV_DATE = "20261201"
@@ -44,7 +44,7 @@ MAX_EXAMPLES = 5
 MAX_SYNONYMS = 8
 DOWNLOAD_TIMEOUT_SECONDS = 300
 USER_AGENT = (
-    "BookAnalysisLexiconBuilder/1.0 "
+    "BookAnalysisDictionaryBuilder/1.0 "
     "(https://github.com/llego/Book-Analysis-for-Grimmory)"
 )
 
@@ -585,8 +585,8 @@ def build_seed(
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("lexicon.jsonl.xz"))
-    parser.add_argument("--meta", type=Path, default=Path("lexicon-meta.json"))
+    parser.add_argument("--output", type=Path, default=Path("dictionary.jsonl.xz"))
+    parser.add_argument("--meta", type=Path, default=Path("dictionary-meta.json"))
     parser.add_argument("--download-dir", type=Path, default=None)
     parser.add_argument("--sv-dump", type=Path)
     parser.add_argument("--fi-dump", type=Path)
@@ -607,7 +607,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.WARNING if args.quiet else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s — %(message)s",
     )
-    download_dir = args.download_dir or Path(tempfile.gettempdir()) / "lexicon-dumps"
+    download_dir = args.download_dir or Path(tempfile.gettempdir()) / "dictionary-dumps"
     sv_dump = args.sv_dump
     fi_dump = args.fi_dump
     try:
@@ -630,7 +630,7 @@ def main(argv: list[str] | None = None) -> int:
             progress=not args.quiet,
         )
     except Exception as exc:
-        LOGGER.error("Lexicon build failed: %s", exc)
+        LOGGER.error("Dictionary build failed: %s", exc)
         return 1
     return 0
 

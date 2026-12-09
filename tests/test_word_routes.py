@@ -57,13 +57,13 @@ def test_word_profile_returns_saved_statistics(monkeypatch):
     assert result["lemma"] == "lemon"
 
 
-def test_lexicon_languages_returns_imported_sources(monkeypatch):
+def test_dictionary_languages_returns_imported_sources(monkeypatch):
     class FakeRepository:
-        def lexicon_languages(self):
+        def dictionary_languages(self):
             return [{"language": "en", "name": "wordnet", "entry_count": 206918}]
 
     monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
-    result = asyncio.run(server.get_lexicon_languages())
+    result = asyncio.run(server.get_dictionary_languages())
 
     assert result["languages"] == [
         {"language": "en", "name": "wordnet", "entry_count": 206918}
@@ -110,7 +110,7 @@ def test_word_profile_returns_404_for_missing_lemma(monkeypatch):
     assert "No saved analysis or dictionary definition" in exc_info.value.detail
 
 
-@pytest.mark.parametrize("route", ["search", "profile", "lexicon"])
+@pytest.mark.parametrize("route", ["search", "profile", "dictionary"])
 def test_word_routes_hide_storage_errors(monkeypatch, route):
     class BrokenRepository:
         def search_words(self, _query, **_kwargs):
@@ -119,7 +119,7 @@ def test_word_routes_hide_storage_errors(monkeypatch, route):
         def get_word_profile(self, _language, _lemma):
             raise RuntimeError("sensitive database details")
 
-        def lexicon_languages(self):
+        def dictionary_languages(self):
             raise RuntimeError("sensitive database details")
 
     monkeypatch.setattr(server, "get_analysis_repository", lambda: BrokenRepository())
@@ -129,7 +129,7 @@ def test_word_routes_hide_storage_errors(monkeypatch, route):
         elif route == "profile":
             asyncio.run(server.get_saved_word_profile(language="en", lemma="lemon"))
         else:
-            asyncio.run(server.get_lexicon_languages())
+            asyncio.run(server.get_dictionary_languages())
 
     assert exc_info.value.status_code == 503
     assert "sensitive" not in exc_info.value.detail

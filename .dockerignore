@@ -32,7 +32,7 @@ migrations/versions/**
 !migrations/versions/*.py
 !scripts/
 scripts/**
-!scripts/build_lexicons.py
+!scripts/build_dictionaries.py
 !docs/
 docs/**
-!docs/lexicons.md
+!docs/dictionaries.md

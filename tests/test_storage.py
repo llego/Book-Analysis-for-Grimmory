@@ -178,7 +178,7 @@ def save_zipf_book(repository, book_id, counts, *, language="en", total_words=No
     )
 
 
-def test_persists_full_lexicon_forms_results_and_author_link(tmp_path):
+def test_persists_full_word_index_forms_results_and_author_link(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
     progress_updates = []
@@ -294,7 +294,7 @@ def test_reanalysis_replaces_old_result_and_reuses_canonical_words(tmp_path):
         assert session.get(AnalysisRun, second_run) is not None
 
 
-def test_reanalysis_removes_only_unreferenced_lexicon_and_authors(tmp_path):
+def test_reanalysis_removes_only_unreferenced_word_index_and_authors(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
     original = repository.persist_analysis(
@@ -308,11 +308,11 @@ def test_reanalysis_removes_only_unreferenced_lexicon_and_authors(tmp_path):
         "id": 17, "title": "Replacement", "language": "fi",
         "author_records": [{"id": "author-8", "name": "New Author"}],
     }
-    new_lexicon = [{"lemma": "uusisana", "pos": "UNKNOWN", "count": 1,
+    new_word_index = [{"lemma": "uusisana", "pos": "UNKNOWN", "count": 1,
                     "forms": [{"form": "uusisana", "count": 1}]}]
     repository.persist_analysis(
         book=replacement, source_sha256="c" * 64,
-        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_lexicon,
+        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_word_index,
     )
     with sessions() as session:
         assert session.get(AnalysisRun, original) is None
@@ -322,7 +322,7 @@ def test_reanalysis_removes_only_unreferenced_lexicon_and_authors(tmp_path):
     # Once the other book is replaced, its old vocabulary and author are unused.
     repository.persist_analysis(
         book={**replacement, "id": 18}, source_sha256="d" * 64,
-        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_lexicon,
+        analysis_payload={"statistics": {"total_words": 1}}, lexical_index=new_word_index,
     )
     with sessions() as session:
         assert session.scalar(select(Word.id).where(Word.lemma == "talo")) is None
@@ -331,7 +331,7 @@ def test_reanalysis_removes_only_unreferenced_lexicon_and_authors(tmp_path):
         assert session.scalar(select(Word.id).where(Word.lemma == "uusisana")) is not None
 
 
-def test_failed_reanalysis_restores_previous_result_and_lexicon(tmp_path):
+def test_failed_reanalysis_restores_previous_result_and_word_index(tmp_path):
     repository, sessions = make_repository(tmp_path)
     book, payload, lexical_index = sample_analysis()
     previous = repository.persist_analysis(
