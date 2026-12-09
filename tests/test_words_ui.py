@@ -19,6 +19,7 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     words_tab = page.get_by_role("tab", name="Words")
     expect(words_tab).to_have_attribute("aria-selected", "true")
     expect(page.locator("#panel-words")).to_be_visible()
+    expect(page.locator("#words-heading")).to_have_count(0)
     expect(page.locator("#word-search")).to_be_enabled()
 
     page.locator("#word-search").fill("lem")
@@ -67,6 +68,9 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-books-table")).to_contain_text("✦ 3.5×")
     expect(page.locator("#word-forms thead th")).to_have_text(
         ["Form", "Occurrences", "Books"]
+    )
+    expect(page.locator("#word-forms-heading")).to_have_text(
+        "Word forms featured in library"
     )
     expect(page.locator("#word-forms")).not_to_contain_text("Filtered")
 
@@ -299,6 +303,10 @@ def test_book_word_links_open_word_statistics(browser_page):
     hold_distinctive_comparisons(page)
     mock_app(page, path="/books/1")
 
+    expect(page.locator("#choose-heading")).to_have_count(0)
+    expect(page.locator("#panel-analysis > section").first).to_have_attribute(
+        "aria-label", "Library"
+    )
     cloud_link = page.locator("#word-cloud a.word-cloud-term", has_text="alpha")
     expect(cloud_link).to_have_attribute("href", "/words?lemma=alpha&language=en")
     table_link = page.locator("#frequencies a.lemma-word-link", has_text="alpha")
