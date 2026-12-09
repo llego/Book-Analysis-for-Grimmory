@@ -269,6 +269,34 @@ def test_import_rolls_back_mid_stream_database_writes(tmp_path, monkeypatch):
         ).scalar_one() == "ett djur"
 
 
+def test_import_recomputes_lemma_hash_from_normalized_lemma(tmp_path):
+    sessions = make_sessions(tmp_path)
+    bad_hash = "0" * 64
+    data_path, meta_path = write_seed(
+        tmp_path,
+        version="v1",
+        records=[
+            {
+                **record("en", "lemur", "a small primate"),
+                "lemma_hash": bad_hash,
+            }
+        ],
+        languages=("en",),
+    )
+
+    import_dictionaries(
+        sessions=sessions, data_path=data_path, meta_path=meta_path
+    )
+
+    expected_hash = term_hash(normalize_term("lemur"))
+    with sessions() as session:
+        entry = session.execute(select(DictionaryEntry)).scalar_one()
+        assert entry.lemma_hash == expected_hash
+        assert entry.lemma_hash != bad_hash
+        definitions = get_definitions(session, "en", expected_hash)
+    assert definitions["senses"][0]["definition"] == "a small primate"
+
+
 def test_import_requires_the_seed_files(tmp_path):
     sessions = make_sessions(tmp_path)
     with pytest.raises(FileNotFoundError, match="metadata"):

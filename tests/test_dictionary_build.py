@@ -262,6 +262,8 @@ def test_build_seed_writes_compressed_records_and_metadata(tmp_path):
     assert [record["rank"] for record in records] == [0, 1]
     second_metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     assert second_metadata["version"] != metadata["version"]
+    assert {source["language"] for source in second_metadata["sources"]} == {"sv"}
+    assert {record["language"] for record in records} == {"sv"}
 
 
 def test_build_seed_requires_a_dump_when_not_skipped(tmp_path):

@@ -231,7 +231,7 @@ def search_dictionary_entries(
             # Exact dictionary entries can compete with saved matches, but
             # prefix-only dictionary entries sort after every saved match so
             # they do not push analyzed words out of a capped result list.
-            "_match_rank": 0 if group["exact"] else 5,
+            "_match_rank": 0 if group["exact"] else 6,
         })
     results.sort(key=lambda item: (
         item["_match_rank"],

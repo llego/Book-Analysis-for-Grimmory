@@ -77,7 +77,10 @@ def _entry_row(
     if not definition or not raw_lemma:
         return None
     normalized = normalize_term(raw_lemma)
-    lemma_hash = str(record.get("lemma_hash") or "").strip() or term_hash(normalized)
+    # Always derive the lookup key from the normalized lemma. The seed's hash
+    # is informational only; trusting it could make a record unsearchable if a
+    # producer used a different normalization step.
+    lemma_hash = term_hash(normalized)
     try:
         rank = int(record.get("rank") or 0)
     except (TypeError, ValueError):
