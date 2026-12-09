@@ -249,3 +249,68 @@ class DistinctiveBaselineWord(Base):
     __table_args__ = (
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
     )
+
+
+class DictionarySource(Base):
+    """One imported dictionary source for one analysis language."""
+
+    __tablename__ = "dictionary_source"
+    __table_args__ = (
+        UniqueConstraint("language_code", name="uq_dictionary_source_language"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    language_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    version: Mapped[str] = mapped_column(String(128), nullable=False)
+    license: Mapped[str] = mapped_column(String(256), nullable=False)
+    license_url: Mapped[str | None] = mapped_column(String(1024))
+    source_url: Mapped[str | None] = mapped_column(String(1024))
+    entry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    imported_at: Mapped[datetime] = mapped_column(
+        DATETIME(fsp=6), nullable=False, default=_utc_now_naive
+    )
+
+
+class DictionaryEntry(Base):
+    """A dictionary definition for one lemma, part of speech, and sense order."""
+
+    __tablename__ = "dictionary_entry"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id",
+            "language_code",
+            "lemma_hash",
+            "pos",
+            "sense_rank",
+            name="uq_dictionary_entry_sense",
+        ),
+        Index(
+            "ix_dictionary_entry_lookup",
+            "language_code",
+            "lemma_hash",
+            "sense_rank",
+        ),
+        Index(
+            "ix_dictionary_entry_lemma",
+            "language_code",
+            "lemma",
+            mysql_length={"lemma": 191},
+        ),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("dictionary_source.id", ondelete="CASCADE"), nullable=False
+    )
+    language_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    lemma: Mapped[str] = mapped_column(Text, nullable=False)
+    lemma_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    pos: Mapped[str] = mapped_column(String(16), nullable=False, default="UNKNOWN")
+    sense_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    definition: Mapped[str] = mapped_column(Text, nullable=False)
+    examples: Mapped[list | None] = mapped_column(JSON)
+    synonyms: Mapped[list | None] = mapped_column(JSON)
+    source_url: Mapped[str | None] = mapped_column(String(1024))

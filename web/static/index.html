@@ -188,10 +188,25 @@
     .word-result-lemma { color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: 1.02rem; font-weight: 650; }
     .word-result-meta { color: var(--muted); font-size: .78rem; }
     .word-result-match { margin-left: auto; color: var(--muted); font-size: .76rem; white-space: nowrap; }
+    .word-result-definition { flex-basis: 100%; margin-top: .1rem; color: var(--muted); font-size: .8rem; line-height: 1.4; text-align: left; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .words-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.1rem; }
     .word-profile-meta { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
     .word-count-note { margin: .4rem 0 1rem; }
     #word-profile-status:empty { min-height: 0; margin: 0; }
+    .word-definitions { margin: 1.1rem 0 0; padding-top: .9rem; border-top: 1px solid var(--line); }
+    .word-definitions h3 { margin: 0; font-size: 1rem; }
+    .word-definition-list { display: grid; gap: .6rem; margin: .7rem 0 0; padding: 0; list-style: none; }
+    .word-definition { padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 7px; background: #141518; }
+    .word-definition-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem; }
+    .word-definition-pos { color: var(--accent); font-size: .72rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+    .word-definition-source-link { margin-left: auto; color: var(--muted); font-size: .76rem; }
+    .word-definition-source-link:hover { color: var(--accent); }
+    .word-definition-text { margin: .2rem 0 0; line-height: 1.55; overflow-wrap: anywhere; }
+    .word-definition-example { margin: .35rem 0 0; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+    .word-definition-synonyms { margin: .35rem 0 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+    .word-definitions-source { margin: .65rem 0 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+    .word-definitions-source a { color: var(--accent); }
+    #word-definitions-status:empty { min-height: 0; margin: 0; }
     @media (min-width: 48rem) {
       #word-profile-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
@@ -321,8 +336,7 @@
       <a id="tab-database" class="tab" href="/database" role="tab" aria-selected="false" aria-controls="panel-database" tabindex="-1">Database</a>
     </div>
     <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" tabindex="0">
-    <section aria-labelledby="choose-heading">
-      <h2 id="choose-heading">Your library</h2>
+    <section aria-label="Library">
       <fieldset id="language-filter-fieldset" class="comparison-metrics library-language-chips" disabled>
         <legend>Language</legend>
         <div id="language-filter-options" class="comparison-chips"></div>
@@ -539,19 +553,17 @@
     </div>
 
     <div id="panel-words" role="tabpanel" aria-labelledby="tab-words" tabindex="0" hidden>
-      <section aria-labelledby="words-heading">
-        <h2 id="words-heading">Words</h2>
-        <p class="chart-caption">Search lemmas and observed word forms in saved analyses. Counts include all forms and stopwords.</p>
-        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" disabled>
-          <legend>Analysis language</legend>
+      <section aria-label="Word search">
+        <p class="chart-caption">Search library and dictionary.</p>
+        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" aria-label="Language" disabled>
           <div id="word-language-options" class="comparison-chips"></div>
         </fieldset>
         <div class="words-filter">
-          <label for="word-search">Search lemma or form
-            <input id="word-search" type="search" placeholder="e.g. hon or henne" autocomplete="off" disabled>
+          <label for="word-search">Search word
+            <input id="word-search" type="search" placeholder="e.g. hund or lemon" autocomplete="off" disabled>
           </label>
         </div>
-        <p id="words-search-status" class="database-status" role="status" aria-live="polite">Open this tab to search saved analyses.</p>
+        <p id="words-search-status" class="database-status" role="status" aria-live="polite">Open this tab to search saved words and definitions.</p>
         <div id="word-results" class="word-results" role="list" aria-label="Matching lemmas" hidden></div>
       </section>
 
@@ -566,6 +578,12 @@
         <p id="word-count-note" class="footnote word-count-note"></p>
         <div id="word-profile-summary" class="stats"></div>
         <p id="word-distinctive-note" class="filter-note" role="status" aria-live="polite"></p>
+        <div id="word-definitions" class="word-definitions" hidden>
+          <h3>Definitions</h3>
+          <p id="word-definitions-status" class="database-status" role="status" aria-live="polite"></p>
+          <ul id="word-definition-list" class="word-definition-list"></ul>
+          <p id="word-definitions-source" class="word-definitions-source"></p>
+        </div>
       </section>
 
       <section id="word-zipf-section" aria-labelledby="word-zipf-heading" hidden>
@@ -600,7 +618,7 @@
       </section>
 
       <section id="word-forms-section" aria-labelledby="word-forms-heading" hidden>
-        <h2 id="word-forms-heading">Forms</h2>
+        <h2 id="word-forms-heading">Word forms featured in library</h2>
         <div id="word-forms" class="table-wrap"></div>
       </section>
     </div>
@@ -673,6 +691,10 @@
     const wordCountNote = document.getElementById("word-count-note");
     const wordProfileSummary = document.getElementById("word-profile-summary");
     const wordDistinctiveNote = document.getElementById("word-distinctive-note");
+    const wordDefinitions = document.getElementById("word-definitions");
+    const wordDefinitionsStatus = document.getElementById("word-definitions-status");
+    const wordDefinitionList = document.getElementById("word-definition-list");
+    const wordDefinitionsSource = document.getElementById("word-definitions-source");
     const wordZipfSection = document.getElementById("word-zipf-section");
     const wordZipfChart = document.getElementById("word-zipf-chart");
     const wordZipfStatus = document.getElementById("word-zipf-status");
@@ -1636,9 +1658,10 @@
       } else {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
-          : "Type at least two characters to search saved words.";
+          : "Type at least two characters to search words and definitions.";
       }
     }
 
@@ -1663,10 +1686,13 @@
       for (const entry of languages) {
         const label = languageLabel(entry.language);
         const count = Number(entry.books) || 0;
+        const details = [];
+        if (count) details.push(`${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`);
+        if (entry.dictionary) details.push("definitions");
         options.push({
           value: entry.language,
           text: label,
-          title: `${label} · ${zipfNumber(count, 0)} ${count === 1 ? "book" : "books"}`,
+          title: `${label} · ${details.join(" · ") || "search"}`,
         });
       }
       if (selected && !languages.some((entry) => entry.language === selected)) {
@@ -1688,30 +1714,71 @@
     async function loadWordLanguages() {
       if (wordLanguagesLoaded) return;
       wordLanguagesLoaded = true;
-      try {
-        const result = await api("/api/library/zipf");
-        const languages = Array.isArray(result.languages) ? result.languages : [];
-        const selected = selectedChipValue(wordLanguageInputs);
-        renderWordLanguageOptions(languages, selected);
-        wordLanguageFieldset.disabled = languages.length === 0;
-        wordSearch.disabled = false;
-        wordsSearchStatus.classList.remove("error");
-        if (!languages.length) {
-          if (wordSearch.value.trim().length < 2) {
-            wordsSearchStatus.textContent = "No saved analyses yet. Analyze a book to search its words.";
-          }
-        } else if (
-          wordsSearchStatus.textContent === "Open this tab to search saved analyses."
-          || wordsSearchStatus.textContent.startsWith("Could not load analysis languages:")
-        ) {
-          wordsSearchStatus.textContent = "Type at least two characters to search saved words.";
-        }
-      } catch (error) {
+      const [zipfResult, dictionaryResult] = await Promise.allSettled([
+        api("/api/library/zipf"),
+        api("/api/dictionary/languages"),
+      ]);
+      if (zipfResult.status === "rejected" && dictionaryResult.status === "rejected") {
+        const error = zipfResult.reason || dictionaryResult.reason;
         wordLanguagesLoaded = false;
         wordLanguageFieldset.disabled = true;
-        wordSearch.disabled = true;
+        wordSearch.disabled = false;
         wordsSearchStatus.classList.add("error");
-        wordsSearchStatus.textContent = `Could not load analysis languages: ${error.message}`;
+        wordsSearchStatus.textContent = `Could not load search languages: ${error.message}`;
+        return;
+      }
+      const languages = [];
+      const byCode = new Map();
+      if (zipfResult.status === "fulfilled") {
+        for (const entry of (zipfResult.value.languages || [])) {
+          if (!entry.language) continue;
+          const merged = {
+            ...entry,
+            books: Number(entry.books) || 0,
+            dictionary: false,
+          };
+          languages.push(merged);
+          byCode.set(merged.language, merged);
+        }
+      }
+      if (dictionaryResult.status === "fulfilled") {
+        for (const entry of (dictionaryResult.value.languages || [])) {
+          if (!entry.language) continue;
+          const existing = byCode.get(entry.language);
+          if (existing) {
+            existing.dictionary = true;
+          } else {
+            const merged = {
+              language: entry.language,
+              books: 0,
+              dictionary: true,
+              name: entry.name,
+              entry_count: entry.entry_count,
+            };
+            languages.push(merged);
+            byCode.set(entry.language, merged);
+          }
+        }
+      }
+      languages.sort((left, right) => left.language.localeCompare(right.language));
+      const selected = selectedChipValue(wordLanguageInputs);
+      renderWordLanguageOptions(languages, selected);
+      wordLanguageFieldset.disabled = languages.length === 0;
+      wordSearch.disabled = false;
+      wordsSearchStatus.classList.remove("error");
+      if (!activeWord) {
+        if (!languages.length) {
+          if (wordSearch.value.trim().length < 2) {
+            wordsSearchStatus.hidden = false;
+            wordsSearchStatus.textContent = "No saved analyses or definitions are available yet.";
+          }
+        } else if (wordSearch.value.trim().length < 2) {
+          const hasSavedWords = languages.some((entry) => entry.books > 0);
+          wordsSearchStatus.hidden = false;
+          wordsSearchStatus.textContent = hasSavedWords
+            ? "Type at least two characters to search words and definitions."
+            : "Type at least two characters to search definitions.";
+        }
       }
     }
 
@@ -1719,6 +1786,16 @@
       wordResultsData = [];
       wordResults.replaceChildren();
       wordResults.hidden = true;
+    }
+
+    function dismissWordMatches() {
+      clearTimeout(wordSearchTimer);
+      wordSearchTimer = null;
+      wordSearchRequestVersion += 1;
+      clearWordResults();
+      wordsSearchStatus.hidden = true;
+      wordsSearchStatus.textContent = "";
+      wordsSearchStatus.classList.remove("error");
     }
 
     function renderWordResults(results) {
@@ -1729,6 +1806,7 @@
         return;
       }
       for (const item of results) {
+        const definitionOnly = item.definition_only === true;
         const wrapper = document.createElement("div");
         wrapper.setAttribute("role", "listitem");
         const button = document.createElement("button");
@@ -1736,24 +1814,41 @@
         button.className = "word-result";
         button.setAttribute(
           "aria-label",
-          `${item.lemma}, ${languageLabel(item.language)}, ${item.book_count} books, ${item.occurrences} occurrences`
-            + (item.matched_form ? `, matched form ${item.matched_form}` : ""),
+          definitionOnly
+            ? `${item.lemma}, ${languageLabel(item.language)}, definition`
+              + (item.definition_preview ? `: ${item.definition_preview}` : "")
+            : `${item.lemma}, ${languageLabel(item.language)}, ${item.book_count} books, ${item.occurrences} occurrences`
+              + (item.matched_form ? `, matched form ${item.matched_form}` : ""),
         );
         const lemma = document.createElement("span");
         lemma.className = "word-result-lemma";
         lemma.textContent = item.lemma;
         const meta = document.createElement("span");
         meta.className = "word-result-meta";
-        meta.textContent = `${languageLabel(item.language)} · ${item.book_count} ${item.book_count === 1 ? "book" : "books"} · ${item.occurrences.toLocaleString()} occurrences`;
+        meta.textContent = definitionOnly
+          ? `${languageLabel(item.language)} · definition`
+          : `${languageLabel(item.language)} · ${item.book_count} ${item.book_count === 1 ? "book" : "books"} · ${item.occurrences.toLocaleString()} occurrences`;
         const match = document.createElement("span");
         match.className = "word-result-match";
-        match.textContent = item.match === "form" ? `form: ${item.matched_form}` : "lemma";
+        match.textContent = definitionOnly
+          ? "definition"
+          : (item.match === "form" ? `form: ${item.matched_form}` : "lemma");
         button.append(lemma, meta, match);
-        button.addEventListener("click", () => {
+        if (definitionOnly && item.definition_preview) {
+          const preview = document.createElement("span");
+          preview.className = "word-result-definition";
+          preview.textContent = item.definition_preview;
+          button.append(preview);
+        }
+        button.addEventListener("click", (event) => {
           activeWord = { lemma: item.lemma, language: item.language };
           ensureWordLanguageOption(item.language);
           setChipSelection(wordLanguageInputs, item.language);
+          dismissWordMatches();
           navigate(wordsUrl());
+          if (event.detail === 0) {
+            wordSearch.focus({ preventScroll: true });
+          }
         });
         wrapper.append(button);
         wordResults.append(wrapper);
@@ -1767,13 +1862,15 @@
       if (normalized.length < 2) {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
-          : "Type at least two characters to search saved words.";
+          : "Type at least two characters to search words and definitions.";
         return;
       }
+      wordsSearchStatus.hidden = false;
       wordsSearchStatus.classList.remove("error");
-      wordsSearchStatus.textContent = "Searching saved words…";
+      wordsSearchStatus.textContent = "Searching words and definitions…";
       wordResults.hidden = true;
       try {
         const params = new URLSearchParams({ q: normalized, limit: "20" });
@@ -1784,13 +1881,13 @@
         const results = Array.isArray(result.results) ? result.results : [];
         renderWordResults(results);
         wordsSearchStatus.textContent = results.length
-          ? `${results.length} matching ${results.length === 1 ? "word" : "words"}. Select one to see its statistics.`
-          : "No saved words match the search.";
+          ? `${results.length} ${results.length === 1 ? "match" : "matches"}`
+          : "No saved words or definitions match the search.";
       } catch (error) {
         if (version !== wordSearchRequestVersion) return;
         clearWordResults();
         wordsSearchStatus.classList.add("error");
-        wordsSearchStatus.textContent = `Could not search saved words: ${error.message}`;
+        wordsSearchStatus.textContent = `Could not search words and definitions: ${error.message}`;
       }
     }
 
@@ -1809,6 +1906,11 @@
       wordCountNote.textContent = "";
       wordDistinctiveNote.textContent = "";
       wordDistinctiveNote.hidden = true;
+      wordDefinitions.hidden = true;
+      wordDefinitionsStatus.textContent = "";
+      wordDefinitionsStatus.classList.remove("error");
+      wordDefinitionList.replaceChildren();
+      wordDefinitionsSource.replaceChildren();
       wordZipfSection.hidden = true;
       wordZipfChart.replaceChildren();
       wordZipfLegend.replaceChildren();
@@ -2098,18 +2200,124 @@
       }
     }
 
+    function wordDefinitionSourceLink(url, text) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.textContent = text;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      return link;
+    }
+
+    function renderWordDefinitions(profile) {
+      const data = profile.definitions;
+      wordDefinitionsStatus.classList.remove("error");
+      wordDefinitionsStatus.textContent = "";
+      wordDefinitionList.replaceChildren();
+      wordDefinitionsSource.replaceChildren();
+      if (!data || data.available !== true) {
+        wordDefinitions.hidden = true;
+        return;
+      }
+      wordDefinitions.hidden = false;
+      const senses = Array.isArray(data.senses) ? data.senses : [];
+      if (!senses.length) {
+        wordDefinitionsStatus.textContent = data.reason
+          || "No definition was found for this word in the bundled dictionary.";
+      }
+      for (const sense of senses) {
+        const item = document.createElement("li");
+        item.className = "word-definition";
+        const head = document.createElement("div");
+        head.className = "word-definition-head";
+        if (sense.pos && sense.pos !== "UNKNOWN") {
+          const pos = document.createElement("span");
+          pos.className = "word-definition-pos";
+          pos.textContent = sense.pos;
+          head.append(pos);
+        }
+        if (sense.source_url) {
+          const link = wordDefinitionSourceLink(sense.source_url, "source");
+          link.className = "word-definition-source-link";
+          head.append(link);
+        }
+        item.append(head);
+        const definition = document.createElement("p");
+        definition.className = "word-definition-text";
+        definition.textContent = sense.definition;
+        item.append(definition);
+        for (const example of (sense.examples || []).slice(0, 3)) {
+          const note = document.createElement("p");
+          note.className = "word-definition-example";
+          note.textContent = `“${example}”`;
+          item.append(note);
+        }
+        if (Array.isArray(sense.synonyms) && sense.synonyms.length) {
+          const note = document.createElement("p");
+          note.className = "word-definition-synonyms";
+          note.textContent = `Synonyms: ${sense.synonyms.join(", ")}`;
+          item.append(note);
+        }
+        wordDefinitionList.append(item);
+      }
+      if (data.truncated) {
+        wordDefinitionsStatus.textContent = "Showing the leading senses only.";
+      }
+      const source = data.source;
+      wordDefinitionsSource.hidden = true;
+      if (source && source.license) {
+        wordDefinitionsSource.hidden = false;
+        if (source.license_url) {
+          wordDefinitionsSource.append(
+            wordDefinitionSourceLink(source.license_url, source.license)
+          );
+        } else {
+          wordDefinitionsSource.textContent = source.license;
+        }
+      }
+    }
+
+    function renderWordDefinitionOnly(profile) {
+      wordProfileMeta.textContent = `${languageLabel(profile.language)} · definition only`;
+      wordCountNote.textContent = "";
+      wordCountNote.hidden = true;
+      wordProfileSummary.hidden = true;
+      wordProfileSummary.replaceChildren();
+      wordDistinctiveNote.hidden = true;
+      wordDistinctiveNote.textContent = "";
+      renderWordDefinitions(profile);
+      wordZipfSection.hidden = true;
+      wordZipfChart.replaceChildren();
+      wordZipfLegend.replaceChildren();
+      wordZipfFit.textContent = "";
+      wordZipfStatus.textContent = "";
+      wordZipfStatus.classList.remove("error");
+      wordBooksSection.hidden = true;
+      wordBooksTable.replaceChildren();
+      wordBooksStatus.textContent = "";
+      wordFormsSection.hidden = true;
+      wordForms.replaceChildren();
+    }
+
     function renderWordProfile(profile) {
       currentWordProfile = profile;
       wordProfileSection.hidden = false;
       wordProfileStatus.classList.remove("error");
       wordProfileStatus.textContent = "";
       wordProfileTitle.textContent = profile.lemma;
+      if (profile.in_library === false) {
+        renderWordDefinitionOnly(profile);
+        return;
+      }
+      wordProfileSummary.hidden = false;
       const parts = (profile.parts_of_speech || []).map((part) => part.pos);
       wordProfileMeta.textContent = `${languageLabel(profile.language)}`
         + (parts.length ? ` · ${parts.join(", ")}` : "");
+      wordCountNote.hidden = false;
       wordCountNote.textContent = "Counts include every form, including stopwords.";
       renderWordSummary(profile);
       renderWordDistinctiveness(profile);
+      renderWordDefinitions(profile);
       wordZipfSection.hidden = false;
       renderWordZipf();
       renderWordBooks();
@@ -2123,7 +2331,7 @@
       wordProfileTitle.textContent = target.lemma;
       wordProfileMeta.textContent = languageLabel(target.language);
       wordProfileStatus.classList.remove("error");
-      wordProfileStatus.textContent = "Loading saved word statistics…";
+      wordProfileStatus.textContent = "Loading word details…";
       const params = new URLSearchParams({
         lemma: target.lemma,
         language: target.language,
@@ -2161,17 +2369,21 @@
       setChipSelection(wordLanguageInputs, language);
       void loadWordLanguages();
 
-      if (query.trim().length >= 2) {
+      const selected = Boolean(lemma && language);
+      if (selected) {
+        dismissWordMatches();
+      } else if (query.trim().length >= 2) {
         void runWordSearch(query);
       } else {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
-          : "Type at least two characters to search saved words.";
+          : "Type at least two characters to search words and definitions.";
       }
 
-      if (lemma && language) {
+      if (selected) {
         const target = { lemma, language };
         if (
           !activeWord
@@ -3468,7 +3680,11 @@
           ? result.grimmory_author_ids : {};
         libraryLoaded = true;
         renderComparison();
-        if (routeFromLocation().view === "words" && currentWordProfile) {
+        if (
+          routeFromLocation().view === "words"
+          && currentWordProfile
+          && currentWordProfile.in_library !== false
+        ) {
           renderWordBooks();
         }
         bookSearch.disabled = epubBooks().length === 0;
@@ -3517,6 +3733,8 @@
       distinctive_baseline_word: "Per-lemma peer statistics used to mark distinctive words.",
       library_analysis_batch: "Library analysis jobs, modes, scan counts, and status.",
       library_analysis_item: "Per-book checkpoints and outcomes for library jobs.",
+      dictionary_entry: "Imported dictionary definitions by language, lemma, and part of speech.",
+      dictionary_source: "Imported dictionary sources, versions, licenses, and entry counts.",
       word: "Canonical lemmas by language and part of speech.",
       word_form: "Normalized surface forms observed for a lemma.",
     };
@@ -4039,6 +4257,16 @@
       activeWord = null;
       clearWordProfile();
       scheduleWordSearch();
+    });
+    wordSearch.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      clearTimeout(wordSearchTimer);
+      wordSearchTimer = null;
+      activeWord = null;
+      clearWordProfile();
+      updateWordsUrl(true);
+      void runWordSearch(wordSearch.value);
     });
     wordBooksSort.addEventListener("change", () => {
       wordBookSortKey = wordBooksSort.value;

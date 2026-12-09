@@ -57,6 +57,46 @@ def test_word_profile_returns_saved_statistics(monkeypatch):
     assert result["lemma"] == "lemon"
 
 
+def test_dictionary_languages_returns_imported_sources(monkeypatch):
+    class FakeRepository:
+        def dictionary_languages(self):
+            return [{"language": "en", "name": "wordnet", "entry_count": 206918}]
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    result = asyncio.run(server.get_dictionary_languages())
+
+    assert result["languages"] == [
+        {"language": "en", "name": "wordnet", "entry_count": 206918}
+    ]
+
+
+def test_word_profile_returns_definitions(monkeypatch):
+    class FakeRepository:
+        def get_word_profile(self, language, lemma):
+            assert language == "sv"
+            assert lemma == "hund"
+            return {
+                "lemma": "hund",
+                "language": "sv",
+                "definitions": {
+                    "available": True,
+                    "source": {"label": "Swedish Wiktionary"},
+                    "senses": [
+                        {"pos": "NOUN", "definition": "ett djur"},
+                    ],
+                    "truncated": False,
+                },
+            }
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    result = asyncio.run(
+        server.get_saved_word_profile(language="Swedish", lemma="hund")
+    )
+
+    assert result["definitions"]["source"]["label"] == "Swedish Wiktionary"
+    assert result["definitions"]["senses"][0]["definition"] == "ett djur"
+
+
 def test_word_profile_returns_404_for_missing_lemma(monkeypatch):
     class FakeRepository:
         def get_word_profile(self, _language, _lemma):
@@ -67,10 +107,10 @@ def test_word_profile_returns_404_for_missing_lemma(monkeypatch):
         asyncio.run(server.get_saved_word_profile(language="en", lemma="absent"))
 
     assert exc_info.value.status_code == 404
-    assert "No saved analyses" in exc_info.value.detail
+    assert "No saved analysis or dictionary definition" in exc_info.value.detail
 
 
-@pytest.mark.parametrize("route", ["search", "profile"])
+@pytest.mark.parametrize("route", ["search", "profile", "dictionary"])
 def test_word_routes_hide_storage_errors(monkeypatch, route):
     class BrokenRepository:
         def search_words(self, _query, **_kwargs):
@@ -79,12 +119,17 @@ def test_word_routes_hide_storage_errors(monkeypatch, route):
         def get_word_profile(self, _language, _lemma):
             raise RuntimeError("sensitive database details")
 
+        def dictionary_languages(self):
+            raise RuntimeError("sensitive database details")
+
     monkeypatch.setattr(server, "get_analysis_repository", lambda: BrokenRepository())
     with pytest.raises(HTTPException) as exc_info:
         if route == "search":
             asyncio.run(server.search_saved_words("lemon"))
-        else:
+        elif route == "profile":
             asyncio.run(server.get_saved_word_profile(language="en", lemma="lemon"))
+        else:
+            asyncio.run(server.get_dictionary_languages())
 
     assert exc_info.value.status_code == 503
     assert "sensitive" not in exc_info.value.detail

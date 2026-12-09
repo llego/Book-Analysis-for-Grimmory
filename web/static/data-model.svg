@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1500" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1900" role="img" aria-labelledby="title desc">
 <title id="title">Companion database entity-relationship diagram</title>
-<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, forms, and shared distinctive-word baselines. Numbers indicate cardinality.</desc>
-<rect width="1020" height="1500" fill="#141518"/>
+<desc id="desc">Each column name is followed by its data type and any key markers. Primary and foreign keys connect analysis runs, library jobs, authors, words, forms, shared distinctive-word baselines, and imported dictionary definitions. Numbers indicate cardinality.</desc>
+<rect width="1020" height="1900" fill="#141518"/>
 <g fill="none" stroke="#a4a1a0" stroke-width="2">
 <path d="M310 125 H365"/>
 <path d="M700 125 H645"/>
@@ -14,6 +14,7 @@
 <path d="M645 815 H700"/>
 <path d="M310 1095 H840 V882"/>
 <path d="M700 1310 H645"/>
+<path d="M310 1560 H365"/>
 </g><g fill="#d7a665" font-family="sans-serif" font-size="12">
 <text x="315" y="115">1</text>
 <text x="337" y="115">0..*</text>
@@ -37,6 +38,8 @@
 <text x="848" y="899">0..*</text>
 <text x="663" y="1300">1</text>
 <text x="642" y="1330">0..*</text>
+<text x="315" y="1550">1</text>
+<text x="337" y="1550">0..*</text>
 </g>
 <rect x="700" y="40" width="280" height="284" rx="8" fill="#1e1f23" stroke="#676166"/>
 <path d="M700 75 H980" stroke="#676166"/>
@@ -145,4 +148,30 @@
 <text x="377" y="1341" fill="#f3f0e9" font-family="monospace" font-size="12">lemma: <tspan fill="#8ec5de">text</tspan></text>
 <text x="377" y="1359" fill="#f3f0e9" font-family="monospace" font-size="12">containing_books: <tspan fill="#8ec5de">int</tspan></text>
 <text x="377" y="1377" fill="#f3f0e9" font-family="monospace" font-size="12">rate_sum: <tspan fill="#8ec5de">float</tspan></text>
+<rect x="30" y="1500" width="280" height="212" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M30 1535 H310" stroke="#676166"/>
+<text x="42" y="1523" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">dictionary_source</text>
+<text x="42" y="1555" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="42" y="1573" fill="#f3f0e9" font-family="monospace" font-size="12">language_code: <tspan fill="#8ec5de">string</tspan> <tspan fill="#d7a665">UK</tspan></text>
+<text x="42" y="1591" fill="#f3f0e9" font-family="monospace" font-size="12">name: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="1609" fill="#f3f0e9" font-family="monospace" font-size="12">version: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="1627" fill="#f3f0e9" font-family="monospace" font-size="12">license: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="1645" fill="#f3f0e9" font-family="monospace" font-size="12">license_url: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="1663" fill="#f3f0e9" font-family="monospace" font-size="12">source_url: <tspan fill="#8ec5de">string</tspan></text>
+<text x="42" y="1681" fill="#f3f0e9" font-family="monospace" font-size="12">entry_count: <tspan fill="#8ec5de">int</tspan></text>
+<text x="42" y="1699" fill="#f3f0e9" font-family="monospace" font-size="12">imported_at: <tspan fill="#8ec5de">datetime</tspan></text>
+<rect x="365" y="1500" width="280" height="248" rx="8" fill="#1e1f23" stroke="#676166"/>
+<path d="M365 1535 H645" stroke="#676166"/>
+<text x="377" y="1523" fill="#d7a665" font-family="sans-serif" font-weight="bold" font-size="13">dictionary_entry</text>
+<text x="377" y="1555" fill="#f3f0e9" font-family="monospace" font-size="12">id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">PK</tspan></text>
+<text x="377" y="1573" fill="#f3f0e9" font-family="monospace" font-size="12">source_id: <tspan fill="#8ec5de">int</tspan> <tspan fill="#d7a665">FK</tspan></text>
+<text x="377" y="1591" fill="#f3f0e9" font-family="monospace" font-size="12">language_code: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="1609" fill="#f3f0e9" font-family="monospace" font-size="12">lemma: <tspan fill="#8ec5de">text</tspan></text>
+<text x="377" y="1627" fill="#f3f0e9" font-family="monospace" font-size="12">lemma_hash: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="1645" fill="#f3f0e9" font-family="monospace" font-size="12">pos: <tspan fill="#8ec5de">string</tspan></text>
+<text x="377" y="1663" fill="#f3f0e9" font-family="monospace" font-size="12">sense_rank: <tspan fill="#8ec5de">int</tspan></text>
+<text x="377" y="1681" fill="#f3f0e9" font-family="monospace" font-size="12">definition: <tspan fill="#8ec5de">text</tspan></text>
+<text x="377" y="1699" fill="#f3f0e9" font-family="monospace" font-size="12">examples: <tspan fill="#8ec5de">json</tspan></text>
+<text x="377" y="1717" fill="#f3f0e9" font-family="monospace" font-size="12">synonyms: <tspan fill="#8ec5de">json</tspan></text>
+<text x="377" y="1735" fill="#f3f0e9" font-family="monospace" font-size="12">source_url: <tspan fill="#8ec5de">string</tspan></text>
 </svg>

@@ -65,6 +65,6 @@ services:
         - import socket; socket.create_connection(('127.0.0.1', 8455), timeout=2).close()
       interval: 30s
       timeout: 5s
-      retries: 3
-      start_period: 30s
+      retries: 10
+      start_period: 300s
     restart: unless-stopped

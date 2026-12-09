@@ -32,7 +32,11 @@ and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
 lemma frequency list is returned for English, Swedish, and Finnish. English
-continues to use NLTK/WordNet.
+continues to use NLTK/WordNet. Word definitions are available from a bundled
+dictionary: WordNet 3.0 senses for English and monolingual definitions from the
+Swedish and Finnish Wiktionary dumps. The seed is imported into the companion
+schema at startup when its version changes; the Words tab reads it without
+calling an external dictionary service.
 
 The synchronous individual-book endpoint exposes short-lived, in-memory
 progress: it remains indeterminate during download and analysis, then reports
@@ -306,6 +310,71 @@ reference/threshold versions.
 The Book rankings tab exposes MATTR now. Rare-word share remains future work and
 does not affect the current Zipf charts.
 
+### Word definitions: bundled dictionaries imported into the companion schema
+
+English definitions use Princeton WordNet 3.0, which is already provisioned for
+lemmatization. Swedish and Finnish definitions use the Swedish and Finnish
+Wiktionary dumps. Wiktionary has substantially better coverage for those
+languages than the smaller open alternatives: Lexin's Swedish definitions cover
+roughly half of non-stopword tokens in a common-frequency sample, and FinnWordNet
+has lower Finnish coverage and English glosses. A runtime dictionary API was
+rejected as the primary source because the app is self-hosted and offline-first,
+and because Wikimedia's clean definition endpoint works only on the English
+Wiktionary; the Swedish and Finnish editions would still require HTML or wikitext
+parsing. A runtime service would send the selected lemma to a third party; the
+bundled dictionary sends nothing.
+
+The Docker image builds a compressed seed from pinned `svwiktionary` and
+`fiwiktionary` page dumps plus the image's WordNet corpus. The build script keeps
+base-form definition lines from the local-language section, skips inflected and
+derived form-of entries, strips references and templates, preserves short context
+labels where available, and records part of speech, sense order, source URL,
+source name, and data version. The raw dumps are not copied into the runtime
+image.
+
+At startup, after migrations and before Uvicorn, `storage.dictionary_import`
+compares the content-derived seed version with `dictionary_source.version`.
+Unchanged data is skipped. A changed language is replaced in one transaction:
+old entries and the old source row are deleted, then new entries are inserted
+in batches. A malformed seed or a failed insert rolls back and leaves the
+previous dictionary available. A missing seed is a warning, not a startup
+failure; definitions are optional and analysis continues.
+
+Definitions live in the companion schema but not in `word`:
+`dictionary_source` identifies one source per language, and `dictionary_entry`
+stores each sense keyed by `(language_code, lemma_hash, pos, sense_rank)`. This
+keeps analysis lemmas independent of whether a book used the word, supports
+multiple senses and parts of speech, and prevents run replacement cleanup from
+removing dictionary data. Lookup uses the same normalized lemma hash as `word`;
+no schema coupling or foreign key is needed.
+
+The Words tab shows a Definitions card for the selected lemma with part-of-speech
+chips, definitions, WordNet examples and synonyms, and the license link. Missing
+definitions are shown explicitly. The service reads MariaDB only, so the web
+process does not load NLTK for dictionary lookups.
+The Words search merges analyzed lemmas/forms with exact and prefix dictionary
+lemma matches. Dictionary-only results carry a preview and are marked as
+definitions; selecting one loads a definition-only profile with the word,
+language, definitions, and attribution but without library statistics, Zipf,
+books, or forms. The same profile endpoint serves direct `/words?lemma=` URLs,
+so a dictionary-only word remains usable after reload. `/api/dictionary/languages`
+exposes imported languages for the Words language chips even when a language has
+no analyzed books.
+
+Choosing a search result commits the selected word: the match list and its
+status are dismissed, while the query stays in the search box. Editing the
+query, pressing Enter, changing language, or navigating back to the search URL
+restores the matches. The URL keeps the query and selected word separate, so
+history and direct links reproduce the same state without a client-only flag.
+
+WordNet is distributed under its permissive Princeton license. The Swedish and
+Finnish definition data is derived from Wiktionary and is distributed under
+CC BY-SA 4.0; attribution and share-alike apply to the data, while the
+application source remains MIT. `docs/dictionaries.md` records the source
+versions, notices, and rebuild instructions. The definitions are dictionary
+glosses, not context-sensitive translations; coverage varies and unsupported
+words remain undefined rather than being guessed.
+
 ### Debloating (partially implemented)
 
 A repository review identified inherited functionality, build artifacts, and
@@ -412,8 +481,12 @@ should have clear boundaries:
   parser's input format and computes an input fingerprint.
 - **Analysis service:** runs the EPUB parser and analysis functions in a child
   process and persists the resulting language-aware lexical index.
-- **Lexicon service:** resolves normalized lemmas and observed forms, and
+- **Word index service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
+- **Dictionary service:** reads imported WordNet and Wiktionary senses from the
+  companion schema, searches exact and prefix lemmas, and returns definitions
+  for one selected lemma; it does not call external dictionary services or load
+  analysis models.
 - **Zipf distribution service:** aggregates saved lemma counts into book and
   language-level rank-frequency bins for the charts.
 - **Author comparison service (future work):** will group books by Grimmory
@@ -550,6 +623,12 @@ companion database tables and their foreign-key relationships.
 - **`word_form`**: distinct observed spellings/forms, each linked to its
   canonical `word`; preserve language-appropriate characters and normalize
   consistently without stripping diacritics.
+- **`dictionary_source` / `dictionary_entry` (implemented)**: imported
+  dictionary sources and their senses. Entries are keyed by language, normalized
+  lemma hash, part of speech, and sense rank; they are independent of analysis
+  runs and are replaced by the version-gated startup importer. The source row
+  keeps the data version, license, attribution URL, entry count, and import
+  timestamp.
 - **`book_word`**: join table from an analysis run to a `word`, with token count
   and relative frequency. This is the persistent word-to-book link; the run
   identifies the Grimmory book; older run links are removed on reanalysis.
@@ -573,7 +652,7 @@ companion database tables and their foreign-key relationships.
   the live metadata from the run-time snapshot.
 
 Index all lexical tokens, including stopwords; presentation filters may hide
-them but must not remove them from the lexicon. Store language and lemmatizer
+them but must not remove them from the word index. Store language and lemmatizer
 name/version with the run; the MATTR result in the run's statistics JSON carries
 its window and metric version. Word search should support looking
 up a lemma and listing the books/runs where it appears, and opening a book to
@@ -608,10 +687,13 @@ Grimmory's library mount.
 4. **Book rankings (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books. MATTR is a
    selectable metric with its window and comparability caveats stated.
-5. **Word index (implemented):** search lemmas/forms, view counts and variants,
-   and navigate from a word to the Grimmory books in which it appears (and
-   back). Each word gets a library Zipf marker, per-million per-book Zipf
-   frequencies, forms, parts of speech, and a distinctive-book breakdown.
+5. **Word index (implemented):** search lemmas/forms and imported dictionary
+   lemmas, view counts and variants, and navigate from a word to the Grimmory
+   books in which it appears (and back). A dictionary lemma with no book
+   occurrences opens a definition-only profile. Each analyzed word gets a
+   library Zipf marker, per-million per-book Zipf frequencies, forms, parts of
+   speech, a distinctive-book breakdown, and a Definitions card with bundled
+   dictionary senses, examples, synonyms, source, and license.
 6. **Author comparison:** select authors and compare lemma-based MATTR with the
    window size, language, eligible book count, and per-book scores visible.
 7. **Analysis provenance:** show the retained run's timestamp, analyzer/model
@@ -736,7 +818,12 @@ uv run pytest tests/ -v
 ```
 
 The NLTK download requires network access and can be skipped once the data is
-present. The x86_64 Linux dev shell includes headless Chromium. With the
+present. The development image also builds and imports the bundled dictionary
+seed; the importer is version-gated, so ordinary restarts do not repeat it.
+Parser and import tests use small fixture dumps and do not need network access.
+To inspect or rebuild the real seed, use `scripts/build_dictionaries.py` and
+`docs/dictionaries.md`; the raw dumps belong in a temporary directory, not the
+repository or a data volume. The x86_64 Linux dev shell includes headless Chromium. With the
 development server running on its default loopback address, capture the library
 screen with:
 
@@ -770,6 +857,10 @@ them to public issues.
   exposing secrets or stack traces to the browser.
 - Treat book content and stored excerpts as private library data; keep data on
   the local stack and make retention/clear-history behavior explicit.
+- Word definitions are bundled and imported locally. Do not replace them with a
+  runtime dictionary API that sends library vocabulary off the host. Keep the
+  WordNet notice and Wiktionary CC BY-SA attribution with any generated seed or
+  database dump.
 
 ## First implementation milestones
 
@@ -794,6 +885,8 @@ them to public issues.
    remain.
 8. [x] Add book-level lemma MATTR to saved statistics, the analysis view, and the
    Book rankings. Author-level MATTR comparison remains future work.
+9. [x] Bundle monolingual definitions for English, Swedish, and Finnish, import
+   them into the companion schema at startup, and show them on the Words tab.
 
 ## References
 

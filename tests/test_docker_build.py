@@ -13,6 +13,10 @@ RUNTIME_DIRS = ("analyzer", "integrations", "storage", "web", "migrations")
 TOP_LEVEL_FILES = (
     "Dockerfile", "pyproject.toml", "uv.lock", "alembic.ini", "docker-entrypoint.sh",
 )
+BUILD_FILES = (
+    "scripts/build_dictionaries.py",
+    "docs/dictionaries.md",
+)
 # Files inside the copied directories that the image does not need. Everything
 # else must be shipped: an asset added without an allowlist entry fails the test.
 NOT_SHIPPED = {
@@ -51,7 +55,11 @@ def test_docker_context_ships_every_runtime_file_and_no_private_data(tmp_path):
 
     on_disk = _runtime_files()
     assert NOT_SHIPPED <= on_disk, "NOT_SHIPPED lists files that no longer exist"
-    expected = (on_disk - NOT_SHIPPED) | set(map(Path, TOP_LEVEL_FILES))
+    expected = (
+        (on_disk - NOT_SHIPPED)
+        | set(map(Path, TOP_LEVEL_FILES))
+        | set(map(Path, BUILD_FILES))
+    )
     private_files = set(map(Path, [
         ".env", ".env.production", "credentials.ini", "private.pdf",
         "data/mariadb/mysql/ibdata1", "data/grimmory/config.json",

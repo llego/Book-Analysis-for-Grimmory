@@ -8,6 +8,7 @@ from storage.models import (
     DistinctiveBaselineWord,
     Word,
 )
+from storage.normalization import term_hash
 from tests.test_storage import make_repository
 
 
@@ -101,9 +102,12 @@ def test_search_matches_lemmas_and_forms_with_language_and_counts(tmp_path):
     assert all(item["language"] == "en" for item in prefix)
 
     filtered = repository.search_words("lemon", language="en")
-    assert filtered == [{"lemma": "lemon", "language": "en", "parts_of_speech": ["NOUN"],
-                         "occurrences": 8, "book_count": 1, "match": "lemma",
-                         "matched_form": None}]
+    assert filtered == [{
+        "lemma": "lemon", "language": "en", "lemma_hash": term_hash("lemon"),
+        "parts_of_speech": ["NOUN"], "occurrences": 8, "book_count": 1,
+        "match": "lemma", "matched_form": None, "in_library": True,
+        "definition_only": False,
+    }]
     assert repository.search_words("lemon", language="fi")[0]["language"] == "fi"
     assert {item["language"] for item in repository.search_words("lemon")} == {"en", "fi"}
 

@@ -109,6 +109,8 @@ WORDS_RESULTS = [
 WORD_PROFILE = {
     "lemma": "lemon",
     "language": "en",
+    "in_library": True,
+    "definition_only": False,
     "parts_of_speech": [{"pos": "NOUN", "occurrences": 75}],
     "forms": [
         {"form": "lemon", "count": 50, "book_count": 2, "eligible": True},
@@ -167,6 +169,71 @@ WORD_PROFILE = {
         "minimum_occurrences": 5, "minimum_lift": 2.0, "minimum_peer_books": 3,
         "cohorts": ["wordnet 3.0"], "max_lift": 3.5, "max_lift_book": "Alpha",
     },
+    "definitions": {
+        "available": True,
+        "reason": None,
+        "source": {
+            "name": "wordnet", "label": "WordNet", "version": "2026-12-01.1",
+            "license": "WordNet 3.0 license (Princeton University)",
+            "license_url": "https://wordnet.princeton.edu/license-and-commercial-use",
+            "url": "https://wordnet.princeton.edu/", "entry_count": 117659,
+        },
+        "senses": [
+            {
+                "pos": "NOUN",
+                "definition": "A yellow citrus fruit with an acid juicy pulp.",
+                "examples": ["a slice of lemon"],
+                "synonyms": ["lemon tree"],
+                "source_url": None,
+            },
+            {
+                "pos": "NOUN",
+                "definition": "Something that is unsatisfactory or disappointing.",
+                "examples": [],
+                "synonyms": [],
+                "source_url": None,
+            },
+        ],
+        "truncated": False,
+    },
+}
+
+
+DEFINITION_ONLY_PROFILE = {
+    "lemma": "lemur",
+    "language": "en",
+    "in_library": False,
+    "definition_only": True,
+    "definitions": {
+        "available": True,
+        "reason": None,
+        "source": {
+            "name": "wordnet", "label": "WordNet", "version": "20261201.19016f83ef4a",
+            "license": "WordNet 3.0 license (Princeton University)",
+            "license_url": "https://wordnet.princeton.edu/license-and-commercial-use",
+            "url": "https://wordnet.princeton.edu/", "entry_count": 1,
+        },
+        "senses": [{
+            "pos": "NOUN",
+            "definition": "A small primate with a pointed snout and a long tail.",
+            "examples": ["a lemur in the tree"],
+            "synonyms": [],
+            "source_url": None,
+        }],
+        "truncated": False,
+    },
+}
+DEFINITION_ONLY_RESULT = {
+    "lemma": "lemur",
+    "language": "en",
+    "parts_of_speech": ["NOUN"],
+    "occurrences": 0,
+    "book_count": 0,
+    "match": "lemma",
+    "matched_form": None,
+    "in_library": False,
+    "definition_only": True,
+    "definition_preview": "A small primate with a pointed snout and a long tail.",
 }
 
 
@@ -262,7 +329,7 @@ def ui_origin():
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
              distinctive=None, word_results=None, word_profile=None, languages=None,
-             diversity=None, latest_total_words=None):
+             dictionary_languages=None, diversity=None, latest_total_words=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -286,6 +353,10 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             payload = {"batch": None}
         elif path == "/api/words/search":
             payload = {"results": WORDS_RESULTS if word_results is None else word_results}
+        elif path == "/api/dictionary/languages":
+            payload = {
+                "languages": [] if dictionary_languages is None else dictionary_languages
+            }
         elif path == "/api/words/profile":
             if word_profile is None:
                 requested = parse_qs(urlsplit(route.request.url).query)

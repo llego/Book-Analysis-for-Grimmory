@@ -14,7 +14,7 @@ def _chunks(values: list[int], size: int = 300) -> Iterable[list[int]]:
 
 
 def collect_run_references(session: Session, run_ids: list[str]) -> tuple[list[int], list[int], list[int]]:
-    """Remember candidates before deleting their run-to-lexicon links."""
+    """Remember candidates before deleting their run-to-word-index links."""
     if not run_ids:
         return [], [], []
     words = session.scalars(select(BookWord.word_id).where(BookWord.analysis_run_id.in_(run_ids))).all()

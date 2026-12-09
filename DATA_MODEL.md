@@ -114,6 +114,32 @@ erDiagram
         float rate_sum
     }
 
+    DICTIONARY_SOURCE {
+        int id PK
+        string language_code UK
+        string name
+        string version
+        string license
+        string license_url
+        string source_url
+        int entry_count
+        datetime imported_at
+    }
+
+    DICTIONARY_ENTRY {
+        int id PK
+        int source_id FK
+        string language_code
+        text lemma
+        string lemma_hash
+        string pos
+        int sense_rank
+        text definition
+        json examples
+        json synonyms
+        string source_url
+    }
+
     ANALYSIS_RUN ||--o{ ANALYSIS_RESULT : contains
     LIBRARY_ANALYSIS_BATCH ||--o{ LIBRARY_ANALYSIS_ITEM : queues
     ANALYSIS_RUN o|--o{ LIBRARY_ANALYSIS_ITEM : saved_by
@@ -125,6 +151,7 @@ erDiagram
     BOOK_WORD ||--o{ BOOK_WORD_FORM : counts
     WORD_FORM ||--o{ BOOK_WORD_FORM : observed_as
     DISTINCTIVE_BASELINE ||--o{ DISTINCTIVE_BASELINE_WORD : summarizes
+    DICTIONARY_SOURCE ||--o{ DICTIONARY_ENTRY : supplies
 ```
 
 ## Keys and interpretation
@@ -164,6 +191,14 @@ erDiagram
   the number of books containing it and the sum of their per-10,000-word rates.
   Rows are derived from `book_word_form`; they do not store excerpts or per-book
   distinctive-word decisions.
+- `dictionary_source` records one imported dictionary source per analysis language:
+  its name, bundled data version, license and attribution links, entry count, and
+  import timestamp. The startup importer skips an unchanged version and replaces
+  a changed language in one transaction.
+- `dictionary_entry` stores dictionary definitions independently of analyzed books.
+  Its lookup key is `(language_code, lemma_hash)`, matching the normalized lemma
+  hash used by `word`; the unique key includes source, part of speech, and sense
+  rank. Definitions are not deleted when an analysis run is replaced.
 
 ## Worked example: *Malma station*
 

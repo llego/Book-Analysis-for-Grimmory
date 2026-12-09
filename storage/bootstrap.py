@@ -7,7 +7,7 @@ from urllib.parse import quote, quote_plus
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, URL, make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
@@ -19,6 +19,14 @@ from storage.config import (
 logger = logging.getLogger("storage.bootstrap")
 DATABASE_NAME = "grimmory_book_analysis"
 DEFAULT_USER_HOST = "%"
+# Earlier releases used the former dictionary revision names. Existing
+# databases are adopted to the current revision names before Alembic resolves
+# the upgrade path; the 0007 migration then renames the tables and indexes in
+# place.
+LEGACY_ALEMBIC_REVISIONS = {
+    "0005_lexicon": "0005_dictionary",
+    "0006_lexicon_search_index": "0006_dictionary_search_index",
+}
 
 
 def _redact_database_passwords(message: str, *database_urls: str) -> str:
@@ -107,6 +115,40 @@ def provision_analysis_database(
     )
 
 
+def _adopt_legacy_revision_names(app_database_url: str) -> None:
+    """Map historical revision names to the current dictionary names."""
+    engine = create_engine(app_database_url, pool_pre_ping=True)
+    try:
+        if not inspect(engine).has_table("alembic_version"):
+            return
+        with engine.begin() as connection:
+            versions = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalars().all()
+            for version in versions:
+                replacement = LEGACY_ALEMBIC_REVISIONS.get(str(version))
+                if replacement is None:
+                    continue
+                connection.execute(
+                    text(
+                        "UPDATE alembic_version SET version_num = :replacement "
+                        "WHERE version_num = :version"
+                    ),
+                    {"replacement": replacement, "version": version},
+                )
+                # The adopted version always leaves 0007 (or 0006 and 0007)
+                # pending. Both migrations are idempotent and run on the next
+                # startup, so a crash after this update is recovered rather
+                # than skipping schema changes.
+                logger.info(
+                    "Adopted dictionary Alembic revision %s for %s.",
+                    replacement,
+                    version,
+                )
+    finally:
+        engine.dispose()
+
+
 def bootstrap_and_migrate(
     *,
     app_database_url: str,
@@ -133,6 +175,8 @@ def bootstrap_and_migrate(
             provision_analysis_database(connection, app_database_url, user_host)
     finally:
         admin_engine.dispose()
+
+    _adopt_legacy_revision_names(app_database_url)
 
     project_root = Path(__file__).resolve().parents[1]
     alembic_config = Config(str(project_root / "alembic.ini"))
