@@ -18,11 +18,25 @@ branch_labels = None
 depends_on = None
 
 
+def _table_names(connection) -> set[str]:
+    return set(inspect(connection).get_table_names())
+
+
+def _index_names(connection) -> set[str]:
+    return {
+        index["name"]
+        for index in inspect(connection).get_indexes("dictionary_entry")
+        if index.get("name")
+    }
+
+
 def upgrade() -> None:
     connection = op.get_bind()
-    if "dictionary_entry" not in set(inspect(connection).get_table_names()):
+    if "dictionary_entry" not in _table_names(connection):
         # A database upgraded from the legacy 0005 revision still has the old
         # table names; 0007 renames them and creates this index.
+        return
+    if "ix_dictionary_entry_lemma" in _index_names(connection):
         return
     op.create_index(
         "ix_dictionary_entry_lemma",
@@ -35,6 +49,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     connection = op.get_bind()
-    if "dictionary_entry" not in set(inspect(connection).get_table_names()):
+    if "dictionary_entry" not in _table_names(connection):
         return
-    op.drop_index("ix_dictionary_entry_lemma", table_name="dictionary_entry")
+    if "ix_dictionary_entry_lemma" in _index_names(connection):
+        op.drop_index("ix_dictionary_entry_lemma", table_name="dictionary_entry")

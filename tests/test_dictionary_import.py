@@ -16,6 +16,7 @@ from storage.dictionary import (
     search_dictionary_entries,
 )
 from storage.dictionary_import import import_dictionaries
+from storage import dictionary_import as dictionary_import_module
 from storage.models import Base, DictionaryEntry, DictionarySource
 from storage.normalization import normalize_term, term_hash
 from tests.test_storage import make_repository
@@ -223,6 +224,51 @@ def test_import_rolls_back_a_language_when_the_seed_is_invalid(tmp_path):
         ).scalar_one() == "ett djur"
 
 
+def test_import_rolls_back_mid_stream_database_writes(tmp_path, monkeypatch):
+    sessions = make_sessions(tmp_path)
+    data_path, meta_path = write_seed(
+        tmp_path,
+        version="v1",
+        records=[record("sv", "hund", "ett djur")],
+        languages=("sv",),
+    )
+    import_dictionaries(sessions=sessions, data_path=data_path, meta_path=meta_path)
+
+    data_path, meta_path = write_seed(
+        tmp_path,
+        version="v2",
+        records=[
+            record("sv", "hund", "en hund"),
+            record("sv", "kissa", "ett djur till"),
+        ],
+        languages=("sv",),
+    )
+    original = dictionary_import_module._entry_row
+    calls = 0
+
+    def fail_on_second(record, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("seed read failed")
+        return original(record, **kwargs)
+
+    monkeypatch.setattr(dictionary_import_module, "BATCH_SIZE", 1)
+    monkeypatch.setattr(dictionary_import_module, "_entry_row", fail_on_second)
+
+    with pytest.raises(OSError, match="seed read failed"):
+        import_dictionaries(
+            sessions=sessions, data_path=data_path, meta_path=meta_path
+        )
+
+    with sessions() as session:
+        source = session.execute(select(DictionarySource)).scalar_one()
+        assert source.version == "v1"
+        assert session.execute(
+            select(DictionaryEntry.definition)
+        ).scalar_one() == "ett djur"
+
+
 def test_import_requires_the_seed_files(tmp_path):
     sessions = make_sessions(tmp_path)
     with pytest.raises(FileNotFoundError, match="metadata"):
@@ -370,6 +416,21 @@ def test_search_merges_library_and_dictionary_results_with_limit(tmp_path):
 
     limited = repository.search_words("lem", limit=1)
     assert [item["lemma"] for item in limited] == ["lemon"]
+
+
+def test_dictionary_prefix_does_not_displace_saved_substring_results(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    save_book(repository, 1, [("kierkegaard", "NOUN", {"kierkegaard": 1})])
+    with sessions() as session:
+        add_definition(session, "en", "aardwolf", "a small hyena", name="wordnet")
+
+    limited = repository.search_words("aard", language="en", limit=1)
+    assert [item["lemma"] for item in limited] == ["kierkegaard"]
+    assert limited[0]["in_library"] is True
+
+    full = repository.search_words("aard", language="en", limit=2)
+    assert [item["lemma"] for item in full] == ["kierkegaard", "aardwolf"]
+    assert full[1]["definition_only"] is True
 
 
 def test_dictionary_prefix_search_starts_at_three_characters(tmp_path):
