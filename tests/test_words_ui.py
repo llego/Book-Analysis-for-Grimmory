@@ -240,9 +240,7 @@ def test_words_search_shows_definition_only_lexicon_entries(browser_page):
         "A small primate with a pointed snout"
     )
     expect(page.locator(".word-result-match").first).to_have_text("definition")
-    expect(page.locator("#words-search-status")).to_contain_text(
-        "word or definition"
-    )
+    expect(page.locator("#words-search-status")).to_have_text("1 match")
     page.locator(".word-result").first.click()
 
     expect(page).to_have_url(
@@ -250,9 +248,7 @@ def test_words_search_shows_definition_only_lexicon_entries(browser_page):
     )
     expect(page.locator("#word-profile-title")).to_have_text("lemur")
     expect(page.locator("#word-profile-meta")).to_contain_text("definition only")
-    expect(page.locator("#word-count-note")).to_contain_text(
-        "not in any saved analysis"
-    )
+    expect(page.locator("#word-count-note")).to_be_hidden()
     expect(page.locator("#word-definitions")).to_be_visible()
     expect(page.locator("#word-definition-list")).to_contain_text(
         "A small primate with a pointed snout"

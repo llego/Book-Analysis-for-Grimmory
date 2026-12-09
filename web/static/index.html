@@ -556,13 +556,12 @@
     <div id="panel-words" role="tabpanel" aria-labelledby="tab-words" tabindex="0" hidden>
       <section aria-labelledby="words-heading">
         <h2 id="words-heading">Words</h2>
-        <p class="chart-caption">Search saved lemmas, observed forms, and the bundled dictionary. Counts include all forms and stopwords.</p>
-        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" disabled>
-          <legend>Analysis language</legend>
+        <p class="chart-caption">Search library and dictionary.</p>
+        <fieldset id="word-language-fieldset" class="comparison-metrics words-language-chips" aria-label="Language" disabled>
           <div id="word-language-options" class="comparison-chips"></div>
         </fieldset>
         <div class="words-filter">
-          <label for="word-search">Search lemma or form
+          <label for="word-search">Search word
             <input id="word-search" type="search" placeholder="e.g. hund or lemon" autocomplete="off" disabled>
           </label>
         </div>
@@ -1863,7 +1862,7 @@
         const results = Array.isArray(result.results) ? result.results : [];
         renderWordResults(results);
         wordsSearchStatus.textContent = results.length
-          ? `${results.length} matching ${results.length === 1 ? "word or definition" : "words or definitions"}. Select one to see its statistics or definition.`
+          ? `${results.length} ${results.length === 1 ? "match" : "matches"}`
           : "No saved words or definitions match the search.";
       } catch (error) {
         if (version !== wordSearchRequestVersion) return;
@@ -2246,35 +2245,23 @@
         wordDefinitionsStatus.textContent = "Showing the leading senses only.";
       }
       const source = data.source;
-      if (source) {
-        const label = source.label || source.name || "Bundled lexicon";
-        wordDefinitionsSource.append(document.createTextNode("Definitions: "));
-        if (source.url) {
-          wordDefinitionsSource.append(wordDefinitionSourceLink(source.url, label));
-        } else {
-          wordDefinitionsSource.append(document.createTextNode(label));
-        }
-        if (source.version) {
+      wordDefinitionsSource.hidden = true;
+      if (source && source.license) {
+        wordDefinitionsSource.hidden = false;
+        if (source.license_url) {
           wordDefinitionsSource.append(
-            document.createTextNode(` · data ${source.version}`)
+            wordDefinitionSourceLink(source.license_url, source.license)
           );
-        }
-        if (source.license) {
-          wordDefinitionsSource.append(document.createTextNode(" · "));
-          if (source.license_url) {
-            wordDefinitionsSource.append(
-              wordDefinitionSourceLink(source.license_url, source.license)
-            );
-          } else {
-            wordDefinitionsSource.append(document.createTextNode(source.license));
-          }
+        } else {
+          wordDefinitionsSource.textContent = source.license;
         }
       }
     }
 
     function renderWordDefinitionOnly(profile) {
       wordProfileMeta.textContent = `${languageLabel(profile.language)} · definition only`;
-      wordCountNote.textContent = "This word is not in any saved analysis. Showing the bundled dictionary definition.";
+      wordCountNote.textContent = "";
+      wordCountNote.hidden = true;
       wordProfileSummary.hidden = true;
       wordProfileSummary.replaceChildren();
       wordDistinctiveNote.hidden = true;
@@ -2307,6 +2294,7 @@
       const parts = (profile.parts_of_speech || []).map((part) => part.pos);
       wordProfileMeta.textContent = `${languageLabel(profile.language)}`
         + (parts.length ? ` · ${parts.join(", ")}` : "");
+      wordCountNote.hidden = false;
       wordCountNote.textContent = "Counts include every form, including stopwords.";
       renderWordSummary(profile);
       renderWordDistinctiveness(profile);
