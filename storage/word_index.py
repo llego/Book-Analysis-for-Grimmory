@@ -268,6 +268,7 @@ def _merge_dictionary_results(
     language: str | None,
     limit: int,
 ) -> list[dict]:
+    """Merge saved and dictionary matches into one sorted, capped result list."""
     saved_keys = {
         (item["language"], item["lemma_hash"])
         for item in results

@@ -161,6 +161,15 @@ def search_dictionary_entries(
     if not languages:
         return []
 
+    # Exact matching stays available for two-letter words, but broad prefix
+    # matching starts at three characters so short queries do not sweep large
+    # dictionary ranges on every keystroke.
+    match_clauses = [DictionaryEntry.lemma == normalized]
+    if len(normalized) >= 3:
+        match_clauses.append(
+            DictionaryEntry.lemma.startswith(normalized, autoescape=True)
+        )
+
     groups: dict[tuple[str, str], dict] = {}
     try:
         for code in languages:
@@ -174,10 +183,7 @@ def search_dictionary_entries(
                 .where(
                     DictionaryEntry.language_code == code,
                     DictionaryEntry.sense_rank == 0,
-                    or_(
-                        DictionaryEntry.lemma == normalized,
-                        DictionaryEntry.lemma.startswith(normalized, autoescape=True),
-                    ),
+                    or_(*match_clauses),
                 )
                 .order_by(
                     case((DictionaryEntry.lemma == normalized, 0), else_=1),

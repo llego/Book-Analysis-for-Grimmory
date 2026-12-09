@@ -10,7 +10,11 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from storage.dictionary import get_definitions, list_dictionary_languages
+from storage.dictionary import (
+    get_definitions,
+    list_dictionary_languages,
+    search_dictionary_entries,
+)
 from storage.dictionary_import import import_dictionaries
 from storage.models import Base, DictionaryEntry, DictionarySource
 from storage.normalization import normalize_term, term_hash
@@ -344,6 +348,49 @@ def test_search_words_includes_definition_only_entries(tmp_path):
     exact = repository.search_words("lemur")
     assert exact[0]["lemma"] == "lemur"
     assert exact[0]["definition_only"] is True
+
+
+def test_search_merges_library_and_dictionary_results_with_limit(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    save_book(repository, 1, [("lemon", "NOUN", {"lemon": 8})])
+    with sessions() as session:
+        add_definition(session, "en", "lemur", "a small primate", name="wordnet")
+        add_definition(session, "sv", "lemur", "ett litet djur")
+
+    filtered = repository.search_words("lem", language="en", limit=2)
+    assert [item["lemma"] for item in filtered] == ["lemon", "lemur"]
+    assert filtered[0]["in_library"] is True
+    assert filtered[1]["definition_only"] is True
+
+    combined = repository.search_words("lem", limit=2)
+    assert len(combined) == 2
+    assert combined[0]["lemma"] == "lemon"
+    assert combined[1]["language"] == "en"
+    assert combined[1]["definition_only"] is True
+
+    limited = repository.search_words("lem", limit=1)
+    assert [item["lemma"] for item in limited] == ["lemon"]
+
+
+def test_dictionary_prefix_search_starts_at_three_characters(tmp_path):
+    sessions = make_sessions(tmp_path)
+    with sessions() as session:
+        add_definition(session, "en", "aa", "volcanic rock", name="wordnet")
+        add_definition(session, "en", "aardwolf", "a small hyena", name="wordnet")
+
+        two_letters = search_dictionary_entries(session, "aa", language="en")
+        three_letters = search_dictionary_entries(session, "aar", language="en")
+
+    assert [item["lemma"] for item in two_letters] == ["aa"]
+    assert [item["lemma"] for item in three_letters] == ["aardwolf"]
+
+
+def test_dictionary_prefix_index_matches_mariadb_model_metadata():
+    index = next(
+        index for index in DictionaryEntry.__table__.indexes
+        if index.name == "ix_dictionary_entry_lemma"
+    )
+    assert index.dialect_options["mysql"]["length"] == {"lemma": 191}
 
 
 def test_word_profile_falls_back_to_a_definition_only_entry(tmp_path):

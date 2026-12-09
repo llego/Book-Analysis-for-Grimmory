@@ -104,8 +104,10 @@ definitions.
 The Words search covers both the saved analysis index and the imported
 dictionary. Dictionary matches use exact and prefix lemma lookup; a lemma with
 no occurrences in the library is returned as a definition-only result with a
-short preview. Selecting any match dismisses the result list while keeping the
-query in the search box; editing, pressing Enter, changing language, or
+short preview. Two-character queries use exact dictionary lemmas only; prefix
+matching starts at three characters so short queries do not sweep large
+dictionary ranges. Selecting any match dismisses the result list while keeping
+the query in the search box; editing, pressing Enter, changing language, or
 navigating back restores the matches. Selecting a definition-only result opens
 a profile with the language, definitions, examples/synonyms, and source
 attribution, but without library statistics, Zipf, book, or form panels. The

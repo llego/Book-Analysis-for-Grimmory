@@ -10,7 +10,8 @@ transaction, so a failed import keeps the previous dictionary.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import logging
@@ -95,6 +96,19 @@ def _entry_row(
     }
 
 
+@contextmanager
+def _import_session(sessions: sessionmaker[Session]) -> Iterator[Session]:
+    """Yield a session that is explicitly rolled back if an import fails."""
+    session = sessions()
+    try:
+        yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 def import_dictionaries(
     *,
     sessions: sessionmaker[Session],
@@ -120,7 +134,7 @@ def import_dictionaries(
         name = str(specification.get("name") or "").strip()
         if not language or not name:
             raise ValueError("Dictionary sources need a language and name.")
-        with sessions() as session:
+        with _import_session(sessions) as session:
             existing = session.execute(
                 select(DictionarySource).where(
                     DictionarySource.language_code == language
