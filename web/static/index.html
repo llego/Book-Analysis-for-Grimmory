@@ -1660,6 +1660,7 @@
       } else {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
           : "Type at least two characters to search words and definitions.";
@@ -1767,15 +1768,19 @@
       wordLanguageFieldset.disabled = languages.length === 0;
       wordSearch.disabled = false;
       wordsSearchStatus.classList.remove("error");
-      if (!languages.length) {
-        if (wordSearch.value.trim().length < 2) {
-          wordsSearchStatus.textContent = "No saved analyses or definitions are available yet.";
+      if (!activeWord) {
+        if (!languages.length) {
+          if (wordSearch.value.trim().length < 2) {
+            wordsSearchStatus.hidden = false;
+            wordsSearchStatus.textContent = "No saved analyses or definitions are available yet.";
+          }
+        } else if (wordSearch.value.trim().length < 2) {
+          const hasSavedWords = languages.some((entry) => entry.books > 0);
+          wordsSearchStatus.hidden = false;
+          wordsSearchStatus.textContent = hasSavedWords
+            ? "Type at least two characters to search words and definitions."
+            : "Type at least two characters to search definitions.";
         }
-      } else if (wordSearch.value.trim().length < 2) {
-        const hasSavedWords = languages.some((entry) => entry.books > 0);
-        wordsSearchStatus.textContent = hasSavedWords
-          ? "Type at least two characters to search words and definitions."
-          : "Type at least two characters to search definitions.";
       }
     }
 
@@ -1783,6 +1788,16 @@
       wordResultsData = [];
       wordResults.replaceChildren();
       wordResults.hidden = true;
+    }
+
+    function dismissWordMatches() {
+      clearTimeout(wordSearchTimer);
+      wordSearchTimer = null;
+      wordSearchRequestVersion += 1;
+      clearWordResults();
+      wordsSearchStatus.hidden = true;
+      wordsSearchStatus.textContent = "";
+      wordsSearchStatus.classList.remove("error");
     }
 
     function renderWordResults(results) {
@@ -1827,11 +1842,15 @@
           preview.textContent = item.definition_preview;
           button.append(preview);
         }
-        button.addEventListener("click", () => {
+        button.addEventListener("click", (event) => {
           activeWord = { lemma: item.lemma, language: item.language };
           ensureWordLanguageOption(item.language);
           setChipSelection(wordLanguageInputs, item.language);
+          dismissWordMatches();
           navigate(wordsUrl());
+          if (event.detail === 0) {
+            wordSearch.focus({ preventScroll: true });
+          }
         });
         wrapper.append(button);
         wordResults.append(wrapper);
@@ -1845,11 +1864,13 @@
       if (normalized.length < 2) {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
           : "Type at least two characters to search words and definitions.";
         return;
       }
+      wordsSearchStatus.hidden = false;
       wordsSearchStatus.classList.remove("error");
       wordsSearchStatus.textContent = "Searching words and definitions…";
       wordResults.hidden = true;
@@ -2350,17 +2371,21 @@
       setChipSelection(wordLanguageInputs, language);
       void loadWordLanguages();
 
-      if (query.trim().length >= 2) {
+      const selected = Boolean(lemma && language);
+      if (selected) {
+        dismissWordMatches();
+      } else if (query.trim().length >= 2) {
         void runWordSearch(query);
       } else {
         clearWordResults();
         wordsSearchStatus.classList.remove("error");
+        wordsSearchStatus.hidden = wordSearch.disabled;
         wordsSearchStatus.textContent = wordSearch.disabled
           ? ""
           : "Type at least two characters to search words and definitions.";
       }
 
-      if (lemma && language) {
+      if (selected) {
         const target = { lemma, language };
         if (
           !activeWord
@@ -4234,6 +4259,16 @@
       activeWord = null;
       clearWordProfile();
       scheduleWordSearch();
+    });
+    wordSearch.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      clearTimeout(wordSearchTimer);
+      wordSearchTimer = null;
+      activeWord = null;
+      clearWordProfile();
+      updateWordsUrl(true);
+      void runWordSearch(wordSearch.value);
     });
     wordBooksSort.addEventListener("change", () => {
       wordBookSortKey = wordBooksSort.value;

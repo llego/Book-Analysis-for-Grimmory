@@ -104,10 +104,12 @@ definitions.
 The Words search covers both the saved analysis index and the imported
 dictionary. Dictionary matches use exact and prefix lemma lookup; a lemma with
 no occurrences in the library is returned as a definition-only result with a
-short preview. Selecting it opens a profile with the language, definitions,
-examples/synonyms, and source attribution, but without library statistics,
-Zipf, book, or form panels. The language chips also include languages that only
-have imported definitions.
+short preview. Selecting any match dismisses the result list while keeping the
+query in the search box; editing, pressing Enter, changing language, or
+navigating back restores the matches. Selecting a definition-only result opens
+a profile with the language, definitions, examples/synonyms, and source
+attribution, but without library statistics, Zipf, book, or form panels. The
+language chips also include languages that only have imported definitions.
 
 The search index is `dictionary_entry (language_code, lemma prefix)`, created by
 migration `0006_dictionary_search_index`; it avoids scanning the full dictionary for

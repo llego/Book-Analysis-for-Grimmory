@@ -361,6 +361,12 @@ so a dictionary-only word remains usable after reload. `/api/dictionary/language
 exposes imported languages for the Words language chips even when a language has
 no analyzed books.
 
+Choosing a search result commits the selected word: the match list and its
+status are dismissed, while the query stays in the search box. Editing the
+query, pressing Enter, changing language, or navigating back to the search URL
+restores the matches. The URL keeps the query and selected word separate, so
+history and direct links reproduce the same state without a client-only flag.
+
 WordNet is distributed under its permissive Princeton license. The Swedish and
 Finnish definition data is derived from Wiktionary and is distributed under
 CC BY-SA 4.0; attribution and share-alike apply to the data, while the

@@ -29,6 +29,9 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page).to_have_url(
         "http://book-analysis.test/words?q=lem&lemma=lemon&language=en"
     )
+    expect(page.locator("#word-results")).to_be_hidden()
+    expect(page.locator("#word-search")).to_have_value("lem")
+    expect(page.locator("#words-search-status")).to_be_hidden()
     expect(page.locator("#word-profile-section")).to_be_visible()
     expect(page.locator("#word-profile-title")).to_have_text("lemon")
     expect(page.locator("#word-profile-meta")).to_contain_text("English · NOUN")
@@ -72,10 +75,35 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-profile-section")).to_be_hidden()
     expect(page.locator("#word-search")).to_have_value("lem")
     expect(page.locator("#word-results")).to_contain_text("lemon")
+    expect(page.locator("#words-search-status")).to_be_visible()
+    expect(page.locator("#words-search-status")).to_contain_text("match")
 
     page.go_forward()
     expect(page.locator("#word-profile-section")).to_be_visible()
     expect(page.locator("#word-profile-title")).to_have_text("lemon")
+    expect(page.locator("#word-results")).to_be_hidden()
+    expect(page.locator("#words-search-status")).to_be_hidden()
+
+    page.locator("#word-search").press("Enter")
+    expect(page).to_have_url("http://book-analysis.test/words?q=lem&language=en")
+    expect(page.locator("#word-profile-section")).to_be_hidden()
+    expect(page.locator("#word-results")).to_be_visible()
+    expect(page.locator("#word-results")).to_contain_text("lemon")
+
+
+def test_words_keyboard_selection_returns_focus_to_search(browser_page):
+    page = browser_page
+    mock_app(page, path="/words")
+
+    page.locator("#word-search").fill("lem")
+    expect(page.locator("#word-results")).to_contain_text("lemon")
+    page.locator(".word-result").first.focus()
+    page.keyboard.press("Enter")
+
+    expect(page.locator("#word-profile-title")).to_have_text("lemon")
+    expect(page.locator("#word-results")).to_be_hidden()
+    expect(page.locator("#words-search-status")).to_be_hidden()
+    expect(page.locator("#word-search")).to_be_focused()
 
 
 def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
@@ -179,7 +207,7 @@ def test_definition_only_profile_loads_from_direct_url(browser_page):
     page = browser_page
     mock_app(
         page,
-        path="/words?lemma=lemur&language=en",
+        path="/words?q=lemur&lemma=lemur&language=en",
         word_profile=DEFINITION_ONLY_PROFILE,
         dictionary_languages=[
             {"language": "en", "name": "wordnet", "entry_count": 206918},
@@ -188,6 +216,9 @@ def test_definition_only_profile_loads_from_direct_url(browser_page):
 
     expect(page.locator("#word-profile-title")).to_have_text("lemur")
     expect(page.locator("#word-profile-meta")).to_contain_text("definition only")
+    expect(page.locator("#word-search")).to_have_value("lemur")
+    expect(page.locator("#word-results")).to_be_hidden()
+    expect(page.locator("#words-search-status")).to_be_hidden()
     expect(page.locator("#word-definitions")).to_be_visible()
     expect(page.locator("#word-definition-list")).to_contain_text(
         "A small primate with a pointed snout"
@@ -246,6 +277,9 @@ def test_words_search_shows_definition_only_dictionary_entries(browser_page):
     expect(page).to_have_url(
         "http://book-analysis.test/words?q=lemur&lemma=lemur&language=en"
     )
+    expect(page.locator("#word-results")).to_be_hidden()
+    expect(page.locator("#word-search")).to_have_value("lemur")
+    expect(page.locator("#words-search-status")).to_be_hidden()
     expect(page.locator("#word-profile-title")).to_have_text("lemur")
     expect(page.locator("#word-profile-meta")).to_contain_text("definition only")
     expect(page.locator("#word-count-note")).to_be_hidden()
