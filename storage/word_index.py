@@ -283,8 +283,13 @@ def _merge_dictionary_results(
         if key in saved_keys:
             continue
         results.append(item)
+    # Saved rows win ties at the same match rank, so a dictionary row cannot
+    # push an analyzed word out of a capped result list at equal rank. Exact
+    # dictionary entries can still compete at rank 0; prefix-only entries use
+    # rank 6, after every saved match rank.
     results.sort(key=lambda item: (
         item["_match_rank"],
+        not item["in_library"],
         -item["occurrences"],
         item["lemma"],
         item["language"],

@@ -548,6 +548,8 @@ def build_seed(
             digest.update(line.encode("utf-8"))
             digest.update(b"\n")
             handle.write(line + "\n")
+    # The output has already been overwritten, so only the languages included
+    # in this build contribute records, counts, and version metadata.
     sources = []
     if not skip_en:
         sources.append(_source_metadata("en", "3.0", counts["en"]))

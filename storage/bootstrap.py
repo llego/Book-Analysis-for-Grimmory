@@ -136,6 +136,10 @@ def _adopt_legacy_revision_names(app_database_url: str) -> None:
                     ),
                     {"replacement": replacement, "version": version},
                 )
+                # The adopted version always leaves 0007 (or 0006 and 0007)
+                # pending. Both migrations are idempotent and run on the next
+                # startup, so a crash after this update is recovered rather
+                # than skipping schema changes.
                 logger.info(
                     "Adopted dictionary Alembic revision %s for %s.",
                     replacement,
