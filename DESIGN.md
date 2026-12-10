@@ -796,13 +796,13 @@ GitHub Actions publishes the container image when a GitHub release is
 published. The workflow verifies that the release tag matches the version in
 `pyproject.toml`, builds for `linux/amd64`, and pushes the image to
 `ghcr.io/llego/book-analysis-for-grimmory`. It publishes the exact version
-(for example `0.2.1`), the major/minor tag (`0.2`), and `latest` for
+(for example `0.3.0`), the major/minor tag (`0.3`), and `latest` for
 non-prereleases. Production pins the exact version and never deploys `latest`.
 
 To cut a release:
 
 1. Update `version` in `pyproject.toml`, commit, and merge to `master`.
-2. Tag the commit and push the tag: `git tag v0.2.1 && git push origin v0.2.1`.
+2. Tag the commit and push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
 3. Publish a GitHub release for that tag.
 4. After the first publish, set the GHCR package visibility to **Public**.
    GHCR packages start private; public visibility allows pulls without logging
