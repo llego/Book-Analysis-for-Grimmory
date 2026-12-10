@@ -1,4 +1,5 @@
 import re
+import warnings
 import logging
 import unicodedata
 from functools import lru_cache
@@ -9,24 +10,37 @@ from analyzer.language import STOPWORDS, normalize_language_code, stopwords_for_
 logger = logging.getLogger(__name__)
 
 # ── NLTK bootstrap ────────────────────────────────────────────────────────────
-_WORDNET_RESOURCES = ("corpora/wordnet", "corpora/wordnet.zip/wordnet/")
+# The English dictionary and lemmatizer use the pinned Open English WordNet
+# corpus. The NLTK package is named english_wordnet; both the extracted
+# directory and the ZIP form are accepted.
+_OPEN_ENGLISH_WORDNET_RESOURCES = (
+    "corpora/english_wordnet",
+    "corpora/english_wordnet.zip/english_wordnet/",
+)
 _TAGGER_RESOURCES = ("taggers/averaged_perceptron_tagger_eng",)
 _PUNKT_RESOURCES = ("tokenizers/punkt_tab",)
+
+OPEN_ENGLISH_WORDNET_EDITION = "2025+"
+OPEN_ENGLISH_WORDNET_LEMMATIZER = "nltk-oewn"
+
+
+def _find_nltk_resource(*resources: str):
+    """Return the first loadable NLTK resource pointer, or None."""
+    try:
+        import nltk
+    except Exception:
+        return None
+    for resource in resources:
+        try:
+            return nltk.data.find(resource)
+        except LookupError:
+            continue
+    return None
 
 
 def _nltk_resource(*resources: str) -> bool:
     """Return True when any of the given NLTK resources can be loaded."""
-    try:
-        import nltk
-    except Exception:
-        return False
-    for resource in resources:
-        try:
-            nltk.data.find(resource)
-            return True
-        except LookupError:
-            continue
-    return False
+    return _find_nltk_resource(*resources) is not None
 
 
 def _ensure_nltk_data() -> bool:
@@ -40,7 +54,7 @@ def _ensure_nltk_data() -> bool:
         import nltk
         needed = (
             (_TAGGER_RESOURCES, "averaged_perceptron_tagger_eng"),
-            (_WORDNET_RESOURCES, "wordnet"),
+            (_OPEN_ENGLISH_WORDNET_RESOURCES, "english_wordnet"),
             (_PUNKT_RESOURCES, "punkt_tab"),
         )
         for resources, name in needed:
@@ -56,8 +70,9 @@ def _ensure_nltk_data() -> bool:
         return False
 
 NLTK_AVAILABLE: bool = _ensure_nltk_data()
-# WordNet is readable directly from its ZIP; the tagger and Punkt are not.
-WORDNET_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_WORDNET_RESOURCES)
+# Open English WordNet is readable directly from its ZIP; the tagger and Punkt
+# are not.
+OEWN_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_OPEN_ENGLISH_WORDNET_RESOURCES)
 TAGGER_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_TAGGER_RESOURCES)
 PUNKT_AVAILABLE: bool = NLTK_AVAILABLE and _nltk_resource(*_PUNKT_RESOURCES)
 
@@ -83,14 +98,28 @@ def _ptb_to_universal(tag: str) -> str:
 
 # ── WordNet POS mapping ───────────────────────────────────────────────────────
 def _universal_to_wordnet(pos: str) -> str:
-    """Map universal POS to WordNet constants."""
-    from nltk.corpus import wordnet as wn
+    """Map universal POS to WordNet's single-letter tags."""
     return {
-        "NOUN": wn.NOUN,
-        "VERB": wn.VERB,
-        "ADJ": wn.ADJ,
-        "ADV": wn.ADV,
-    }.get(pos, wn.NOUN)
+        "NOUN": "n",
+        "VERB": "v",
+        "ADJ": "a",
+        "ADV": "r",
+    }.get(pos, "n")
+
+
+@lru_cache(maxsize=1)
+def _english_wordnet():
+    """Load the pinned Open English WordNet corpus on first use."""
+    root = _find_nltk_resource(*_OPEN_ENGLISH_WORDNET_RESOURCES)
+    if root is None:
+        raise LookupError("Open English WordNet data is not installed.")
+    from nltk.corpus.reader import WordNetCorpusReader
+
+    # The corpus has no multilingual reader; NLTK warns about that even though
+    # this application only needs English morphology and definitions.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return WordNetCorpusReader(root, None)
 
 # ── Tokenizers ────────────────────────────────────────────────────────────────
 WORD_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*", re.UNICODE)
@@ -118,7 +147,7 @@ def tokenize_sentences(text: str) -> List[str]:
 
 # ── Lemmatizer ────────────────────────────────────────────────────────────────
 def lemmatize(word: str, pos: str = "NOUN", language: Optional[str] = None) -> str:
-    """Lemmatize English with WordNet and Finnish/Swedish with Simplemma.
+    """Lemmatize English with Open English WordNet and Finnish/Swedish with Simplemma.
 
     Unknown Finnish and Swedish words are returned in normalized surface form.
     """
@@ -126,13 +155,17 @@ def lemmatize(word: str, pos: str = "NOUN", language: Optional[str] = None) -> s
     if language_code in {"fi", "sv"}:
         return _simplemma_lemma(unicodedata.normalize("NFC", word.lower()), language_code)
 
-    if WORDNET_AVAILABLE:
+    if OEWN_AVAILABLE:
         try:
-            from nltk.stem import WordNetLemmatizer
-            _wnl = WordNetLemmatizer()
-            return _wnl.lemmatize(word.lower(), pos=_universal_to_wordnet(pos))
+            # This mirrors NLTK's WordNetLemmatizer: Morphy returns every lemma
+            # candidate and the shortest result is the canonical choice.
+            forms = _english_wordnet()._morphy(
+                word.lower(), _universal_to_wordnet(pos), check_exceptions=True
+            )
+            if forms:
+                return min(forms, key=len)
         except Exception:
-            pass
+            logger.debug("Open English WordNet lemmatization failed", exc_info=True)
     return simple_lemmatize(word)
 
 
@@ -175,16 +208,17 @@ def lemmatizer_metadata(language: Optional[str] = None) -> dict[str, Optional[st
             "version": simplemma.__version__,
         }
 
-    if WORDNET_AVAILABLE:
+    if OEWN_AVAILABLE:
         try:
-            import nltk
+            _english_wordnet()
+        except Exception:
+            pass
+        else:
             return {
                 "language": "en",
-                "name": "nltk-wordnet",
-                "version": nltk.__version__,
+                "name": OPEN_ENGLISH_WORDNET_LEMMATIZER,
+                "version": OPEN_ENGLISH_WORDNET_EDITION,
             }
-        except ImportError:
-            pass
     return {"language": "en", "name": "english-rules", "version": "1"}
 
 def simple_lemmatize(word: str) -> str:

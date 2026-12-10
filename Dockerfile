@@ -16,7 +16,14 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
 # Download linguistic resources before copying the source so code-only changes
 # reuse this layer instead of fetching the corpora again.
 RUN python -m nltk.downloader -d "$NLTK_DATA" \
-      averaged_perceptron_tagger_eng wordnet punkt_tab
+      averaged_perceptron_tagger_eng punkt_tab
+
+# Fetch the pinned Open English WordNet 2025+ WNDB archive used for English
+# lemmatization and definitions. The checksum is from NLTK's data index.
+ARG OEWN_URL=https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/english_wordnet.zip
+ARG OEWN_SHA256=d5441a8972de29d18559068eb2c1004af864b1921adb5cb0958f7b9e4dacc802
+RUN mkdir -p "$NLTK_DATA/corpora" \
+    && OEWN_URL="$OEWN_URL" OEWN_SHA256="$OEWN_SHA256" python -c "import hashlib, io, os, urllib.request, zipfile; url=os.environ['OEWN_URL']; expected=os.environ['OEWN_SHA256']; data=urllib.request.urlopen(url, timeout=300).read(); assert hashlib.sha256(data).hexdigest() == expected, 'Open English WordNet checksum mismatch'; zipfile.ZipFile(io.BytesIO(data)).extractall(os.path.join(os.environ['NLTK_DATA'], 'corpora'))"
 
 # Build the bundled definition seed from pinned public dictionaries. The raw
 # dumps and builder script stay out of the final image; only the compressed seed

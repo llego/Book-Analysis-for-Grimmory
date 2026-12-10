@@ -91,6 +91,15 @@ def test_docker_context_ships_every_runtime_file_and_no_private_data(tmp_path):
         assert not (shipped / path).exists(), f"Unexpectedly shipped: {path}"
 
 
+def test_dockerfile_pins_open_english_wordnet_archive():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "english_wordnet.zip" in dockerfile
+    assert "d5441a8972de29d18559068eb2c1004af864b1921adb5cb0958f7b9e4dacc802" in dockerfile
+    assert "averaged_perceptron_tagger_eng punkt_tab" in dockerfile
+    assert "averaged_perceptron_tagger_eng wordnet punkt_tab" not in dockerfile
+
+
 def test_git_ignores_local_data_and_secrets_but_keeps_examples(tmp_path):
     git = shutil.which("git")
     if not git:

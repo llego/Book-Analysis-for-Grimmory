@@ -16,6 +16,7 @@ logger = logging.getLogger("storage.dictionary")
 
 MAX_SENSES = 12
 SOURCE_LABELS = {
+    "oewn": "Open English WordNet",
     "wordnet": "WordNet",
     "sv.wiktionary": "Swedish Wiktionary",
     "fi.wiktionary": "Finnish Wiktionary",

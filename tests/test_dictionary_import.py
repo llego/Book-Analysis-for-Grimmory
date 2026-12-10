@@ -395,12 +395,13 @@ def test_word_profile_includes_dictionary_definitions(tmp_path):
     repository, sessions = make_repository(tmp_path)
     save_book(repository, 1, [("lemon", "NOUN", {"lemon": 8})])
     with sessions() as session:
-        add_definition(session, "en", "lemon", "a yellow citrus fruit", name="wordnet")
+        add_definition(session, "en", "lemon", "a yellow citrus fruit", name="oewn")
 
     profile = repository.get_word_profile("en", "lemon")
 
     assert profile["definitions"]["available"] is True
-    assert profile["definitions"]["source"]["name"] == "wordnet"
+    assert profile["definitions"]["source"]["name"] == "oewn"
+    assert profile["definitions"]["source"]["label"] == "Open English WordNet"
     assert profile["definitions"]["senses"][0]["definition"] == "a yellow citrus fruit"
     assert profile["in_library"] is True
 

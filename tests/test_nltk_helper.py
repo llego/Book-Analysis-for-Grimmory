@@ -15,7 +15,7 @@ from analyzer.nltk_helper import (
 )
 
 
-def test_nltk_bootstrap_uses_installed_wordnet_zip_without_downloading(tmp_path, monkeypatch):
+def test_nltk_bootstrap_uses_installed_oewn_zip_without_downloading(tmp_path, monkeypatch):
     for category, name in [
         ("taggers", "averaged_perceptron_tagger_eng"),
         ("tokenizers", "punkt_tab"),
@@ -23,8 +23,8 @@ def test_nltk_bootstrap_uses_installed_wordnet_zip_without_downloading(tmp_path,
         (tmp_path / category / name).mkdir(parents=True)
     directory = tmp_path / "corpora"
     directory.mkdir()
-    with ZipFile(directory / "wordnet.zip", "w") as archive:
-        archive.writestr("wordnet/", "")
+    with ZipFile(directory / "english_wordnet.zip", "w") as archive:
+        archive.writestr("english_wordnet/", "")
 
     monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
     downloads = []
@@ -45,11 +45,11 @@ def test_nltk_bootstrap_still_downloads_missing_resources(tmp_path, monkeypatch)
     monkeypatch.setattr(nltk, "download", lambda name, **_kwargs: downloads.append(name))
 
     assert _ensure_nltk_data() is True
-    assert downloads == ["wordnet"]
+    assert downloads == ["english_wordnet"]
 
 
 def test_nltk_bootstrap_requests_extraction_for_zipped_tagger_and_tokenizer(tmp_path, monkeypatch):
-    (tmp_path / "corpora" / "wordnet").mkdir(parents=True)
+    (tmp_path / "corpora" / "english_wordnet").mkdir(parents=True)
     for category, name in [
         ("taggers", "averaged_perceptron_tagger_eng"),
         ("tokenizers", "punkt_tab"),
@@ -70,7 +70,7 @@ def test_nltk_bootstrap_requests_extraction_for_zipped_tagger_and_tokenizer(tmp_
 def test_lemmatizer_metadata_matches_the_fallback_that_runs(monkeypatch):
     from analyzer import nltk_helper
 
-    monkeypatch.setattr(nltk_helper, "WORDNET_AVAILABLE", False)
+    monkeypatch.setattr(nltk_helper, "OEWN_AVAILABLE", False)
 
     assert nltk_helper.lemmatizer_metadata("en") == {
         "language": "en",
@@ -78,6 +78,21 @@ def test_lemmatizer_metadata_matches_the_fallback_that_runs(monkeypatch):
         "version": "1",
     }
     assert nltk_helper.lemmatize("running", "VERB", "en") == "run"
+
+
+def test_english_lemmatizer_uses_open_english_wordnet():
+    from analyzer import nltk_helper
+
+    if not nltk_helper.OEWN_AVAILABLE:
+        pytest.skip("Open English WordNet data is not installed")
+
+    assert nltk_helper.lemmatizer_metadata("en") == {
+        "language": "en",
+        "name": "nltk-oewn",
+        "version": "2025+",
+    }
+    # Princeton WordNet 3.0 has no entry for this word.
+    assert nltk_helper.lemmatize("cryptocurrencies", "NOUN", "en") == "cryptocurrency"
 
 
 def test_missing_punkt_falls_back_to_regex_sentences(monkeypatch):
