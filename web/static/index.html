@@ -398,7 +398,7 @@
       <div class="panel-heading">
         <h2 id="word-cloud-heading">Word cloud</h2>
         <div class="panel-toggles">
-          <button id="word-cloud-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="true" disabled>
+          <button id="word-cloud-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
             <span>Distinctive to this book</span>
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
@@ -3652,7 +3652,7 @@
         dictionary: null,
       };
       currentAnalysisView = view;
-      wordCloudDistinctiveToggle.setAttribute("aria-checked", "true");
+      wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
       wordCloudDistinctiveToggle.disabled = true;
       resetDictionaryFilter();
       renderStats(statistics);
