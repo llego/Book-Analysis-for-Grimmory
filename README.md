@@ -12,7 +12,7 @@ Yes.
 
 ## Live demo
 
-A public demo with 20 public-domain books in English, Swedish, and Finnish is available at <https://book-analysis-demo.cri.su>. The demo is protected by Cloudflare Turnstile.
+A public demo with 20 public-domain books in English, Swedish, and Finnish is available at <https://book-analysis-demo.cri.su>.
 
 ## Screenshots
 
