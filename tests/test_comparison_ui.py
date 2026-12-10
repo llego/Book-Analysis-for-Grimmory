@@ -629,13 +629,29 @@ WORDNET_COVERAGE = {
 
 def dictionary_lemma_rows():
     return [
-        {"lemma": "alpha", "word": "alpha", "count": 10,
+        {"lemma": "alpha", "word": "alpha", "count": 10, "zipf": 5.2,
          "forms": [{"word": "alpha", "count": 10}]},
-        {"lemma": "beta", "word": "beta", "count": 8,
+        {"lemma": "beta", "word": "beta", "count": 8, "zipf": 2.0,
          "forms": [{"word": "beta", "count": 8}]},
-        {"lemma": "gamma", "word": "gamma", "count": 6,
+        {"lemma": "gamma", "word": "gamma", "count": 6, "zipf": 0.0,
          "forms": [{"word": "gamma", "count": 6}]},
     ]
+
+
+def test_top_words_show_reference_zipf_scores(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", lemma_frequencies=dictionary_lemma_rows())
+
+    expect(page.locator("#frequencies")).to_contain_text("Reference Zipf")
+    alpha_row = page.locator("#frequencies tr", has_text="alpha")
+    beta_row = page.locator("#frequencies tr", has_text="beta")
+    gamma_row = page.locator("#frequencies tr", has_text="gamma")
+    expect(alpha_row.locator(".lemma-zipf")).to_have_text("5.20")
+    expect(beta_row.locator(".lemma-zipf")).to_have_text("2.00")
+    expect(gamma_row.locator(".lemma-zipf")).to_have_text("0.00")
+    expect(alpha_row.locator(".lemma-zipf-rare")).to_have_count(0)
+    expect(beta_row.locator(".lemma-zipf-rare")).to_have_count(1)
+    expect(gamma_row.locator(".lemma-zipf-rare")).to_have_count(1)
 
 
 def test_dictionary_toggle_filters_word_cloud_and_marks_table(browser_page):

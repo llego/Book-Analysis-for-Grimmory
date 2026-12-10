@@ -33,7 +33,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
 - **Measuring word rarity:** showing the token-weighted share of content-word lemmas that are rare in local general-language reference lists, with words missing from those lists reported separately.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used frequently in a given book not so frequently in other books.
-- **Exploring the top 100 words:** see words used frequently in the book.
+- **Exploring the top 100 words:** see words used frequently in the book, with their wordfreq reference Zipf scores.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is _distinctive_.

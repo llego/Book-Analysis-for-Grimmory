@@ -27,7 +27,9 @@ lemmas to an external service.
 The saved result also records the metric version, reference name and version,
 wordlist, threshold, language, and token counts. The Book rankings tab exposes
 `rare_share` as **Word rarity (rare share)**. The book analysis view shows the
-score and notes the unknown share when it is non-zero.
+score and notes the unknown share when it is non-zero. The Top 100 words table
+shows each lemma's reference Zipf score and highlights scores at or below 4.0
+as rare.
 
 ## Supported languages
 

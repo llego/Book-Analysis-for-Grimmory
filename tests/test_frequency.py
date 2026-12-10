@@ -140,6 +140,28 @@ class TestCalculateWordFrequencies:
         assert rarity["reason"] == "unsupported_language"
         assert rarity["language"] == "de"
 
+    def test_top_lemma_frequencies_include_reference_zipf(self):
+        text = "zipf zipf"
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "en",
+            "chapters": [{"text": text}],
+        })
+
+        item = result["lemma_frequencies"][0]
+        assert item["lemma"] == "zipf"
+        assert item["zipf"] == 1.49
+
+    def test_top_lemma_frequencies_have_no_zipf_for_unsupported_language(self):
+        text = "Buch Buch"
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "de",
+            "chapters": [{"text": text}],
+        })
+
+        assert result["lemma_frequencies"][0]["zipf"] is None
+
     def test_tfidf_positive(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)
         for f in result["frequencies"][:10]:

@@ -10,7 +10,7 @@ from analyzer.nltk_helper import (
     tag_pos_tokens,
     tokenize_words,
 )
-from analyzer.rarity import calculate_word_rarity
+from analyzer.rarity import calculate_word_rarity, lemma_zipf_scores
 
 def calculate_word_frequencies(
     book_data: Dict[str, Any],
@@ -214,6 +214,13 @@ def calculate_word_frequencies(
         item["rank"] = rank
         item["cumulative_pct"] = round((running_lemma_total / total_tokens) * 100, 2)
         ranked_lemmas.append(item)
+
+    zipf_scores = lemma_zipf_scores(
+        [item["lemma"] for item in ranked_lemmas],
+        language_code,
+    )
+    for item in ranked_lemmas:
+        item["zipf"] = zipf_scores.get(item["lemma"])
 
     # Calculate Top 20 POS distribution
     pos_distribution = Counter([item["pos"] for item in filtered_items])

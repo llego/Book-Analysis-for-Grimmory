@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from importlib.metadata import PackageNotFoundError, version
 
 from analyzer.language import normalize_language_code
@@ -36,6 +36,37 @@ def _wordfreq_zipf(lemma: str, language_code: str) -> float:
     return float(
         wordfreq.zipf_frequency(lemma, language_code, wordlist=WORD_RARITY_WORDLIST)
     )
+
+
+def lemma_zipf_scores(
+    lemmas: Iterable[str],
+    language: str | None = None,
+) -> dict[str, float]:
+    """Return reference Zipf scores for a batch of lemmas.
+
+    Missing scores are omitted from the result, so callers can distinguish an
+    annotated lemma from one that predates this reference lookup. The whole
+    batch is skipped when the language or the local reference data is
+    unavailable.
+    """
+    language_code = normalize_language_code(language)
+    if language_code not in WORD_RARITY_LANGUAGES:
+        return {}
+    if WORD_RARITY_REFERENCE_VERSION is None:
+        return {}
+
+    scores = {}
+    try:
+        for lemma in dict.fromkeys(str(lemma) for lemma in lemmas if lemma):
+            scores[lemma] = _wordfreq_zipf(lemma, language_code)
+    except Exception:
+        logger.warning(
+            "Word rarity reference lookup failed for language %s",
+            language_code,
+            exc_info=True,
+        )
+        return {}
+    return scores
 
 
 def calculate_word_rarity(

@@ -260,15 +260,18 @@
     .table-wrap { overflow-x: auto; }
     .frequency-list-box { max-height: 28rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
     .frequency-list-box table { min-width: 30rem; }
-    .frequency-list-box .lemma-table { min-width: 46rem; }
+    .frequency-list-box .lemma-table { min-width: 52rem; }
     .frequency-list-box th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
     .variant-list { display: flex; flex-wrap: wrap; gap: .2rem .6rem; color: var(--muted); font-family: Georgia, "Times New Roman", serif; font-size: .82rem; font-style: italic; line-height: 1.5; }
     .variant-form { white-space: nowrap; }
     .lemma-table th:nth-child(1) { width: 11rem; }
     .lemma-table th:nth-child(2) { width: 25rem; }
-    .lemma-table th:nth-child(3) { width: 10rem; }
+    .lemma-table th:nth-child(3) { width: 7rem; }
+    .lemma-table th:nth-child(4) { width: 10rem; }
     .lemma-table td:first-child { color: #f3f0e9; font-weight: 650; }
     .lemma-table td:last-child, .lemma-table th:last-child { text-align: left; }
+    .lemma-zipf { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .lemma-zipf.lemma-zipf-rare { color: var(--accent); }
     .lemma-label { display: flex; align-items: center; gap: .45rem; min-width: 0; }
     .lemma-word-link { color: inherit; text-decoration: none; }
     .lemma-word-link:hover, .lemma-word-link:focus-visible { color: var(--accent); }
@@ -3442,11 +3445,21 @@
       table.className = "lemma-table";
       const head = table.createTHead().insertRow();
       const headers = useLemmas
-        ? ["Lemma", "Observed variants", "Histogram"]
-        : ["Word", "Lemma", "Histogram"];
-      for (const label of headers) {
+        ? [
+            ["Lemma", ""],
+            ["Observed variants", ""],
+            ["Reference Zipf", "wordfreq reference Zipf score; 4.0 or lower is rare."],
+            ["Histogram", "Observed occurrences per million, not the wordfreq reference score."],
+          ]
+        : [
+            ["Word", ""],
+            ["Lemma", ""],
+            ["Histogram", ""],
+          ];
+      for (const [label, title] of headers) {
         const cell = document.createElement("th");
         cell.textContent = label;
+        if (title) cell.title = title;
         head.append(cell);
       }
       const body = table.createTBody();
@@ -3507,6 +3520,23 @@
         }
         variantsCell.append(variantList);
 
+        if (useLemmas) {
+          const zipfCell = row.insertCell();
+          zipfCell.className = "lemma-zipf";
+          if (typeof item.zipf === "number") {
+            zipfCell.textContent = item.zipf.toFixed(2);
+            if (item.zipf <= WORD_RARITY_THRESHOLD) {
+              zipfCell.classList.add("lemma-zipf-rare");
+            }
+            zipfCell.title = item.zipf <= 0
+              ? "Not listed in the wordfreq reference; counted as rare."
+              : `wordfreq reference Zipf score. ${item.zipf <= WORD_RARITY_THRESHOLD ? "At or below 4.0: rare." : "Above 4.0: not rare."}`;
+          } else {
+            zipfCell.textContent = "—";
+            zipfCell.title = "Reanalyze this book to calculate reference Zipf scores.";
+          }
+        }
+
         const histogramCell = row.insertCell();
         const track = document.createElement("div");
         track.className = "lemma-bar-track";
@@ -3519,7 +3549,7 @@
           minimumFractionDigits: 0,
           maximumFractionDigits: 0,
         });
-        track.title = `Zipf frequency ${rateLabel} per million (inflected occurrences)`;
+        track.title = `Observed frequency ${rateLabel} per million (inflected occurrences); not the wordfreq reference Zipf score`;
         track.setAttribute("role", "img");
         track.setAttribute("aria-label", `${label}: ${track.title}`);
         histogramCell.append(track);

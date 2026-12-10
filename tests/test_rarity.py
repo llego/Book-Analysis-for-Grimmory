@@ -7,6 +7,7 @@ from analyzer.rarity import (
     WORD_RARITY_METRIC,
     WORD_RARITY_THRESHOLD,
     calculate_word_rarity,
+    lemma_zipf_scores,
 )
 
 
@@ -97,3 +98,13 @@ def test_reference_data_has_large_lists_for_every_supported_language():
     import wordfreq
 
     assert WORD_RARITY_LANGUAGES <= set(wordfreq.available_languages("large"))
+
+
+def test_lemma_zipf_scores_include_known_and_unlisted_lemmas():
+    scores = lemma_zipf_scores(["the", "zipf", "xyzzyqq"], "en")
+
+    assert scores == {"the": 7.73, "zipf": 1.49, "xyzzyqq": 0.0}
+
+
+def test_lemma_zipf_scores_skip_unsupported_languages():
+    assert lemma_zipf_scores(["buch"], "de") == {}
