@@ -654,6 +654,48 @@ def test_top_words_show_reference_zipf_scores(browser_page):
     expect(gamma_row.locator(".lemma-zipf-rare")).to_have_count(1)
 
 
+def test_rare_words_toggle_filters_the_word_cloud(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", lemma_frequencies=dictionary_lemma_rows())
+    toggle = page.get_by_role("switch", name="Rare words only")
+
+    expect(toggle).to_be_enabled()
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "true")
+    expect(page.locator("#word-cloud")).not_to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).to_contain_text("beta")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+    expect(page.locator("#word-cloud-rarity-note")).to_have_text(
+        "Showing 2 words from the top 100 with a reference Zipf score at or below 4."
+    )
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "false")
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud-rarity-note")).to_be_hidden()
+
+
+def test_rare_words_toggle_is_disabled_without_reference_scores(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=[{
+            "lemma": "alpha", "word": "alpha", "count": 10,
+            "forms": [{"word": "alpha", "count": 10}],
+        }],
+    )
+    toggle = page.get_by_role("switch", name="Rare words only")
+
+    expect(toggle).to_be_disabled()
+    assert "Reanalyze" in toggle.get_attribute("title")
+
+
 def test_dictionary_toggle_filters_word_cloud_and_marks_table(browser_page):
     page = browser_page
     mock_app(

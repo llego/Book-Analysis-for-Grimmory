@@ -410,10 +410,15 @@
             <span>In dictionary</span>
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
+          <button id="word-cloud-rarity-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
+            <span>Rare words only</span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
         </div>
       </div>
       <p id="word-cloud-filter-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <p id="word-cloud-dictionary-note" class="filter-note" role="status" aria-live="polite" hidden></p>
+      <p id="word-cloud-rarity-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <div id="distinctive-progress" class="analysis-progress distinctive-progress" role="progressbar" aria-label="Finding distinctive words" hidden><span></span></div>
       <div id="word-cloud" class="word-cloud" role="list" aria-label="Frequent terms sized by occurrence"></div>
     </section>
@@ -685,7 +690,9 @@
     const frequencyDictionaryLegend = document.getElementById("frequency-dictionary-legend");
     const wordCloudDistinctiveToggle = document.getElementById("word-cloud-distinctive-toggle");
     const wordCloudDictionaryToggle = document.getElementById("word-cloud-dictionary-toggle");
+    const wordCloudRarityToggle = document.getElementById("word-cloud-rarity-toggle");
     const wordCloudDictionaryNote = document.getElementById("word-cloud-dictionary-note");
+    const wordCloudRarityNote = document.getElementById("word-cloud-rarity-note");
     const distinctiveProgress = document.getElementById("distinctive-progress");
     const zipfSection = document.getElementById("zipf-section");
     const zipfChart = document.getElementById("zipf-chart");
@@ -3252,10 +3259,20 @@
       return source?.label || source?.name || "the bundled dictionary";
     }
 
-    function wordCloudRows(view, distinctive = false, dictionaryFilter = false) {
+    function wordCloudRows(view, distinctive = false, dictionaryFilter = false, rarityFilter = false) {
       const useLemmas = (view.lemmaFrequencies || []).length > 0;
       const allRows = (useLemmas ? view.lemmaFrequencies : view.frequencies || [])
         .filter((item) => item.count > 0 && (item.lemma || item.word));
+      const zipfByLemma = new Map();
+      for (const item of view.lemmaFrequencies || []) {
+        if (item && typeof item.zipf === "number") {
+          zipfByLemma.set(normalizeFilterTerm(item.lemma || item.word), item.zipf);
+        }
+      }
+      const zipfFor = (item) => {
+        if (typeof item.zipf === "number") return item.zipf;
+        return zipfByLemma.get(normalizeFilterTerm(item.lemma || item.word));
+      };
       const distinctiveActive = distinctive && view.comparison?.available === true;
       let candidates = distinctiveActive
         ? view.comparison?.distinctive_lemmas || []
@@ -3272,20 +3289,34 @@
           }
         }
       }
+      if (rarityFilter) {
+        candidates = candidates.filter((item) => {
+          const score = zipfFor(item);
+          return typeof score === "number" && score <= WORD_RARITY_THRESHOLD;
+        });
+      }
       return { allRows, rows: candidates.slice(0, 36) };
     }
 
-    function renderWordCloud(view, distinctive = false, dictionaryFilter = false) {
+    function renderWordCloud(view, distinctive = false, dictionaryFilter = false, rarityFilter = false) {
       const target = document.getElementById("word-cloud");
       target.replaceChildren();
       const useLemmas = (view.lemmaFrequencies || []).length > 0;
-      const { allRows, rows } = wordCloudRows(view, distinctive, dictionaryFilter);
+      const { allRows, rows } = wordCloudRows(view, distinctive, dictionaryFilter, rarityFilter);
       wordCloudSection.hidden = allRows.length === 0;
       if (!rows.length) {
         target.style.height = "";
         const empty = document.createElement("p");
         empty.className = "word-cloud-empty";
-        if (distinctive && dictionaryFilter) {
+        if (rarityFilter && distinctive && dictionaryFilter) {
+          empty.textContent = "No words match the rare, distinctive, and dictionary filters.";
+        } else if (rarityFilter && distinctive) {
+          empty.textContent = "No distinctive words have a reference Zipf score at or below 4.";
+        } else if (rarityFilter && dictionaryFilter) {
+          empty.textContent = "No dictionary words have a reference Zipf score at or below 4.";
+        } else if (rarityFilter) {
+          empty.textContent = "No words in the top 100 have a reference Zipf score at or below 4.";
+        } else if (distinctive && dictionaryFilter) {
           empty.textContent = "No words are both distinctive to this book and found in the dictionary.";
         } else if (distinctive) {
           empty.textContent = "No lemmas meet the distinctive filter for this book.";
@@ -3612,19 +3643,59 @@
         wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true"
         && view.comparison?.available === true
       );
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       const sourceLabel = dictionarySourceLabel(coverage);
-      const { rows } = wordCloudRows(view, distinctiveEnabled, true);
+      const { rows } = wordCloudRows(view, distinctiveEnabled, true, rarityEnabled);
       if (!rows.length) {
-        wordCloudDictionaryNote.textContent = distinctiveEnabled
-          ? `No words are both distinctive to this book and found in ${sourceLabel}.`
-          : `No words in the top 100 are found in ${sourceLabel}.`;
+        wordCloudDictionaryNote.textContent = rarityEnabled
+          ? "No words match the dictionary and rare-word filters."
+          : distinctiveEnabled
+            ? `No words are both distinctive to this book and found in ${sourceLabel}.`
+            : `No words in the top 100 are found in ${sourceLabel}.`;
       } else {
         const noun = rows.length === 1 ? "word" : "words";
-        wordCloudDictionaryNote.textContent = distinctiveEnabled
-          ? `Showing ${rows.length} ${noun} that ${rows.length === 1 ? "is" : "are"} both distinctive to this book and found in ${sourceLabel}.`
-          : `Showing ${rows.length} ${noun} found in ${sourceLabel}.`;
+        if (rarityEnabled && distinctiveEnabled) {
+          wordCloudDictionaryNote.textContent = `Showing ${rows.length} ${noun} that are distinctive to this book, found in ${sourceLabel}, and have a reference Zipf score at or below 4.`;
+        } else if (rarityEnabled) {
+          wordCloudDictionaryNote.textContent = `Showing ${rows.length} ${noun} found in ${sourceLabel} with a reference Zipf score at or below 4.`;
+        } else {
+          wordCloudDictionaryNote.textContent = distinctiveEnabled
+            ? `Showing ${rows.length} ${noun} that ${rows.length === 1 ? "is" : "are"} both distinctive to this book and found in ${sourceLabel}.`
+            : `Showing ${rows.length} ${noun} found in ${sourceLabel}.`;
+        }
       }
       wordCloudDictionaryNote.hidden = false;
+    }
+
+    function hasReferenceZipf(view) {
+      return (view.lemmaFrequencies || []).some(
+        (item) => item && typeof item.zipf === "number",
+      );
+    }
+
+    function setRarityCloudNote(view, enabled) {
+      if (!enabled) {
+        wordCloudRarityNote.textContent = "";
+        wordCloudRarityNote.hidden = true;
+        return;
+      }
+      const distinctiveEnabled = (
+        wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true"
+        && view.comparison?.available === true
+      );
+      const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      const { rows } = wordCloudRows(view, distinctiveEnabled, dictionaryEnabled, true);
+      const noun = rows.length === 1 ? "word" : "words";
+      if (!rows.length) {
+        wordCloudRarityNote.textContent = distinctiveEnabled
+          ? "No distinctive words have a reference Zipf score at or below 4."
+          : "No words in the top 100 have a reference Zipf score at or below 4.";
+      } else if (distinctiveEnabled) {
+        wordCloudRarityNote.textContent = `Showing ${rows.length} distinctive ${noun} with a reference Zipf score at or below 4.`;
+      } else {
+        wordCloudRarityNote.textContent = `Showing ${rows.length} ${noun} from the top 100 with a reference Zipf score at or below 4.`;
+      }
+      wordCloudRarityNote.hidden = false;
     }
 
     function setFrequencyDictionaryLegend(view) {
@@ -3652,11 +3723,20 @@
       frequencyDictionaryLegend.hidden = true;
     }
 
+    function resetRarityFilter() {
+      wordCloudRarityToggle.setAttribute("aria-checked", "false");
+      wordCloudRarityToggle.disabled = true;
+      wordCloudRarityToggle.title = "";
+      wordCloudRarityNote.textContent = "";
+      wordCloudRarityNote.hidden = true;
+    }
+
     function renderCurrentAnalysisPanels(view) {
       distinctiveProgress.hidden = view.comparison !== null;
       const wordCloudDistinctive = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
       const wordCloudDictionary = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
-      renderWordCloud(view, wordCloudDistinctive, wordCloudDictionary);
+      const wordCloudRarity = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
+      renderWordCloud(view, wordCloudDistinctive, wordCloudDictionary, wordCloudRarity);
       renderFrequencies(view);
       setDistinctiveNote(
         document.getElementById("word-cloud-filter-note"),
@@ -3664,6 +3744,7 @@
         wordCloudDistinctive,
       );
       setDictionaryCloudNote(view, wordCloudDictionary);
+      setRarityCloudNote(view, wordCloudRarity);
       setFrequencyComparisonNote(view.comparison);
       setFrequencyDictionaryLegend(view);
     }
@@ -3727,6 +3808,12 @@
       wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
       wordCloudDistinctiveToggle.disabled = true;
       resetDictionaryFilter();
+      resetRarityFilter();
+      const hasZipf = hasReferenceZipf(view);
+      wordCloudRarityToggle.disabled = !hasZipf;
+      wordCloudRarityToggle.title = hasZipf
+        ? "Only show words with a wordfreq reference Zipf score at or below 4"
+        : "Reanalyze this book to calculate reference Zipf scores.";
       renderStats(statistics);
       renderChapterChart(statistics.chapter_stats || []);
       renderSentenceChart(statistics.sentence_length_distribution || []);
@@ -3744,23 +3831,38 @@
       if (toggle.disabled || !currentAnalysisView) return;
       const enabled = toggle.getAttribute("aria-checked") !== "true";
       const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       toggle.setAttribute("aria-checked", String(enabled));
-      renderWordCloud(currentAnalysisView, enabled, dictionaryEnabled);
+      renderWordCloud(currentAnalysisView, enabled, dictionaryEnabled, rarityEnabled);
       setDistinctiveNote(
         document.getElementById("word-cloud-filter-note"),
         currentAnalysisView.comparison,
         enabled,
       );
       setDictionaryCloudNote(currentAnalysisView, dictionaryEnabled);
+      setRarityCloudNote(currentAnalysisView, rarityEnabled);
     }
 
     function toggleDictionaryFilter(toggle) {
       if (toggle.disabled || !currentAnalysisView) return;
       const enabled = toggle.getAttribute("aria-checked") !== "true";
       const distinctiveEnabled = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       toggle.setAttribute("aria-checked", String(enabled));
-      renderWordCloud(currentAnalysisView, distinctiveEnabled, enabled);
+      renderWordCloud(currentAnalysisView, distinctiveEnabled, enabled, rarityEnabled);
       setDictionaryCloudNote(currentAnalysisView, enabled);
+      setRarityCloudNote(currentAnalysisView, rarityEnabled);
+    }
+
+    function toggleRarityFilter(toggle) {
+      if (toggle.disabled || !currentAnalysisView) return;
+      const enabled = toggle.getAttribute("aria-checked") !== "true";
+      const distinctiveEnabled = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      toggle.setAttribute("aria-checked", String(enabled));
+      renderWordCloud(currentAnalysisView, distinctiveEnabled, dictionaryEnabled, enabled);
+      setRarityCloudNote(currentAnalysisView, enabled);
+      setDictionaryCloudNote(currentAnalysisView, dictionaryEnabled);
     }
 
     wordCloudDistinctiveToggle.addEventListener("click", () => {
@@ -3769,6 +3871,10 @@
 
     wordCloudDictionaryToggle.addEventListener("click", () => {
       toggleDictionaryFilter(wordCloudDictionaryToggle);
+    });
+
+    wordCloudRarityToggle.addEventListener("click", () => {
+      toggleRarityFilter(wordCloudRarityToggle);
     });
 
     async function loadSavedAnalysis(book) {

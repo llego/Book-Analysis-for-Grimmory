@@ -29,7 +29,12 @@ wordlist, threshold, language, and token counts. The Book rankings tab exposes
 `rare_share` as **Word rarity (rare share)**. The book analysis view shows the
 score and notes the unknown share when it is non-zero. The Top 100 words table
 shows each lemma's reference Zipf score and highlights scores at or below 4.0
-as rare.
+as rare. The word cloud has an initially-off **Rare words only** switch that
+uses those scores and composes with the distinctive and dictionary filters.
+Because the word cloud is built from the top 100 rows, a distinctive lemma
+outside the top 100 has no attached score and is omitted while the rare filter
+is active. Analyses saved before per-word scores were added need reanalysis to
+enable the switch.
 
 ## Supported languages
 

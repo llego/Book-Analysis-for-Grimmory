@@ -67,7 +67,10 @@ unlinked without preventing the library from loading.
 The word cloud has an initially-on “Distinctive to this book” switch; the Top
 100 table marks qualifying lemmas with a star in the lemma column. An
 initially-off “In dictionary” switch limits the cloud to lemmas with an imported
-dictionary entry, and the Top 100 table marks words without one. The Top 100
+dictionary entry, and the Top 100 table marks words without one. An
+initially-off “Rare words only” switch limits the cloud to lemmas whose
+`wordfreq` reference Zipf score is at or below 4.0; the three word-cloud filters
+compose. The Top 100
 table also reports each lemma's `wordfreq` reference Zipf score; scores at or
 below 4.0 are highlighted as rare. Coverage is
 matched at request time by analysis language and normalized lemma hash against

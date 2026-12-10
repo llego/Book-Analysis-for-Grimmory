@@ -34,7 +34,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Measuring word rarity:** showing the token-weighted share of content-word lemmas that are rare in local general-language reference lists, with words missing from those lists reported separately.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used frequently in a given book not so frequently in other books.
 - **Exploring the top 100 words:** see words used frequently in the book, with their wordfreq reference Zipf scores.
-- **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
+- **Rendering a pretty word cloud:** you can filter for _distinctive_ words only, limit it to words in the bundled dictionary, or show rare words only.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is _distinctive_.
 - **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
