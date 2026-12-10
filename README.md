@@ -29,17 +29,15 @@ Yes.
 Understand and compare the vocabulary and structure of books in your library. The app analyzes EPUBs by:
 
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time.
-- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses Open English WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Only tested on English, Finnish and Swedish.
+- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses [Open English WordNet](https://en-word.net/); Finnish and Swedish use [Simplemma](https://github.com/adbar/simplemma). Analysis language is selected from Grimmory's language metadata. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
-- **Measuring word rarity:** comparing content words with [wordfreq](https://github.com/rspeer/wordfreq) general-language Zipf scores; rare words score at or below 4.0, and words missing from the reference are reported separately.
+- **Measuring word rarity:** comparing content words with [wordfreq](https://github.com/rspeer/wordfreq) general-language Zipf scores. Wordfreq combines general-language frequency data from sources such as Wikipedia, Twitter, Reddit, subtitles, news, books, and web crawls.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used frequently in a given book not so frequently in other books.
-- **Exploring the top 100 words:** see words used frequently in the book, with their [wordfreq](https://github.com/rspeer/wordfreq) Zipf scores.
+- **Exploring the top 100 words:** see words used frequently in the book.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only, limit it to words in the bundled dictionary, or show rare words only.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library frequency and rank, its Wordfreq Zipf score, and the books where it is _distinctive_.
-- **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
-
-[wordfreq](https://github.com/rspeer/wordfreq) combines general-language frequency data from sources such as Wikipedia, Twitter, Reddit, subtitles, news, books, and web crawls. Its scores are a reference corpus, not a measurement of your library.
+- **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
@@ -115,14 +113,14 @@ Add these values to the `.env` file next to your Compose file. A variable reache
 | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `ANALYSIS_IMAGE_TAG`    | Yes      | Published release to run. Pin an exact version; do not use `latest` in production.                                                                                                  | `0.2.1`                                                                                      |
 | `GRIMMORY_BASE_URL`     | Yes      | Internal URL the container uses to call Grimmory's API.                                                                                                                             | `http://grimmory:6060`                                                                       |
-| `GRIMMORY_USERNAME`     | Yes      | Existing Grimmory account used by the companion. Needs library and download access. Not created by the companion.                                                                    | `analysis-reader`                                                                            |
+| `GRIMMORY_USERNAME`     | Yes      | Existing Grimmory account used by the companion. Needs library and download access. Not created by the companion.                                                                   | `analysis-reader`                                                                            |
 | `GRIMMORY_PASSWORD`     | Yes      | Password for that account.                                                                                                                                                          | `change-me-to-a-long-random-password`                                                        |
 | `ANALYSIS_DATABASE_URL` | Yes      | Connection URL for the companion's own schema and restricted account. Must use `mysql+pymysql` and database `grimmory_book_analysis`.                                               | `mysql+pymysql://analysis_app:change-me@mariadb:3306/grimmory_book_analysis?charset=utf8mb4` |
 | `ANALYSIS_DB_ADMIN_URL` | Yes      | MariaDB administrator URL used only during startup to create the schema/user and apply migrations. Must target the same server as `ANALYSIS_DATABASE_URL` and use a different user. | `mysql+pymysql://root:change-me@mariadb:3306/mysql`                                          |
 | `GRIMMORY_PUBLIC_URL`   | No       | Browser-facing Grimmory URL for links from book titles and authors. Leave empty to show plain text.                                                                                 | `https://grimmory.example.com`                                                               |
 | `ANALYSIS_BIND_ADDRESS` | No       | Host interface for the companion UI. Defaults to loopback.                                                                                                                          | `127.0.0.1`                                                                                  |
 | `ANALYSIS_PORT`         | No       | Host port for the companion UI. Defaults to `8455`.                                                                                                                                 | `8455`                                                                                       |
-| `ANALYSIS_DB_USER_HOST` | No       | MariaDB host pattern for the app account. Defaults to `%` for container-to-container access.                                                                                         | `%`                                                                                          |
+| `ANALYSIS_DB_USER_HOST` | No       | MariaDB host pattern for the app account. Defaults to `%` for container-to-container access.                                                                                        | `%`                                                                                          |
 
 Notes:
 
@@ -200,10 +198,10 @@ docker compose --env-file .env -f compose.yaml up -d
 On first start:
 
 1. Open <http://localhost:6060> and complete Grimmory's initial setup.
-2. Create a Grimmory library whose path is `/books`, the container mount for `GRIMMORY_BOOKS_DIR`, and wait for the library scan to finish.
-3. Create the reader account described above.
-4. Set `GRIMMORY_USERNAME` and `GRIMMORY_PASSWORD` in `.env`, then run `docker compose --env-file .env -f compose.yaml up -d --force-recreate analysis`.
-5. Open <http://localhost:8455/>.
+1. Create a Grimmory library whose path is `/books`, the container mount for `GRIMMORY_BOOKS_DIR`, and wait for the library scan to finish.
+1. Create the reader account described above.
+1. Set `GRIMMORY_USERNAME` and `GRIMMORY_PASSWORD` in `.env`, then run `docker compose --env-file .env -f compose.yaml up -d --force-recreate analysis`.
+1. Open <http://localhost:8455/>.
 
 The analysis container may show a Grimmory error until steps 1–4 are complete. `GRIMMORY_PORT` and `ANALYSIS_PORT` change the published host ports if the defaults are already in use. The MariaDB, Grimmory, and bookdrop data directories default to `./data`; keep them with the stack and back them up if needed.
 
