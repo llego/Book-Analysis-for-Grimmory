@@ -47,7 +47,7 @@ English definitions come from Open English WordNet 2025+, which is derived from 
 
 On a library of roughly 300 analyzed books:
 
-- **Analysis time:** about 80 minutes for the complete library. Books are analyzed one at a time by a single-threaded worker, so analysis is effectively limited to one CPU core, which in my case is capped at 2.5 GHz.
+- **Analysis time:** about 2 hours for the complete library in my case. Books are analyzed one at a time by a single-threaded worker, so analysis is effectively limited to one CPU core, which in my case is capped at 2.5 GHz.
 - **Memory:** about 100 MB idle, rising to 400 MB while analyzing.
 - **Database size:** about 1.9 GB for the analysis database.
 
