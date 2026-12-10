@@ -517,12 +517,16 @@ def test_distinctive_loading_bar_tracks_the_selected_book(browser_page):
                   ["2", distinctive_result("beta")])
     expect(progress).to_be_hidden()
     expect(toggle).to_be_enabled()
-    toggle.click()
+    expect(toggle).to_have_attribute("aria-checked", "true")
     expect(page.locator("#word-cloud-filter-note")).to_have_text(
         "Used 5+ times here and at least 2× as often as in 208 other books, on average."
     )
     expect(page.locator("#word-cloud-caption")).to_have_count(0)
     expect(page.locator("#word-cloud")).to_contain_text("beta")
+
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-checked", "false")
+    expect(page.locator("#word-cloud-filter-note")).to_be_hidden()
 
 
 def test_old_distinctive_result_does_not_restore_cloud_during_reanalysis(browser_page):
@@ -706,11 +710,12 @@ def test_dictionary_filter_composes_with_distinctive_filter(browser_page):
     distinctive_toggle = page.get_by_role("switch", name="Distinctive to this book")
     dictionary_toggle = page.get_by_role("switch", name="In dictionary")
     expect(distinctive_toggle).to_be_enabled()
+    expect(distinctive_toggle).to_have_attribute("aria-checked", "true")
     expect(dictionary_toggle).to_be_enabled()
 
-    distinctive_toggle.click()
     expect(page.locator("#word-cloud")).to_contain_text("alpha")
     expect(page.locator("#word-cloud")).to_contain_text("gamma")
+    expect(page.locator("#word-cloud")).not_to_contain_text("beta")
 
     dictionary_toggle.click()
     expect(page.locator("#word-cloud")).to_contain_text("alpha")

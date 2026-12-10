@@ -60,7 +60,7 @@ assign identities to persisted analyses. Missing or invalid public URLs, missing
 or ambiguous author matches, and author-directory errors leave affected text
 unlinked without preventing the library from loading.
 
-The word cloud has an initially-off “Distinctive to this book” switch; the Top
+The word cloud has an initially-on “Distinctive to this book” switch; the Top
 100 table marks qualifying lemmas with a star in the lemma column. An
 initially-off “In dictionary” switch limits the cloud to lemmas with an imported
 dictionary entry, and the Top 100 table marks words without one. Coverage is

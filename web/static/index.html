@@ -398,7 +398,7 @@
       <div class="panel-heading">
         <h2 id="word-cloud-heading">Word cloud</h2>
         <div class="panel-toggles">
-          <button id="word-cloud-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
+          <button id="word-cloud-distinctive-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="true" disabled>
             <span>Distinctive to this book</span>
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
@@ -3211,11 +3211,12 @@
       const useLemmas = (view.lemmaFrequencies || []).length > 0;
       const allRows = (useLemmas ? view.lemmaFrequencies : view.frequencies || [])
         .filter((item) => item.count > 0 && (item.lemma || item.word));
-      let candidates = distinctive
+      const distinctiveActive = distinctive && view.comparison?.available === true;
+      let candidates = distinctiveActive
         ? view.comparison?.distinctive_lemmas || []
         : allRows;
       if (dictionaryFilter) {
-        if (distinctive) {
+        if (distinctiveActive) {
           candidates = candidates.filter((item) => item.in_dictionary === true);
         } else {
           const dictionarySet = dictionarySetFor(view.dictionary);
@@ -3535,7 +3536,10 @@
         wordCloudDictionaryNote.hidden = true;
         return;
       }
-      const distinctiveEnabled = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const distinctiveEnabled = (
+        wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true"
+        && view.comparison?.available === true
+      );
       const sourceLabel = dictionarySourceLabel(coverage);
       const { rows } = wordCloudRows(view, distinctiveEnabled, true);
       if (!rows.length) {
@@ -3607,7 +3611,7 @@
 
       const available = view.comparison.available === true;
       wordCloudDistinctiveToggle.disabled = !available;
-      if (!available) wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
+      wordCloudDistinctiveToggle.setAttribute("aria-checked", String(available));
       renderCurrentAnalysisPanels(view);
       if (currentBookZipf) renderBookZipf();
     }
@@ -3648,7 +3652,7 @@
         dictionary: null,
       };
       currentAnalysisView = view;
-      wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
+      wordCloudDistinctiveToggle.setAttribute("aria-checked", "true");
       wordCloudDistinctiveToggle.disabled = true;
       resetDictionaryFilter();
       renderStats(statistics);
