@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the bundled word-definition seed from WordNet and Wiktionary dumps.
+"""Build the bundled definition seed from Open English WordNet and Wiktionary.
 
 The runtime image imports the seed into MariaDB at startup. This script only
 reads public dictionary sources and writes a compressed JSONL artifact plus a
 metadata file. It has no application imports so it can run in a build layer.
 
 Sources:
-- English: Princeton WordNet 3.0 through NLTK (already provisioned in the image)
+- English: Open English WordNet 2025+ (WNDB through NLTK)
 - Swedish: sv.wiktionary pages-articles dump
 - Finnish: fi.wiktionary pages-articles dump
 """
@@ -26,6 +26,7 @@ import re
 from pathlib import Path
 import sys
 import tempfile
+import warnings
 from datetime import datetime, timezone
 from typing import Iterator
 import unicodedata
@@ -36,7 +37,12 @@ import xml.etree.ElementTree as ET
 
 LOGGER = logging.getLogger("build_dictionaries")
 
-BUILDER_VERSION = "1"
+BUILDER_VERSION = "2"
+OPEN_ENGLISH_WORDNET_EDITION = "2025+"
+OPEN_ENGLISH_WORDNET_RESOURCES = (
+    "corpora/english_wordnet",
+    "corpora/english_wordnet.zip/english_wordnet/",
+)
 DEFAULT_SV_DATE = "20261201"
 DEFAULT_FI_DATE = "20261201"
 MAX_DEFINITION_CHARS = 2000
@@ -50,11 +56,13 @@ USER_AGENT = (
 
 SOURCES = {
     "en": {
-        "name": "wordnet",
-        "version": "3.0",
-        "license": "WordNet 3.0 license (Princeton University)",
-        "license_url": "https://wordnet.princeton.edu/license-and-commercial-use",
-        "source_url": "https://wordnet.princeton.edu/",
+        "name": "oewn",
+        "version": OPEN_ENGLISH_WORDNET_EDITION,
+        "license": (
+            "CC BY 4.0 (Open English WordNet; derived from Princeton WordNet)"
+        ),
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "source_url": "https://en-word.net/",
     },
     "sv": {
         "name": "sv.wiktionary",
@@ -318,18 +326,45 @@ def wiktionary_entries(
     return entries
 
 
-def wordnet_entries(wordnet_module=None) -> Iterator[dict]:
-    """Yield English definitions from the NLTK WordNet corpus."""
-    if wordnet_module is None:
+def _find_english_wordnet():
+    try:
+        import nltk
+    except ImportError as exc:  # pragma: no cover - build environment guard
+        raise RuntimeError("NLTK is required to build English definitions") from exc
+    for resource in OPEN_ENGLISH_WORDNET_RESOURCES:
         try:
-            from nltk.corpus import wordnet as wordnet_module
-        except ImportError as exc:  # pragma: no cover - build environment guard
-            raise RuntimeError("NLTK is required to build English definitions") from exc
+            return nltk.data.find(resource)
+        except LookupError:
+            continue
+    raise RuntimeError(
+        "Open English WordNet data is unavailable; download 'english_wordnet' first."
+    )
+
+
+def english_wordnet_reader():
+    """Load the Open English WordNet WNDB corpus for dictionary extraction."""
+    from nltk.corpus.reader import WordNetCorpusReader
+
+    class OpenEnglishWordNetReader(WordNetCorpusReader):
+        def map_wn(self, version="wordnet"):
+            # Do not require the legacy WordNet 3.0 corpus merely to map sense
+            # keys; dictionary extraction only reads synsets and lemmas.
+            return None
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return OpenEnglishWordNetReader(_find_english_wordnet(), None)
+
+
+def english_wordnet_entries(wordnet_module=None) -> Iterator[dict]:
+    """Yield English definitions from the Open English WordNet corpus."""
+    if wordnet_module is None:
+        wordnet_module = english_wordnet_reader()
     try:
         synsets = list(wordnet_module.all_synsets())
     except LookupError as exc:
         raise RuntimeError(
-            "The NLTK WordNet corpus is unavailable; download 'wordnet' first."
+            "The Open English WordNet corpus is unreadable; reinstall 'english_wordnet'."
         ) from exc
 
     senses: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
@@ -479,24 +514,24 @@ def build_seed(
     version: str | None = None,
     sv_date: str = DEFAULT_SV_DATE,
     fi_date: str = DEFAULT_FI_DATE,
-    wordnet_data: Path | None = None,
+    oewn_data: Path | None = None,
     progress: bool = True,
 ) -> dict:
     """Build the seed and metadata; return the metadata that was written."""
-    if wordnet_data is not None:
-        import os
+    if oewn_data is not None:
+        import nltk
 
-        os.environ["NLTK_DATA"] = str(wordnet_data)
+        nltk.data.path.insert(0, str(oewn_data))
 
     counts: defaultdict[str, int] = defaultdict(int)
 
     def records() -> Iterator[dict]:
         if not skip_en:
-            LOGGER.info("Reading WordNet definitions")
-            for record in wordnet_entries():
+            LOGGER.info("Reading Open English WordNet definitions")
+            for record in english_wordnet_entries():
                 counts["en"] += 1
                 yield record
-            LOGGER.info("WordNet: %s definitions", counts["en"])
+            LOGGER.info("Open English WordNet: %s definitions", counts["en"])
         if not skip_sv:
             if sv_dump is None:
                 raise ValueError("A Swedish Wiktionary dump is required")
@@ -552,7 +587,9 @@ def build_seed(
     # in this build contribute records, counts, and version metadata.
     sources = []
     if not skip_en:
-        sources.append(_source_metadata("en", "3.0", counts["en"]))
+        sources.append(
+            _source_metadata("en", OPEN_ENGLISH_WORDNET_EDITION, counts["en"])
+        )
     if not skip_sv:
         sources.append(_source_metadata("sv", sv_date, counts["sv"]))
     if not skip_fi:
@@ -562,8 +599,9 @@ def build_seed(
         json.dumps(sources, ensure_ascii=False, sort_keys=True).encode("utf-8")
     )
     # A content-derived version makes the startup importer re-import whenever
-    # the dump data, WordNet data, extraction output, or source metadata
-    # changes. An explicit version may still be supplied by release tooling.
+    # the dump data, Open English WordNet data, extraction output, or source
+    # metadata changes. An explicit version may still be supplied by release
+    # tooling.
     data_version = version or f"{sv_date}.{combined.hexdigest()[:12]}"
     metadata = {
         "version": data_version,
@@ -598,7 +636,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--skip-en", action="store_true")
     parser.add_argument("--skip-sv", action="store_true")
     parser.add_argument("--skip-fi", action="store_true")
-    parser.add_argument("--wordnet-data", type=Path)
+    parser.add_argument("--oewn-data", type=Path)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
 
@@ -628,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
             version=args.version,
             sv_date=args.sv_date,
             fi_date=args.fi_date,
-            wordnet_data=args.wordnet_data,
+            oewn_data=args.oewn_data,
             progress=not args.quiet,
         )
     except Exception as exc:

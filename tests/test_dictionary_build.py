@@ -159,7 +159,7 @@ class FakeWordNet:
         return self._synsets
 
 
-def test_wordnet_orders_senses_and_keeps_examples_and_synonyms():
+def test_open_english_wordnet_orders_senses_and_keeps_examples_and_synonyms():
     wordnet = FakeWordNet([
         FakeSynset(
             "bank.n.01", "n", "sloping land beside a river",
@@ -172,7 +172,7 @@ def test_wordnet_orders_senses_and_keeps_examples_and_synonyms():
         ),
     ])
 
-    records = list(builder.wordnet_entries(wordnet))
+    records = list(builder.english_wordnet_entries(wordnet))
 
     noun_records = [
         record for record in records
@@ -183,6 +183,18 @@ def test_wordnet_orders_senses_and_keeps_examples_and_synonyms():
     assert noun_records[1]["examples"] == ["the bank of the river"]
     assert noun_records[1]["synonyms"] == ["riverbank"]
     assert all(record["language"] == "en" for record in records)
+    assert all(record["source"] == "oewn" for record in records)
+
+
+def test_english_source_metadata_uses_open_english_wordnet():
+    from analyzer import nltk_helper
+
+    source = builder.SOURCES["en"]
+    assert source["name"] == "oewn"
+    assert source["version"] == builder.OPEN_ENGLISH_WORDNET_EDITION == "2025+"
+    assert source["version"] == nltk_helper.OPEN_ENGLISH_WORDNET_EDITION
+    assert source["license_url"] == "https://creativecommons.org/licenses/by/4.0/"
+    assert "Princeton WordNet" in source["license"]
 
 
 def test_build_seed_writes_compressed_records_and_metadata(tmp_path):

@@ -575,7 +575,11 @@ def test_epub_analysis_persists_real_results(tmp_path, monkeypatch):
 
     assert result["persisted"] is True
     assert result["analysis"]["statistics"]["total_words"] > 0
-    assert result["analysis"]["lemmatizer"]["name"] == "nltk-wordnet"
+    assert result["analysis"]["lemmatizer"] == {
+        "language": "en",
+        "name": "nltk-oewn",
+        "version": "2025+",
+    }
     assert saved["analysis_run_id"] == result["analysis_run_id"]
     assert saved["analysis"] == result["analysis"]
     matches = repository.search_words("fixture", language="en")

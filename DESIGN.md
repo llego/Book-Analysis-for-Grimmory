@@ -31,9 +31,10 @@ Unicode tokenization
 and English, Swedish, or Finnish stopwords selected from Grimmory's `en`, `fi`,
 or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionaries
 for lemmas; surface-form frequencies are preserved and an additional grouped
-lemma frequency list is returned for English, Swedish, and Finnish. English
-continues to use NLTK/WordNet. Word definitions are available from a bundled
-dictionary: WordNet 3.0 senses for English and monolingual definitions from the
+lemma frequency list is returned for English, Swedish, and Finnish. English uses
+pinned Open English WordNet 2025+ through NLTK for both lemmatization and
+definitions. Word definitions are available from a bundled dictionary: Open
+English WordNet 2025+ senses for English and monolingual definitions from the
 Swedish and Finnish Wiktionary dumps. The seed is imported into the companion
 schema at startup when its version changes; the Words tab reads it without
 calling an external dictionary service.
@@ -265,8 +266,12 @@ Swedish and Finnish lemmatization uses pinned Simplemma 2.0.0, whose dictionarie
 are included with the package and require no runtime model downloads. The
 frequency result preserves each surface form with its lemma and also provides
 grouped lemma counts with the observed forms. Unknown words retain their
-normalized surface spelling. English continues to use the existing WordNet
-lemmatizer.
+normalized surface spelling. English uses the existing NLTK Morphy algorithm
+against pinned Open English WordNet 2025+ data. The lemmatizer cohort is recorded
+as `nltk-oewn` version `2025+`; bump the recorded version when the corpus edition
+or Morphy behavior changes. Analyses from the earlier Princeton WordNet 3.0
+cohort remain separate. Existing English books need reanalysis to join the new
+cohort; their saved results are not rewritten.
 
 Build the cross-book index around lemmas while retaining each observed surface
 form. Simplemma performs dictionary-based, context-free lemmatization, so it
@@ -317,8 +322,11 @@ does not affect the current Zipf charts.
 
 ### Word definitions: bundled dictionaries imported into the companion schema
 
-English definitions use Princeton WordNet 3.0, which is already provisioned for
-lemmatization. Swedish and Finnish definitions use the Swedish and Finnish
+English definitions use Open English WordNet 2025+, the maintained community
+successor to Princeton WordNet, which is also provisioned for lemmatization. It
+keeps WordNet's synset structure, definitions, examples, and synonyms while
+adding newer vocabulary and corrections; the 2025+ edition also includes curated
+proper nouns. Swedish and Finnish definitions use the Swedish and Finnish
 Wiktionary dumps. Wiktionary has substantially better coverage for those
 languages than the smaller open alternatives: Lexin's Swedish definitions cover
 roughly half of non-stopword tokens in a common-frequency sample, and FinnWordNet
@@ -330,12 +338,12 @@ parsing. A runtime service would send the selected lemma to a third party; the
 bundled dictionary sends nothing.
 
 The Docker image builds a compressed seed from pinned `svwiktionary` and
-`fiwiktionary` page dumps plus the image's WordNet corpus. The build script keeps
-base-form definition lines from the local-language section, skips inflected and
-derived form-of entries, strips references and templates, preserves short context
-labels where available, and records part of speech, sense order, source URL,
-source name, and data version. The raw dumps are not copied into the runtime
-image.
+`fiwiktionary` page dumps plus the pinned Open English WordNet 2025+ corpus. The
+build script keeps base-form definition lines from the local-language section,
+skips inflected and derived form-of entries, strips references and templates,
+preserves short context labels where available, and records part of speech,
+sense order, source URL, source name, and data version. The raw dumps are not
+copied into the runtime image.
 
 At startup, after migrations and before Uvicorn, `storage.dictionary_import`
 compares the content-derived seed version with `dictionary_source.version`.
@@ -354,9 +362,9 @@ removing dictionary data. Lookup uses the same normalized lemma hash as `word`;
 no schema coupling or foreign key is needed.
 
 The Words tab shows a Definitions card for the selected lemma with part-of-speech
-chips, definitions, WordNet examples and synonyms, and the license link. Missing
-definitions are shown explicitly. The service reads MariaDB only, so the web
-process does not load NLTK for dictionary lookups.
+chips, definitions, Open English WordNet examples and synonyms, and the license
+link. Missing definitions are shown explicitly. The service reads MariaDB only,
+so the web process does not load NLTK for dictionary lookups.
 The Words search merges analyzed lemmas/forms with exact and prefix dictionary
 lemma matches. Dictionary-only results carry a preview and are marked as
 definitions; selecting one loads a definition-only profile with the word,
@@ -372,9 +380,11 @@ query, pressing Enter, changing language, or navigating back to the search URL
 restores the matches. The URL keeps the query and selected word separate, so
 history and direct links reproduce the same state without a client-only flag.
 
-WordNet is distributed under its permissive Princeton license. The Swedish and
+Open English WordNet 2025+ is derived from Princeton WordNet under the
+WordNet License and distributed under CC BY 4.0; attribution to both Princeton
+WordNet and the Open English WordNet team applies to the data. The Swedish and
 Finnish definition data is derived from Wiktionary and is distributed under
-CC BY-SA 4.0; attribution and share-alike apply to the data, while the
+CC BY-SA 4.0; attribution and share-alike apply to that data, while the
 application source remains MIT. `docs/dictionaries.md` records the source
 versions, notices, and rebuild instructions. The definitions are dictionary
 glosses, not context-sensitive translations; coverage varies and unsupported
@@ -421,14 +431,14 @@ development build, the image decreased from about 1.52 GiB to 0.54 GiB. This
 is an image-size comparison, not necessarily reclaimed disk space: previous
 images and shared layers remain.
 
-NLTK startup recognizes ZIP resources for WordNet, so on-demand workers do not
-try to download the image-provisioned resource. The POS tagger and Punkt must
-still be extracted because their NLTK loaders use filesystem access. Analysis
-now tracks WordNet, tagger, and Punkt availability separately and only reports
-`nltk-wordnet` when WordNet is actually usable, so saved lemmatizer metadata
-matches the code path that ran. Missing resources fall back per step (rules
-lemmatizer, heuristic tagger, regex sentence splitting) instead of disabling all
-NLTK behavior at once.
+NLTK startup recognizes ZIP resources for Open English WordNet, so on-demand
+workers do not try to download the image-provisioned resource. The POS tagger and
+Punkt must still be extracted because their NLTK loaders use filesystem access.
+Analysis now tracks Open English WordNet, tagger, and Punkt availability
+separately and only reports `nltk-oewn` when the WordNet data is actually
+usable, so saved lemmatizer metadata matches the code path that ran. Missing
+resources fall back per step (rules lemmatizer, heuristic tagger, regex sentence
+splitting) instead of disabling all NLTK behavior at once.
 
 **4. Share expensive library aggregation.** Opening a Words profile requests
 both the word profile and library Zipf series. On a cold cache,
@@ -444,9 +454,9 @@ distinct word, and investigate sharing tokenization between basic statistics and
 frequency analysis without changing results. The English POS tagger also runs
 for Finnish and Swedish even though their saved lexical POS is `UNKNOWN`;
 skipping it may change exposed frequency fields, so first assess API consumers
-and compatibility. Preserve English WordNet/POS behavior, MATTR and saved
-analysis semantics; version and document any intentional output changes rather
-than silently mixing incompatible results.
+and compatibility. Preserve English Open English WordNet and POS behavior, MATTR
+and saved analysis semantics; version and document any intentional output
+changes rather than silently mixing incompatible results.
 
 **6. Decide whether both rebuild interfaces are needed.** The UI documents the
 maintenance CLI, but `/api/distinctive/rebuild` and its progress store remain
@@ -488,10 +498,10 @@ should have clear boundaries:
   process and persists the resulting language-aware lexical index.
 - **Word index service:** resolves normalized lemmas and observed forms, and
   provides word-to-book and book-to-word lookups across completed runs.
-- **Dictionary service:** reads imported WordNet and Wiktionary senses from the
-  companion schema, searches exact and prefix lemmas, and returns definitions
-  for one selected lemma; it does not call external dictionary services or load
-  analysis models.
+- **Dictionary service:** reads imported Open English WordNet and Wiktionary
+  senses from the companion schema, searches exact and prefix lemmas, and
+  returns definitions for one selected lemma; it does not call external
+  dictionary services or load analysis models.
 - **Zipf distribution service:** aggregates saved lemma counts into book and
   language-level rank-frequency bins for the charts.
 - **Author comparison service (future work):** will group books by Grimmory
@@ -820,7 +830,7 @@ Run tests on the host with:
 ```bash
 nix develop
 uv sync --locked
-uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng wordnet punkt_tab
+uv run python -m nltk.downloader -d "$NLTK_DATA" averaged_perceptron_tagger_eng english_wordnet punkt_tab
 uv run pytest tests/ -v
 ```
 
@@ -866,8 +876,8 @@ them to public issues.
   the local stack and make retention/clear-history behavior explicit.
 - Word definitions are bundled and imported locally. Do not replace them with a
   runtime dictionary API that sends library vocabulary off the host. Keep the
-  WordNet notice and Wiktionary CC BY-SA attribution with any generated seed or
-  database dump.
+  Open English WordNet attribution, Princeton WordNet notice, and Wiktionary
+  CC BY-SA attribution with any generated seed or database dump.
 
 ## First implementation milestones
 

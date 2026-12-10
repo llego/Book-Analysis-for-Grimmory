@@ -10,30 +10,45 @@ power the word-cloud dictionary filter and the Top 100 coverage marker.
 
 | Language | Source | Data version | License |
 | --- | --- | --- | --- |
-| English | Princeton WordNet 3.0 via NLTK | 3.0 | [WordNet license](https://wordnet.princeton.edu/license-and-commercial-use) |
+| English | Open English WordNet 2025+ via NLTK | 2025+ | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (derived from Princeton WordNet) |
 | Swedish | Swedish Wiktionary (`sv.wiktionary.org`) | 2026-12-01 dump | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Finnish | Finnish Wiktionary (`fi.wiktionary.org`) | 2026-12-01 dump | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
-The Swedish and Finnish definition text is derived from Wiktionary
-contributors and is distributed under CC BY-SA 4.0. The imported dictionary rows
-remain available under that license; the application source code remains under
-the repository's MIT license. If a database dump or the bundled seed is
-redistributed, keep the attribution and license notice with it.
+The English definition text is derived from Open English WordNet, which is
+based on Princeton WordNet and distributed under CC BY 4.0. Attribution to both
+Princeton WordNet and the Open English WordNet team is required. The Swedish
+and Finnish definition text is derived from Wiktionary contributors and is
+distributed under CC BY-SA 4.0. The imported dictionary rows remain available
+under those licenses; the application source code remains under the
+repository's MIT license. If a database dump or the bundled seed is
+redistributed, keep the attribution and license notices with it.
+
+The same pinned Open English WordNet corpus is used for English lemmatization.
+The saved lemmatizer cohort is `nltk-oewn` version `2025+`; changing the corpus
+edition or Morphy behavior requires reanalyzing English books before comparing
+their lemma statistics across cohorts.
 
 The source pages are:
 
+- <https://en-word.net/>
+- <https://github.com/globalwordnet/english-wordnet>
 - <https://sv.wiktionary.org/>
 - <https://fi.wiktionary.org/>
 - <https://wordnet.princeton.edu/>
 
-## WordNet notice
+## Open English WordNet and WordNet notices
 
-WordNet Release 3.0
+Open English WordNet 2025+ is derived from Princeton WordNet under the WordNet
+License and further developed under the Creative Commons Attribution 4.0
+International License. You may share and adapt this resource providing
+attribution to both Princeton WordNet and the Open English WordNet team.
 
-This software and database is being provided to you, the LICENSEE, by
-Princeton University under the following license. By obtaining, using and/or
-copying this software and database, you agree that you have read, understood,
-and will comply with these terms and conditions.
+Copyright (c) 2019-present, The Open English WordNet Team. Licensed under
+CC BY 4.0: <https://creativecommons.org/licenses/by/4.0/>.
+
+The underlying Princeton WordNet data carries the following notice:
+
+WordNet 3.1 Copyright 2011 by Princeton University. All rights reserved.
 
 Permission to use, copy, modify and distribute this software and database and
 its documentation for any purpose and without fee or royalty is hereby granted,
@@ -41,8 +56,6 @@ provided that you agree to comply with the following copyright notice and
 statements, including the disclaimer, and that the same appear on ALL copies of
 the software, database and documentation, including modifications that you make
 for internal use or for distribution.
-
-WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.
 
 THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES
 NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT
@@ -60,8 +73,9 @@ all times remain with Princeton University and LICENSEE agrees to preserve same.
 
 The build script reads the public dumps, extracts base-form definition lines
 from the Swedish and Finnish language sections, renders the small wikitext
-subset used by those lines, and adds WordNet senses. It skips inflected and
-derived form-of entries because the application looks definitions up by lemma.
+subset used by those lines, and adds Open English WordNet senses. It skips
+inflected and derived form-of entries because the application looks definitions
+up by lemma.
 
 ```sh
 python scripts/build_dictionaries.py \
@@ -75,16 +89,20 @@ The container image runs this during the Docker build. The raw dumps are not
 copied into the final image. The startup importer compares the seed version
 with `dictionary_source.version`; unchanged data is skipped and changed data is
 replaced in a per-language transaction. The seed version is derived from the
-record contents, so a changed dump, WordNet resource, or extraction rule
-triggers a fresh import automatically. The importer reads
+record contents, so a changed dump, Open English WordNet resource, or extraction
+rule triggers a fresh import automatically. The importer reads
 `/usr/local/share/dictionary/dictionary.jsonl.xz` and `dictionary-meta.json` by default;
 `DICTIONARY_DATA_PATH` and `DICTIONARY_META_PATH` override those paths for development
 or a custom data image.
 
-To rebuild the seed locally, install the NLTK WordNet resource first:
+The image pins the NLTK `english_wordnet` 2025+ archive by SHA-256 in the
+Dockerfile. The downloader command below fetches the current NLTK package; update
+the Dockerfile pin when intentionally upgrading the edition.
+
+To rebuild the seed locally, install the NLTK Open English WordNet resource first:
 
 ```sh
-uv run python -m nltk.downloader -d "$NLTK_DATA" wordnet
+uv run python -m nltk.downloader -d "$NLTK_DATA" english_wordnet
 python scripts/build_dictionaries.py --output /tmp/dictionary.jsonl.xz --meta /tmp/dictionary-meta.json
 ```
 
@@ -124,9 +142,11 @@ each search.
   translations and not an analysis of the book's use of the word.
 - Wiktionary coverage varies by word and by language. The Words tab shows a
   "no definition found" state instead of inventing a definition.
-- Parts of speech come from Wiktionary section headings and WordNet. The
-  Finnish and Swedish analysis index records its own lexical POS as `UNKNOWN`;
-  the dictionary POS is display metadata and does not change saved statistics.
+- Parts of speech come from Wiktionary section headings and Open English
+  WordNet. The Finnish and Swedish analysis index records its own lexical POS as
+  `UNKNOWN`; the dictionary POS is display metadata and does not change saved
+  statistics.
 - Wikitext context labels such as "vardagligt" or "tekniikka" may be kept as
   short parentheticals; source templates, references, and examples are not
-  retained from Wiktionary. WordNet examples and synonyms are retained.
+  retained from Wiktionary. Open English WordNet examples and synonyms are
+  retained.

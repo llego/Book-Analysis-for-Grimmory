@@ -29,18 +29,18 @@ Yes.
 Understand and compare the vocabulary and structure of books in your library. The app analyzes EPUBs by:
 
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time.
-- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency. Only tested on English, Finnish and Swedish.
+- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses Open English WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used in that book not so much in other books.
 - **Exploring the top 100 words:** see lemmas and the forms used in the book; words missing from the bundled dictionary are marked.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is distinctive.
-- **Looking up definitions:** showing WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
+- **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
-English definitions come from Princeton WordNet 3.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md) for source versions, attribution, and licensing.
+English definitions come from Open English WordNet 2025+, which is derived from Princeton WordNet and distributed under CC BY 4.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md) for source versions, attribution, and licensing.
 
 ## Performance
 
@@ -219,5 +219,6 @@ The analysis container may show a Grimmory error until steps 1–4 are complete.
 The application source code is MIT.
 
 The bundled word-definition data has separate terms: English definitions come
-from Princeton WordNet 3.0, and Swedish and Finnish definitions come from
+from Open English WordNet 2025+, which is derived from Princeton WordNet and
+distributed under CC BY 4.0, and Swedish and Finnish definitions come from
 Wiktionary under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md).
