@@ -144,15 +144,14 @@ not recomputed for every chart request.
 
 The Words tab (`/words`) searches saved canonical lemmas and observed forms;
 the search query, selected lemma, and analysis language are encoded in query
-parameters. A selected word shows its Library Zipf frequency (observed
-occurrences per million tokens) and rank, a Library Zipf score computed as
-`log10(occurrences per billion)` so it uses the same scale as Wordfreq Zipf
-scores, the median per-book Zipf frequency, the lemma's Wordfreq Zipf score
-from local general-language reference data, coverage across books, the books
-containing it with counts, top forms, and per-book Zipf frequencies, a
-distinctive badge and lift where comparable, summary cards whose tooltips
-explain each metric, including the Distinctive in qualification threshold and
-strongest book, and form and part-of-speech breakdowns. Wordfreq Zipf scores
+parameters. A selected word shows its Library Zipf score as a log-scale value
+with the observed library frequency per million in parentheses, its Wordfreq
+Zipf score with the equivalent reference frequency per million in parentheses,
+coverage across books, the books containing it with counts, top forms, and
+per-book Zipf frequencies, a distinctive badge and lift where comparable,
+summary cards whose tooltips explain each metric, including the Distinctive in
+qualification threshold and strongest book, and form and part-of-speech
+breakdowns. Wordfreq Zipf scores
 are loaded lazily by the web process for the selected lemma and its cached
 language dictionary is released afterward; definitions still come only from
 MariaDB. Counts shown in the UI

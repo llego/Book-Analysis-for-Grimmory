@@ -39,6 +39,8 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library frequency and rank, its Wordfreq Zipf score, and the books where it is _distinctive_.
 - **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
 
+[wordfreq](https://github.com/rspeer/wordfreq) combines general-language frequency data from sources such as Wikipedia, Twitter, Reddit, subtitles, news, books, and web crawls. Its scores are a reference corpus, not a measurement of your library.
+
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
 
 English definitions come from Open English WordNet 2025+, which is derived from Princeton WordNet and distributed under CC BY 4.0. Swedish and Finnish definitions come from the respective Wiktionary dumps and are distributed under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md) for source versions, attribution, and licensing.

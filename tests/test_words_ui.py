@@ -37,20 +37,21 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-profile-title")).to_have_text("lemon")
     expect(page.locator("#word-profile-meta")).to_contain_text("English · NOUN")
     expect(page.locator("#word-profile-summary")).to_contain_text("3 of 4")
-    expect(page.locator("#word-profile-summary")).to_contain_text("Library Zipf frequency")
-    expect(page.locator("#word-profile-summary")).to_contain_text("15,000 / million")
+    expect(page.locator("#word-profile-summary")).to_contain_text("75")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("all forms")
     expect(page.locator("#word-profile-summary")).to_contain_text("Library Zipf score")
-    expect(page.locator("#word-profile-summary")).to_contain_text("7.18")
+    expect(page.locator("#word-profile-summary")).to_contain_text("7.18 (15,000 / 1M)")
     expect(page.locator("#word-profile-summary")).to_contain_text("Wordfreq Zipf score")
-    expect(page.locator("#word-profile-summary")).to_contain_text("3.60")
+    expect(page.locator("#word-profile-summary")).to_contain_text("3.60 (3.98 / 1M)")
     expect(page.locator("#word-profile-summary .stat.stat-rare")).to_have_count(1)
     expect(page.locator("#word-profile-section .footnote a")).to_have_attribute(
         "href", "https://github.com/rspeer/wordfreq"
     )
-    expect(page.locator("#word-profile-summary")).to_contain_text(
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("Library Zipf frequency")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text(
         "Median book Zipf frequency"
     )
-    expect(page.locator("#word-profile-summary")).to_contain_text("10,000 / million")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("Top 3 share")
     expect(page.locator("#word-profile-summary")).not_to_contain_text("Library rate")
     distinctive_card = page.locator(".stat", has_text="Distinctive in")
     expect(distinctive_card).to_be_visible()
@@ -132,7 +133,8 @@ def test_words_profile_filters_sorts_and_handles_mobile(browser_page):
     expect(page.locator("#panel-words > #word-forms-section")).to_have_count(1)
     expect(page.locator("#word-profile-section section")).to_have_count(0)
     expect(page.locator("#word-pos-section")).to_have_count(0)
-    expect(page.locator("#word-profile-summary")).to_contain_text("75 all forms")
+    expect(page.locator("#word-profile-summary")).to_contain_text("75")
+    expect(page.locator("#word-profile-summary")).not_to_contain_text("all forms")
     expect(page.locator("#word-profile-summary")).not_to_contain_text("content")
     expect(page.locator("#word-books-table thead th")).to_have_text(
         ["Book", "Occurrences", "Book Zipf frequency", "Distinctive", "Forms"]

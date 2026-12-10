@@ -2042,39 +2042,39 @@
       const summary = profile.summary;
       const distinctivenessDetail = wordDistinctivenessDetail(profile.distinctiveness);
       const libraryZipfScore = summary.library_zipf_score;
+      const libraryRate = summary.frequency_per_million;
+      const libraryValue = typeof libraryZipfScore === "number"
+        ? `${Number(libraryZipfScore).toFixed(2)} (${wordNumber(libraryRate)} / 1M)`
+        : "—";
       const wordfreqZipf = profile.wordfreq_zipf;
       const hasWordfreqZipf = typeof wordfreqZipf === "number";
+      const wordfreqRate = hasWordfreqZipf && wordfreqZipf > 0
+        ? 10 ** (wordfreqZipf - 3)
+        : null;
+      const wordfreqValue = hasWordfreqZipf
+        ? `${Number(wordfreqZipf).toFixed(2)}`
+          + (wordfreqRate === null ? " (unlisted)" : ` (${wordNumber(wordfreqRate)} / 1M)`)
+        : "—";
       const wordfreqVersion = profile.wordfreq_zipf_version;
       const wordfreqTitle = hasWordfreqZipf
-        ? `Wordfreq Zipf score${wordfreqVersion ? ` from wordfreq ${wordfreqVersion}` : ""} in general-language reference data. 4.0 or lower is rare; 0 means the lemma is not listed. This is not the library's observed frequency.`
+        ? `Wordfreq Zipf score${wordfreqVersion ? ` from wordfreq ${wordfreqVersion}` : ""} is log10 of occurrences per billion in general-language reference corpora. The parenthetical is the equivalent reference frequency per million (10^(score − 3)). 4.0 or lower is rare; 0 means the lemma is not listed. This is not computed from your library.`
         : "Wordfreq Zipf score is available for English, Swedish, and Finnish words with the local reference data.";
       wordProfileSummary.replaceChildren();
       const entries = [
         ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
           + ` (${wordNumber(summary.coverage_percentage)}%)`,
           "Books containing this word out of all analyzed books in the same language. The percentage is coverage."],
-        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`,
+        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)}`,
           "All stored occurrences of this lemma, including stopwords and short forms."],
         ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`,
           "Frequency rank among all lemmas in the same-language library; #1 is the most frequent."],
-        ["Library Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`,
-          "Observed occurrences per million tokens across all analyzed books in this language; this is a linear rate, not the log-scale score."],
-        ["Library Zipf score", typeof libraryZipfScore === "number"
-          ? Number(libraryZipfScore).toFixed(2)
-          : "—",
-          "Log10 of occurrences per billion tokens across the analyzed library; same scale as Wordfreq Zipf score, but computed from your library."],
-        ["Wordfreq Zipf score", hasWordfreqZipf
-          ? Number(wordfreqZipf).toFixed(2)
-          : "—",
-          wordfreqTitle],
+        ["Library Zipf score", libraryValue,
+          "Library Zipf score is log10 of occurrences per billion tokens in your analyzed library (frequency per million + 3). The parenthetical is the observed library frequency per million. It uses the same scale as Wordfreq Zipf score, but describes this library."],
+        ["Wordfreq Zipf score", wordfreqValue, wordfreqTitle],
         ["Distinctive in", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
           + (profile.distinctiveness.comparable_books
             ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
             : ""), distinctivenessDetail],
-        ["Median book Zipf frequency", `${wordNumber(summary.median_book_frequency_per_million)} / million`,
-          "Median observed occurrences per million across the books containing this word; each book counts equally. This is not the log-scale score."],
-        ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`,
-          "Share of occurrences coming from the three books where the word occurs most."],
       ];
       for (const [label, value, title] of entries) {
         const card = databaseCard(label, value);

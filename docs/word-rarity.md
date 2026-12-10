@@ -38,17 +38,19 @@ enable the switch.
 
 ## Words tab
 
-The selected word profile distinguishes three frequency values:
+The selected word profile shows two Zipf scores, each with its linear
+equivalent in parentheses:
 
-- **Library Zipf frequency** is the observed occurrences per million tokens
-  across all analyzed books in the language.
-- **Library Zipf score** converts that rate to the same logarithmic scale as
-  the reference data: `log10(occurrences per billion)`, or equivalently
-  `log10(frequency_per_million) + 3`. For example, 10 occurrences per million
-  is 4.00 and 15,000 per million is 7.18. It is still a descriptive score for
-  the analyzed library, not a general-language norm.
+- **Library Zipf score** converts the observed library rate to the same
+  logarithmic scale as the reference data: `log10(occurrences per billion)`,
+  or equivalently `log10(frequency_per_million) + 3`. The parenthetical is the
+  observed library frequency per million. For example, 10 occurrences per
+  million is 4.00 and 15,000 per million is 7.18. It is still a descriptive
+  score for the analyzed library, not a general-language norm.
 - **Wordfreq Zipf score** is the general-language reference score for the
-  lemma. It is not computed from the Grimmory library.
+  lemma, with the equivalent reference frequency per million in parentheses
+  (`10^(score - 3)`). It is not computed from the Grimmory library. A score of
+  0 means the lemma is not listed in the reference data.
 
 The Wordfreq score covers analyzed words and definition-only dictionary
 entries. The web process loads the selected language's reference list lazily
@@ -87,10 +89,11 @@ snapshot of general-language usage through about 2021.
 `wordfreq` is Copyright 2022 Robyn Speer. Its code is distributed under the
 Apache License 2.0. Its data files are distributed under the Creative Commons
 Attribution-ShareAlike 4.0 license. The data is derived in part from Google
-Books Ngrams, OpenSubtitles, SUBTLEX, Wikipedia, ParaCrawl, the Leeds Internet
-Corpus, and other sources; see the `wordfreq` README and `NOTICE.md` for the
-full attribution and source terms. Robyn Speer must be credited as Robyn
-Speer. If you use the metric in academic work, cite:
+Books Ngrams, OpenSubtitles, SUBTLEX, Wikipedia, ParaCrawl, Twitter, Reddit,
+news, web crawls, the Leeds Internet Corpus, and other sources; see the
+`wordfreq` README and `NOTICE.md` for the full attribution and source terms.
+Robyn Speer must be credited as Robyn Speer. If you use the metric in academic
+work, cite:
 
 > Robyn Speer. (2022). rspeer/wordfreq: v3.0 (v3.0.2).
 > <https://doi.org/10.5281/zenodo.7199437>
