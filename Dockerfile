@@ -16,7 +16,7 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
 # wordfreq ships reference lists for more than 40 languages. The word-rarity
 # metric supports English, Swedish, and Finnish, whose large lists are the only
 # data files needed at runtime. Removing the others keeps this layer small.
-RUN python -c "from pathlib import Path; import wordfreq; data = Path(wordfreq.__file__).parent / 'data'; keep = {'large_en.msgpack.gz', 'large_sv.msgpack.gz', 'large_fi.msgpack.gz'}; [path.unlink() for path in data.iterdir() if path.name not in keep]"
+RUN python -c "from pathlib import Path; import wordfreq; data = Path(wordfreq.__file__).parent / 'data'; keep = {'large_en.msgpack.gz', 'large_sv.msgpack.gz', 'large_fi.msgpack.gz'}; [path.unlink() for path in data.iterdir() if path.is_file() and path.name not in keep]"
 
 # Download linguistic resources before copying the source so code-only changes
 # reuse this layer instead of fetching the corpora again.

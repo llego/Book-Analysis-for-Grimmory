@@ -388,7 +388,8 @@ chips, definitions, Open English WordNet examples and synonyms, and the license
 link. Missing definitions are shown explicitly. The definitions service reads
 MariaDB only, so the web process does not load NLTK for dictionary lookups. The
 Words profile separately performs one lazy local Wordfreq lookup for the
-selected lemma and releases the cached language list afterward.
+selected lemma and retains at most one language's reference list, releasing the
+previous one when the language changes.
 The Words search merges analyzed lemmas/forms with exact and prefix dictionary
 lemma matches. Dictionary-only results carry a preview and are marked as
 definitions; selecting one loads a definition-only profile with the word,
@@ -578,8 +579,8 @@ uncertain worker failure that may have occurred after commit. On Linux the child
 is also terminated if its parent dies, so queue recovery cannot race an
 orphaned writer.
 Normal Grimmory browsing does not load NLTK or the analysis modules in the web
-process; the Words profile's lazy Wordfreq lookup is the exception and releases
-its cached language list after the request.
+process; the Words profile's lazy Wordfreq lookup is the exception and retains
+at most one language's reference list until the selected language changes.
 Do not run multiple replicas or Uvicorn worker processes with this queue. No
 Redis/Celery is needed. Batch and item history is retained; there is no
 automatic history cleanup.

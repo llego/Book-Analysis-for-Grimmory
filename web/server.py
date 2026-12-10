@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import threading
 import tomllib
 from html import escape as escape_html
 from collections.abc import Callable
@@ -590,8 +591,13 @@ async def get_dictionary_languages():
     return {"languages": languages}
 
 
+_wordfreq_profile_lock = threading.Lock()
+_wordfreq_profile_language: str | None = None
+
+
 def _wordfreq_zipf_for_profile(language: str, lemma: str) -> dict:
-    """Attach a lazy local wordfreq score without retaining the language data."""
+    """Attach a lazy local wordfreq score, retaining at most one language."""
+    global _wordfreq_profile_language
     try:
         from analyzer.rarity import (
             WORD_RARITY_REFERENCE_VERSION,
@@ -603,12 +609,14 @@ def _wordfreq_zipf_for_profile(language: str, lemma: str) -> dict:
         return {"wordfreq_zipf": None, "wordfreq_zipf_version": None}
 
     try:
-        scores = lemma_zipf_scores([lemma], language)
+        with _wordfreq_profile_lock:
+            if _wordfreq_profile_language != language:
+                release_reference_data()
+                _wordfreq_profile_language = language
+            scores = lemma_zipf_scores([lemma], language)
     except Exception:
         logger.warning("Could not look up a wordfreq Zipf score")
         scores = {}
-    finally:
-        release_reference_data()
     score = scores.get(lemma)
     return {
         "wordfreq_zipf": score,

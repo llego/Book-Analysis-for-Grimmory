@@ -54,9 +54,9 @@ equivalent in parentheses:
 
 The Wordfreq score covers analyzed words and definition-only dictionary
 entries. The web process loads the selected language's reference list lazily
-on first use, then releases the cached language dictionary after the request;
-a small per-lemma score cache remains. The lookup is local and never sends
-lemma text to another service.
+on first use and retains at most one language's list, releasing the previous
+one when the selected language changes; a small per-lemma score cache remains.
+The lookup is local and never sends lemma text to another service.
 
 ## Supported languages
 

@@ -87,6 +87,33 @@ def test_word_profile_marks_unavailable_wordfreq_zipf(monkeypatch):
     assert result["wordfreq_zipf_version"] is None
 
 
+def test_wordfreq_profile_lookup_retains_only_one_language(monkeypatch):
+    calls = []
+
+    def fake_scores(lemmas, language):
+        calls.append(("lookup", language, lemmas[0]))
+        return {lemmas[0]: 4.0}
+
+    def fake_release():
+        calls.append(("release",))
+
+    monkeypatch.setattr("analyzer.rarity.lemma_zipf_scores", fake_scores)
+    monkeypatch.setattr("analyzer.rarity.release_reference_data", fake_release)
+    monkeypatch.setattr(server, "_wordfreq_profile_language", None)
+
+    server._wordfreq_zipf_for_profile("en", "alpha")
+    server._wordfreq_zipf_for_profile("en", "beta")
+    server._wordfreq_zipf_for_profile("sv", "gamma")
+
+    assert calls == [
+        ("release",),
+        ("lookup", "en", "alpha"),
+        ("lookup", "en", "beta"),
+        ("release",),
+        ("lookup", "sv", "gamma"),
+    ]
+
+
 def test_dictionary_languages_returns_imported_sources(monkeypatch):
     class FakeRepository:
         def dictionary_languages(self):
