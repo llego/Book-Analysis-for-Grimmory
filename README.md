@@ -31,6 +31,7 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time.
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses Open English WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
+- **Measuring word rarity:** showing the token-weighted share of content-word lemmas that are rare in local general-language reference lists, with words missing from those lists reported separately.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used frequently in a given book not so frequently in other books.
 - **Exploring the top 100 words:** see words used frequently in the book.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
@@ -50,11 +51,10 @@ On a library of roughly 300 analyzed books:
 - **Memory:** about 100 MB idle, rising to 400 MB while analyzing.
 - **Database size:** about 1.9 GB for the analysis database.
 
-Actual timings and sizes depend on book length, language, and hardware. The bundled dictionary seed is about 25 MB compressed and is imported into MariaDB once per data version; its database footprint depends on MariaDB overhead.
+Actual timings and sizes depend on book length, language, and hardware. The bundled dictionary seed is about 25 MB compressed and is imported into MariaDB once per data version; its database footprint depends on MariaDB overhead. The word-frequency reference data for the three supported languages is about 8 MB in the image and is not stored in the database.
 
 ## Planned
 
-- **Word-rarity metric:** token-weighted share of rare lemmas using local `wordfreq` Zipf scores, with unknown lemmas reported separately.
 - **Author comparison:** compare authors using lemma-based MATTR across their books.
 - **Automatic analysis of new books:** detect EPUBs added to the Grimmory library and analyze them without a manual library scan.
 - **Grimmory UI link:** discuss with the Grimmory team whether a link to Book Analysis can be added to the Grimmory UI.
@@ -213,3 +213,9 @@ The bundled word-definition data has separate terms: English definitions come
 from Open English WordNet 2025+, which is derived from Princeton WordNet and
 distributed under CC BY 4.0, and Swedish and Finnish definitions come from
 Wiktionary under CC BY-SA 4.0. See [docs/dictionaries.md](docs/dictionaries.md).
+
+The bundled word-frequency reference data comes from `wordfreq` 3.1.1. Its code
+is Apache-2.0 and its data files are distributed under CC BY-SA 4.0, with
+attribution to Robyn Speer and the underlying corpora. See
+[docs/word-rarity.md](docs/word-rarity.md) for the metric, sources, and notices.
+Those terms apply to the data, not to the application source code.

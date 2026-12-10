@@ -647,6 +647,14 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch):
                 "metric": "lemma_mattr", "version": 1, "available": False,
                 "reason": "book_shorter_than_window", "window": 500, "tokens": 22,
             },
+            "word_rarity": {
+                "metric": "wordfreq_rare_share", "version": 1, "available": True,
+                "reference": "wordfreq", "reference_version": "3.1.1",
+                "wordlist": "large", "threshold": 4.0, "language": "sv",
+                "tokens": 2, "known_tokens": 1, "unknown_tokens": 1,
+                "rare_tokens": 1, "rare_share": 50.0, "unknown_share": 50.0,
+                "mean_zipf": 5.0,
+            },
         }
 
     monkeypatch.setattr(analysis_execution, "calculate_basic_statistics", fake_statistics)
@@ -668,6 +676,7 @@ def test_analysis_route_returns_metadata_and_persisted_results(monkeypatch):
         "metric": "lemma_mattr", "version": 1, "available": False,
         "reason": "book_shorter_than_window", "window": 500, "tokens": 22,
     }
+    assert result["analysis"]["statistics"]["word_rarity"]["rare_share"] == 50.0
     assert analysis_languages == {"statistics": "sv", "frequency": "sv"}
     assert frequency_options["limit"] == 100
     assert result["persisted"] is True

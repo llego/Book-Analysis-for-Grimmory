@@ -90,6 +90,30 @@ def _saved_vocabulary_diversity(statistics: dict) -> dict | None:
     }
 
 
+def _saved_word_rarity(statistics: dict) -> dict | None:
+    """Return the saved word-rarity result without unrelated fields."""
+    value = statistics.get("word_rarity")
+    if not isinstance(value, dict):
+        return None
+    available = value.get("available") is True
+    return {
+        "metric": value.get("metric"),
+        "version": value.get("version"),
+        "reference": value.get("reference"),
+        "reference_version": value.get("reference_version"),
+        "wordlist": value.get("wordlist"),
+        "threshold": value.get("threshold"),
+        "available": available,
+        "rare_share": value.get("rare_share") if available else None,
+        "unknown_share": value.get("unknown_share") if available else None,
+        "mean_zipf": value.get("mean_zipf") if available else None,
+        "tokens": value.get("tokens"),
+        "known_tokens": value.get("known_tokens") if available else None,
+        "unknown_tokens": value.get("unknown_tokens") if available else None,
+        "reason": None if available else value.get("reason"),
+    }
+
+
 def _chunks(items: list, size: int = 300) -> Iterable[list]:
     for start in range(0, len(items), size):
         yield items[start:start + size]
@@ -462,6 +486,7 @@ class AnalysisRepository:
                         "median_sentence_length": statistics.get("median_sentence_length"),
                         "estimated_reading_minutes": statistics.get("estimated_reading_minutes"),
                         "vocabulary_diversity": _saved_vocabulary_diversity(statistics),
+                        "word_rarity": _saved_word_rarity(statistics),
                     },
                 })
             return books

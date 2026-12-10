@@ -10,6 +10,7 @@ class TestCalculateWordFrequencies:
         assert "frequencies" in result
         assert "pos_distribution" in result
         assert "lexical_index" in result
+        assert "word_rarity" in result
 
     def test_frequencies_sorted_by_count(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)
@@ -64,6 +65,9 @@ class TestCalculateWordFrequencies:
         assert result["lexical_index"] == []
         assert result["vocabulary_diversity"]["available"] is False
         assert result["vocabulary_diversity"]["tokens"] == 0
+        assert result["word_rarity"]["available"] is False
+        assert result["word_rarity"]["reason"] == "no_content_words"
+        assert result["word_rarity"]["tokens"] == 0
 
     def test_short_book_has_unavailable_vocabulary_diversity(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)
@@ -107,6 +111,34 @@ class TestCalculateWordFrequencies:
         assert form_counts == {"the": 1, "a": 1, "cats": 2, "running": 1}
         assert sum(item["count"] for item in result["lexical_index"]) == 5
         assert all(item["pos"] for item in result["lexical_index"])
+
+    def test_word_rarity_excludes_stopwords_and_uses_lemmas(self):
+        text = "the the zipf zipf"
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "en",
+            "chapters": [{"text": text}],
+        })
+
+        rarity = result["word_rarity"]
+        assert rarity["available"] is True
+        assert rarity["tokens"] == 2
+        assert rarity["unknown_tokens"] == 0
+        assert rarity["rare_share"] == 100.0
+        assert rarity["unknown_share"] == 0.0
+
+    def test_word_rarity_is_unavailable_for_unsupported_language(self):
+        text = "Buch Buch"
+        result = calculate_word_frequencies({
+            "clean_text": text,
+            "language": "de",
+            "chapters": [{"text": text}],
+        })
+
+        rarity = result["word_rarity"]
+        assert rarity["available"] is False
+        assert rarity["reason"] == "unsupported_language"
+        assert rarity["language"] == "de"
 
     def test_tfidf_positive(self, fixture_book):
         result = calculate_word_frequencies(fixture_book)

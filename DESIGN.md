@@ -33,11 +33,14 @@ or `sv` language code. Swedish and Finnish use pinned Simplemma 2.0.0 dictionari
 for lemmas; surface-form frequencies are preserved and an additional grouped
 lemma frequency list is returned for English, Swedish, and Finnish. English uses
 pinned Open English WordNet 2025+ through NLTK for both lemmatization and
-definitions. Word definitions are available from a bundled dictionary: Open
-English WordNet 2025+ senses for English and monolingual definitions from the
-Swedish and Finnish Wiktionary dumps. The seed is imported into the companion
-schema at startup when its version changes; the Words tab reads it without
-calling an external dictionary service.
+definitions. Each saved analysis also stores a word-rarity summary: the
+token-weighted share of content-word lemmas with a `wordfreq` Zipf score at or
+below 4.0, the share of lemmas missing from the reference, and the
+token-weighted mean Zipf score. Word definitions are available from a bundled
+dictionary: Open English WordNet 2025+ senses for English and monolingual
+definitions from the Swedish and Finnish Wiktionary dumps. The seed is imported
+into the companion schema at startup when its version changes; the Words tab
+reads it without calling an external dictionary service.
 
 The synchronous individual-book endpoint exposes short-lived, in-memory
 progress: it remains indeterminate during download and analysis, then reports
@@ -95,14 +98,16 @@ reanalyzing books. It selects the latest saved run for each Grimmory book ID
 (breaking timestamp ties by run ID, as in the individual view), and offers
 search, single-select analysis-language and rank-by chips, and sort-order controls.
 The selected metric's definition appears directly above the ranking table, with
-a fuller MATTR explanation. The API returns
+a fuller MATTR explanation and the word-rarity threshold and unknown-word
+caveat. The API returns
 compact statistics and metadata snapshots, not full lexical payloads. The
 comparison query reads only the needed run fields and the statistics JSON
 object, avoiding full analysis payloads and metadata snapshots. Snapshots can
 include books no longer available from Grimmory; only books in the current
 library can be opened in the individual view. Unique-word counts depend on book
 length and language and are not presented as length-adjusted diversity scores;
-the same tab offers lemma MATTR as the length-adjusted measure.
+the same tab offers lemma MATTR as the length-adjusted measure and word rarity
+as a content-word rare-share measure.
 
 Zipf's-law graphs show lemma rank-frequency distributions from saved analyses
 without reading or reanalyzing EPUBs. The selected-book chart can overlay the
@@ -177,6 +182,8 @@ browser history and proxy logs.
   between a word and every book/run where it occurs.
 - Show lemma rank-frequency (Zipf) distributions for individual books and for
   the library by language.
+- Measure length-adjusted vocabulary diversity (MATTR) and content-word rarity
+  with local reference frequencies.
 - Compare authors using a length-adjusted lexical-diversity metric (MATTR).
 - Reuse this fork's Python analysis modules and current FastAPI/static UI where
   practical.
@@ -306,19 +313,28 @@ version, and compatible lemmatizer version. The Book rankings tab exposes the
 score with these caveats, and the per-book value can later feed author
 comparisons as an equal-weight mean across eligible books.
 
-**Word rarity: rare-word share (planned).** Calculate the token-weighted percentage of
-content-word tokens whose lemma has a `wordfreq` Zipf score at or below 4.0 (about
-10 occurrences per million in general-language reference corpora). Use `wordfreq`,
-which supports English, Swedish, and Finnish locally; do not send text or lemmas to
-an external service. Exclude stopwords using the existing language-specific lists.
-Count unknown or unlisted lemmas as rare and record their share separately so archaic
-forms and OCR noise are visible. Also store the token-weighted mean `wordfreq` Zipf
-score and the reference, threshold, and metric versions. Existing analyses need
-reanalysis. Compare scores only within the same language and compatible
-reference/threshold versions.
+**Word rarity: rare-word share (implemented).** Each analysis calculates the
+token-weighted percentage of content-word tokens whose lemma has a `wordfreq`
+Zipf score at or below 4.0 (about 10 occurrences per million in
+general-language reference corpora). `wordfreq` runs locally against pinned
+reference data for English, Swedish, and Finnish; no text or lemmas are sent to
+an external service. Stopwords are excluded using the existing language-specific
+lists. Unknown or unlisted lemmas count as rare and are also recorded as a
+separate unknown share, so archaic forms, proper nouns, OCR noise, and
+lemmatizer misses are visible. The result also stores the token-weighted mean
+Zipf score over known lemmas and the reference name/version, wordlist,
+threshold, metric version, language, and token counts.
 
-The Book rankings tab exposes MATTR now. Rare-word share remains future work and
-does not affect the current Zipf charts.
+The result is stored in the run's statistics JSON as `word_rarity`, with
+`rare_share` and `unknown_share` as percentages of eligible content-word tokens.
+Books with fewer than one eligible token store an unavailable result with a
+reason. Languages other than English, Swedish, and Finnish also store an
+unavailable result instead of being scored with English frequencies. Existing
+analyses need reanalysis; no backfill is implemented. Compare scores only within
+the same language and compatible reference, threshold, and metric versions.
+The Book rankings tab exposes the rare share as **Word rarity**, and the
+individual analysis view shows the score with the unknown share when it is
+non-zero. This metric does not affect the Zipf charts.
 
 ### Word definitions: bundled dictionaries imported into the companion schema
 
@@ -430,6 +446,12 @@ sentiment resource were removed along with the Gutenberg interfaces. In this
 development build, the image decreased from about 1.52 GiB to 0.54 GiB. This
 is an image-size comparison, not necessarily reclaimed disk space: previous
 images and shared layers remain.
+
+The `wordfreq` wheel includes reference lists for more than 40 languages and is
+about 57 MB compressed. The Docker build keeps only the large English, Swedish,
+and Finnish lists used by the word-rarity metric (about 8 MB) and removes the
+remaining data files. The package version is pinned so the keep-list remains
+valid and saved reference versions stay comparable.
 
 NLTK startup recognizes ZIP resources for Open English WordNet, so on-demand
 workers do not try to download the image-provisioned resource. The POS tagger and
@@ -697,13 +719,16 @@ Grimmory's library mount.
 3. **Analysis view:** show progress/errors and the available statistics,
    frequency, Zipf, and chapter panels using the saved result for the selected
    run. Statistics include the lemma MATTR score, or a short-book/reanalysis
-   note when it is unavailable. The Zipf panel can overlay the same-language
-   library curve and reports fitted α/R² readouts. The word cloud can be
-   limited to bundled-dictionary lemmas, and the Top 100 table marks words
-   without an entry.
+   note when it is unavailable, and the word-rarity rare share with an unknown
+   share note and a reanalysis note for older analyses. The Zipf panel can
+   overlay the same-language library curve and reports fitted α/R² readouts. The
+   word cloud can be limited to bundled-dictionary lemmas, and the Top 100 table
+   marks words without an entry.
 4. **Book rankings (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books. MATTR is a
-   selectable metric with its window and comparability caveats stated.
+   selectable metric with its window and comparability caveats stated, and
+   word rarity is selectable with its threshold, unknown-word handling, and
+   reference-version caveats stated.
 5. **Word index (implemented):** search lemmas/forms and imported dictionary
    lemmas, view counts and variants, and navigate from a word to the Grimmory
    books in which it appears (and back). A dictionary lemma with no book

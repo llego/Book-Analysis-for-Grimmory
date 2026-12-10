@@ -391,6 +391,7 @@
       <h2 id="results-heading">Analysis</h2>
       <div id="stats" class="stats"></div>
       <p id="diversity-note" class="footnote" hidden></p>
+      <p id="rarity-note" class="footnote" hidden></p>
       <p id="result-note" class="footnote"></p>
     </section>
 
@@ -644,6 +645,7 @@
   </main>
   <script>
     const MATTR_WINDOW_TOKENS = 500;
+    const WORD_RARITY_THRESHOLD = 4.0;
     const bookPicker = document.getElementById("book-picker");
     const bookPickerTrigger = document.getElementById("book-picker-trigger");
     const bookPickerMenu = document.getElementById("book-picker-menu");
@@ -819,6 +821,15 @@
         value: (statistics) => (
           statistics.vocabulary_diversity?.available === true
             ? statistics.vocabulary_diversity.mattr
+            : undefined
+        ),
+      },
+      rarity: {
+        label: "Word rarity (rare share)", shortLabel: "Rare words", unit: "%",
+        description: `Share of content-word tokens whose lemma has a wordfreq Zipf score at or below ${WORD_RARITY_THRESHOLD} (about 10 occurrences per million). Stopwords are excluded. Lemmas missing from the reference count as rare and are reported separately. Higher shares mean more of the book's content vocabulary is rare. Compare only books in the same language and wordfreq reference version. Analyses saved before word rarity was added need reanalysis.`,
+        value: (statistics) => (
+          statistics.word_rarity?.available === true
+            ? statistics.word_rarity.rare_share
             : undefined
         ),
       },
@@ -1394,8 +1405,10 @@
     function renderStats(stats) {
       const target = document.getElementById("stats");
       const diversityNote = document.getElementById("diversity-note");
+      const rarityNote = document.getElementById("rarity-note");
       target.replaceChildren();
       if (diversityNote) diversityNote.hidden = true;
+      if (rarityNote) rarityNote.hidden = true;
       if (stats.error) {
         const empty = document.createElement("p");
         empty.className = "empty";
@@ -1410,6 +1423,12 @@
           ? `${diversity.mattr}%`
           : `Needs ${MATTR_WINDOW_TOKENS}+ words`)
         : null;
+      const rarity = stats.word_rarity;
+      const rarityValue = rarity
+        ? (rarity.available === true && typeof rarity.rare_share === "number"
+          ? `${rarity.rare_share}%`
+          : "Not scored")
+        : null;
       const entries = [
         ["Words", stats.total_words],
         ["Unique words", stats.unique_words],
@@ -1417,6 +1436,7 @@
         ["Chapters", stats.total_chapters],
         ["Surface TTR", stats.type_token_ratio == null ? null : `${stats.type_token_ratio}%`],
         ["Lemma MATTR", mattrValue],
+        ["Rare words", rarityValue],
         ["Median sentence", stats.median_sentence_length == null ? null : `${stats.median_sentence_length} words`],
         ["90th percentile", stats.p90_sentence_length == null ? null : `${stats.p90_sentence_length} words`],
         ["Reading time", stats.estimated_reading_minutes == null ? null : formatReadingHours(stats.estimated_reading_minutes)],
@@ -1434,6 +1454,11 @@
         } else if (label === "Lemma MATTR") {
           name.title = `Mean type–token ratio across ${MATTR_WINDOW_TOKENS}-lemma moving windows, including stopwords. Higher means more varied vocabulary. Compare within the same language and lemmatizer version.`;
           name.setAttribute("aria-label", `Lemma MATTR. ${name.title}`);
+        } else if (label === "Rare words") {
+          name.title = rarity?.available === true
+            ? `Share of content-word tokens whose lemma has a wordfreq Zipf score at or below ${WORD_RARITY_THRESHOLD} (about 10 occurrences per million). ${rarity.unknown_share}% of content words were absent from the reference and count as rare.${typeof rarity.mean_zipf === "number" ? ` Mean reference Zipf: ${rarity.mean_zipf}.` : ""}`
+            : "Word rarity is not scored for this analysis.";
+          name.setAttribute("aria-label", `Rare words. ${name.title}`);
         } else if (label === "Median sentence") {
           name.title = "The middle sentence length after sorting sentences by word count.";
           name.setAttribute("aria-label", `Median sentence length. ${name.title}`);
@@ -1459,6 +1484,23 @@
         } else if (diversity.available !== true) {
           diversityNote.textContent = `Vocabulary diversity needs at least ${MATTR_WINDOW_TOKENS} words.`;
           diversityNote.hidden = false;
+        }
+      }
+
+      if (rarityNote) {
+        if (!rarity) {
+          rarityNote.textContent = "Reanalyze this book to calculate word rarity.";
+          rarityNote.hidden = false;
+        } else if (rarity.available !== true) {
+          rarityNote.textContent = rarity.reason === "unsupported_language"
+            ? "Word rarity is scored only for English, Swedish, and Finnish analyses."
+            : rarity.reason === "no_content_words"
+              ? "This analysis has no content words to score."
+              : "Word rarity reference data is unavailable for this analysis.";
+          rarityNote.hidden = false;
+        } else if (typeof rarity.unknown_share === "number" && rarity.unknown_share > 0) {
+          rarityNote.textContent = `${rarity.unknown_share}% of content words are not in the reference list and count as rare.`;
+          rarityNote.hidden = false;
         }
       }
     }
@@ -1528,7 +1570,7 @@
     function comparisonValue(value, metric) {
       if (metric === "estimated_reading_minutes") return formatReadingHours(value);
       const number = value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-      if (metric === "mattr") return `${number}%`;
+      if (metric === "mattr" || metric === "rarity") return `${number}%`;
       return `${number} ${comparisonMetrics[metric].unit}`;
     }
 
