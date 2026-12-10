@@ -165,15 +165,23 @@ def lemmatize(word: str, pos: str = "NOUN", language: Optional[str] = None) -> s
 
     if OEWN_AVAILABLE:
         try:
-            # This mirrors NLTK's WordNetLemmatizer: Morphy returns every lemma
-            # candidate and the shortest result is the canonical choice.
-            forms = _english_wordnet()._morphy(
-                word.lower(), _universal_to_wordnet(pos), check_exceptions=True
-            )
-            if forms:
-                return min(forms, key=len)
+            reader = _english_wordnet()
         except Exception:
-            logger.debug("Open English WordNet lemmatization failed", exc_info=True)
+            logger.debug("Open English WordNet could not be loaded", exc_info=True)
+        else:
+            try:
+                # This mirrors NLTK's WordNetLemmatizer: Morphy returns every
+                # lemma candidate and the shortest result is the canonical
+                # choice. Out-of-vocabulary words remain unchanged.
+                forms = reader._morphy(
+                    word.lower(), _universal_to_wordnet(pos), check_exceptions=True
+                )
+            except Exception:
+                logger.debug(
+                    "Open English WordNet lemmatization failed", exc_info=True
+                )
+                return word.lower()
+            return min(forms, key=len) if forms else word.lower()
     return simple_lemmatize(word)
 
 

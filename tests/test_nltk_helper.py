@@ -95,6 +95,17 @@ def test_english_lemmatizer_uses_open_english_wordnet():
     assert nltk_helper.lemmatize("cryptocurrencies", "NOUN", "en") == "cryptocurrency"
 
 
+def test_english_out_of_vocabulary_word_is_left_unchanged():
+    from analyzer import nltk_helper
+
+    if not nltk_helper.OEWN_AVAILABLE:
+        pytest.skip("Open English WordNet data is not installed")
+
+    word = "qzxvblorples"
+    assert simple_lemmatize(word) == "qzxvblorple"
+    assert nltk_helper.lemmatize(word, "NOUN", "en") == word
+
+
 def test_open_english_wordnet_loads_without_legacy_wordnet(tmp_path, monkeypatch):
     from analyzer import nltk_helper
 
