@@ -115,11 +115,19 @@ def _english_wordnet():
         raise LookupError("Open English WordNet data is not installed.")
     from nltk.corpus.reader import WordNetCorpusReader
 
+    class OpenEnglishWordNetReader(WordNetCorpusReader):
+        def map_wn(self, version="wordnet"):
+            # NLTK normally loads the legacy WordNet 3.0 corpus here to map
+            # sense keys. This application uses only definitions and Morphy,
+            # neither of which needs that mapping, so do not require WordNet
+            # 3.0 alongside Open English WordNet.
+            return None
+
     # The corpus has no multilingual reader; NLTK warns about that even though
     # this application only needs English morphology and definitions.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return WordNetCorpusReader(root, None)
+        return OpenEnglishWordNetReader(root, None)
 
 # ── Tokenizers ────────────────────────────────────────────────────────────────
 WORD_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*", re.UNICODE)

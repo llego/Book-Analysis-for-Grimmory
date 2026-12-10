@@ -95,6 +95,34 @@ def test_english_lemmatizer_uses_open_english_wordnet():
     assert nltk_helper.lemmatize("cryptocurrencies", "NOUN", "en") == "cryptocurrency"
 
 
+def test_open_english_wordnet_loads_without_legacy_wordnet(tmp_path, monkeypatch):
+    from analyzer import nltk_helper
+
+    try:
+        source = nltk.data.find("corpora/english_wordnet")
+        corpora = tmp_path / "corpora"
+        corpora.mkdir()
+        (corpora / "english_wordnet").symlink_to(source.path, target_is_directory=True)
+    except LookupError:
+        try:
+            source = nltk.data.find(
+                "corpora/english_wordnet.zip/english_wordnet/"
+            )
+            corpora = tmp_path / "corpora"
+            corpora.mkdir()
+            (corpora / "english_wordnet.zip").symlink_to(source.zipfile.filename)
+        except LookupError:
+            pytest.skip("Open English WordNet data is not installed")
+
+    monkeypatch.setattr(nltk.data, "path", [str(tmp_path)])
+    nltk_helper._english_wordnet.cache_clear()
+    try:
+        reader = nltk_helper._english_wordnet()
+        assert reader.synsets("cryptocurrency")
+    finally:
+        nltk_helper._english_wordnet.cache_clear()
+
+
 def test_missing_punkt_falls_back_to_regex_sentences(monkeypatch):
     from analyzer import nltk_helper
 

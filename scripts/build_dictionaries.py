@@ -345,9 +345,15 @@ def english_wordnet_reader():
     """Load the Open English WordNet WNDB corpus for dictionary extraction."""
     from nltk.corpus.reader import WordNetCorpusReader
 
+    class OpenEnglishWordNetReader(WordNetCorpusReader):
+        def map_wn(self, version="wordnet"):
+            # Do not require the legacy WordNet 3.0 corpus merely to map sense
+            # keys; dictionary extraction only reads synsets and lemmas.
+            return None
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return WordNetCorpusReader(_find_english_wordnet(), None)
+        return OpenEnglishWordNetReader(_find_english_wordnet(), None)
 
 
 def english_wordnet_entries(wordnet_module=None) -> Iterator[dict]:
