@@ -44,13 +44,13 @@ equivalent in parentheses:
 - **Library Zipf score** converts the observed library rate to the same
   logarithmic scale as the reference data: `log10(occurrences per billion)`,
   or equivalently `log10(frequency_per_million) + 3`. The parenthetical is the
-  observed library frequency per million. For example, 10 occurrences per
-  million is 4.00 and 15,000 per million is 7.18. It is still a descriptive
+  observed library frequency per million words. For example, 10 occurrences
+  per million is 4.00 and 15,000 per million is 7.18. It is still a descriptive
   score for the analyzed library, not a general-language norm.
 - **Wordfreq Zipf score** is the general-language reference score for the
-  lemma, with the equivalent reference frequency per million in parentheses
-  (`10^(score - 3)`). It is not computed from the Grimmory library. A score of
-  0 means the lemma is not listed in the reference data.
+  lemma, with the equivalent reference frequency per million words in
+  parentheses (`10^(score - 3)`). It is not computed from the Grimmory library.
+  A score of 0 means the lemma is not listed in the reference data.
 
 The Wordfreq score covers analyzed words and definition-only dictionary
 entries. The web process loads the selected language's reference list lazily

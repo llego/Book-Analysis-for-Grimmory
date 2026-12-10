@@ -40,9 +40,9 @@ def test_words_tab_searches_selects_and_restores_url(browser_page):
     expect(page.locator("#word-profile-summary")).to_contain_text("75")
     expect(page.locator("#word-profile-summary")).not_to_contain_text("all forms")
     expect(page.locator("#word-profile-summary")).to_contain_text("Library Zipf score")
-    expect(page.locator("#word-profile-summary")).to_contain_text("7.18 (15,000 / 1M)")
+    expect(page.locator("#word-profile-summary")).to_contain_text("7.18 (15,000 / 1M words)")
     expect(page.locator("#word-profile-summary")).to_contain_text("Wordfreq Zipf score")
-    expect(page.locator("#word-profile-summary")).to_contain_text("3.60 (3.98 / 1M)")
+    expect(page.locator("#word-profile-summary")).to_contain_text("3.60 (3.98 / 1M words)")
     expect(page.locator("#word-profile-summary .stat.stat-rare")).to_have_count(1)
     expect(page.locator("#word-profile-section .footnote a")).to_have_attribute(
         "href", "https://github.com/rspeer/wordfreq"

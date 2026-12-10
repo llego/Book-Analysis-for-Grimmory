@@ -2044,7 +2044,7 @@
       const libraryZipfScore = summary.library_zipf_score;
       const libraryRate = summary.frequency_per_million;
       const libraryValue = typeof libraryZipfScore === "number"
-        ? `${Number(libraryZipfScore).toFixed(2)} (${wordNumber(libraryRate)} / 1M)`
+        ? `${Number(libraryZipfScore).toFixed(2)} (${wordNumber(libraryRate)} / 1M words)`
         : "—";
       const wordfreqZipf = profile.wordfreq_zipf;
       const hasWordfreqZipf = typeof wordfreqZipf === "number";
@@ -2053,11 +2053,11 @@
         : null;
       const wordfreqValue = hasWordfreqZipf
         ? `${Number(wordfreqZipf).toFixed(2)}`
-          + (wordfreqRate === null ? " (unlisted)" : ` (${wordNumber(wordfreqRate)} / 1M)`)
+          + (wordfreqRate === null ? " (unlisted)" : ` (${wordNumber(wordfreqRate)} / 1M words)`)
         : "—";
       const wordfreqVersion = profile.wordfreq_zipf_version;
       const wordfreqTitle = hasWordfreqZipf
-        ? `Wordfreq Zipf score${wordfreqVersion ? ` from wordfreq ${wordfreqVersion}` : ""} is log10 of occurrences per billion in general-language reference corpora. The parenthetical is the equivalent reference frequency per million (10^(score − 3)). 4.0 or lower is rare; 0 means the lemma is not listed. This is not computed from your library.`
+        ? `Wordfreq Zipf score${wordfreqVersion ? ` from wordfreq ${wordfreqVersion}` : ""} is log10 of occurrences per billion in general-language reference corpora. The parenthetical is the equivalent reference frequency per million words (10^(score − 3)). 4.0 or lower is rare; 0 means the lemma is not listed. This is not computed from your library.`
         : "Wordfreq Zipf score is available for English, Swedish, and Finnish words with the local reference data.";
       wordProfileSummary.replaceChildren();
       const entries = [
@@ -2069,7 +2069,7 @@
         ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`,
           "Frequency rank among all lemmas in the same-language library; #1 is the most frequent."],
         ["Library Zipf score", libraryValue,
-          "Library Zipf score is log10 of occurrences per billion tokens in your analyzed library (frequency per million + 3). The parenthetical is the observed library frequency per million. It uses the same scale as Wordfreq Zipf score, but describes this library."],
+          "Library Zipf score is log10 of occurrences per billion tokens in your analyzed library (frequency per million + 3). The parenthetical is the observed library frequency per million words. It uses the same scale as Wordfreq Zipf score, but describes this library."],
         ["Wordfreq Zipf score", wordfreqValue, wordfreqTitle],
         ["Distinctive in", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
           + (profile.distinctiveness.comparable_books
