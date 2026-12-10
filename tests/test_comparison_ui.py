@@ -305,6 +305,9 @@ def ui_origin():
             elif path.endswith("/distinctive-lemmas"):
                 body = b'{"available": false, "reason": "Not enough books"}'
                 content_type = "application/json"
+            elif path.endswith("/dictionary-coverage"):
+                body = b'{"available": false, "reason": "No definition data is imported for this language."}'
+                content_type = "application/json"
             else:
                 self.send_error(404)
                 return
@@ -329,7 +332,8 @@ def ui_origin():
 def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None,
              origin="http://book-analysis.test", public_url=None, author_ids=None,
              distinctive=None, word_results=None, word_profile=None, languages=None,
-             dictionary_languages=None, diversity=None, latest_total_words=None):
+             dictionary_languages=None, diversity=None, latest_total_words=None,
+             lemma_frequencies=None, dictionary_coverage=None, fail_dictionary=False):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -387,6 +391,7 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
                 "analysis": {
                     "statistics": statistics,
                     "frequencies": [],
+                    "lemma_frequencies": [] if lemma_frequencies is None else lemma_frequencies,
                     "lemmatizer": {"language": book["language"]},
                 },
             }
@@ -416,6 +421,18 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
         elif path.endswith("/distinctive-lemmas"):
             payload = distinctive if distinctive is not None else {
                 "available": False, "reason": "Not enough books",
+            }
+        elif path.endswith("/dictionary-coverage"):
+            if fail_dictionary:
+                route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body='{"detail":"Unavailable"}',
+                )
+                return
+            payload = dictionary_coverage if dictionary_coverage is not None else {
+                "available": False,
+                "reason": "No definition data is imported for this language.",
             }
         else:
             route.fulfill(status=404, body="Not found")
@@ -568,6 +585,142 @@ def test_distinctive_loading_bar_clears_on_failure_or_unavailability(
     expect(page.locator("#word-cloud-filter-note")).to_have_text(message)
     expect(page.get_by_role("switch", name="Distinctive to this book")).to_be_disabled()
     expect(page.locator("#word-cloud")).to_contain_text("alpha")
+
+
+WORDNET_COVERAGE = {
+    "available": True,
+    "language": "en",
+    "source": {"name": "wordnet", "label": "WordNet", "version": "3.0"},
+    "checked": 3,
+    "matched": 2,
+    "lemmas": ["alpha", "beta"],
+}
+
+
+def dictionary_lemma_rows():
+    return [
+        {"lemma": "alpha", "word": "alpha", "count": 10,
+         "forms": [{"word": "alpha", "count": 10}]},
+        {"lemma": "beta", "word": "beta", "count": 8,
+         "forms": [{"word": "beta", "count": 8}]},
+        {"lemma": "gamma", "word": "gamma", "count": 6,
+         "forms": [{"word": "gamma", "count": 6}]},
+    ]
+
+
+def test_dictionary_toggle_filters_word_cloud_and_marks_table(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=dictionary_lemma_rows(),
+        dictionary_coverage=WORDNET_COVERAGE,
+    )
+    toggle = page.get_by_role("switch", name="In dictionary")
+
+    expect(toggle).to_be_enabled()
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+    expect(page.locator("#word-cloud-dictionary-note")).to_be_hidden()
+    expect(page.locator("#frequency-dictionary-legend")).to_be_visible()
+    gamma_row = page.locator("#frequencies tr", has_text="gamma")
+    expect(gamma_row.locator(".dictionary-missing")).to_have_attribute(
+        "aria-label", "Not found in WordNet"
+    )
+    alpha_row = page.locator("#frequencies tr", has_text="alpha")
+    expect(alpha_row.locator(".dictionary-missing")).to_have_count(0)
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "true")
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).not_to_contain_text("gamma")
+    expect(page.locator("#word-cloud-dictionary-note")).to_have_text(
+        "Showing 2 words found in WordNet."
+    )
+    expect(gamma_row.locator(".dictionary-missing")).to_have_count(1)
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "false")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+    expect(page.locator("#word-cloud-dictionary-note")).to_be_hidden()
+
+
+def test_dictionary_toggle_is_disabled_when_coverage_is_unavailable(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=dictionary_lemma_rows(),
+        dictionary_coverage={
+            "available": False,
+            "reason": "No definition data is imported for this language.",
+        },
+    )
+    toggle = page.get_by_role("switch", name="In dictionary")
+
+    expect(toggle).to_be_disabled()
+    expect(page.locator("#word-cloud-dictionary-note")).to_have_text(
+        "No definition data is imported for this language."
+    )
+    expect(page.locator("#frequency-dictionary-legend")).to_be_hidden()
+    expect(page.locator("#frequencies .dictionary-missing")).to_have_count(0)
+
+
+def test_dictionary_coverage_failure_disables_the_filter(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=dictionary_lemma_rows(),
+        fail_dictionary=True,
+    )
+    toggle = page.get_by_role("switch", name="In dictionary")
+
+    expect(toggle).to_be_disabled()
+    expect(page.locator("#word-cloud-dictionary-note")).to_have_text(
+        "Could not load dictionary coverage for this book."
+    )
+    expect(page.locator("#frequencies .dictionary-missing")).to_have_count(0)
+
+
+def test_dictionary_filter_composes_with_distinctive_filter(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=dictionary_lemma_rows(),
+        dictionary_coverage=WORDNET_COVERAGE,
+        distinctive={
+            "available": True,
+            "peer_books": 3,
+            "minimum_occurrences": 5,
+            "minimum_lift": 2,
+            "lemmas": {},
+            "distinctive_lemmas": [
+                {"lemma": "alpha", "word": "alpha", "count": 10, "in_dictionary": True},
+                {"lemma": "gamma", "word": "gamma", "count": 6, "in_dictionary": False},
+            ],
+        },
+    )
+    distinctive_toggle = page.get_by_role("switch", name="Distinctive to this book")
+    dictionary_toggle = page.get_by_role("switch", name="In dictionary")
+    expect(distinctive_toggle).to_be_enabled()
+    expect(dictionary_toggle).to_be_enabled()
+
+    distinctive_toggle.click()
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+
+    dictionary_toggle.click()
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).not_to_contain_text("gamma")
+    expect(page.locator("#word-cloud-dictionary-note")).to_have_text(
+        "Showing 1 word that is both distinctive to this book and found in WordNet."
+    )
+    expect(page.locator("#frequencies tr", has_text="gamma").locator(
+        ".dictionary-missing"
+    )).to_have_count(1)
 
 
 def test_comparison_tab_keyboard_filters_rankings_and_preserves_selection(browser_page):

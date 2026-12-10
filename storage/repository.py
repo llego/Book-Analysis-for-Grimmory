@@ -31,7 +31,10 @@ from storage.distinctive import (
     rebuild_distinctive_baselines,
     term_hash as _term_hash,
 )
-from storage.dictionary import list_dictionary_languages
+from storage.dictionary import (
+    get_dictionary_lemma_coverage,
+    list_dictionary_languages,
+)
 from storage.word_index import (
     get_word_profile,
     library_word_index,
@@ -361,6 +364,51 @@ class AnalysisRepository:
                 "analysis": result.payload,
                 "persisted": True,
             }
+
+    def get_dictionary_coverage(self, book_id: int | str) -> dict:
+        """Return bundled-dictionary coverage for the saved frequency labels."""
+        unavailable = {
+            "available": False,
+            "reason": "No saved analysis is available for this book.",
+            "language": None,
+            "source": None,
+            "checked": 0,
+            "matched": 0,
+            "lemmas": [],
+        }
+        with self._sessions() as session:
+            run = session.execute(
+                select(AnalysisRun.id, AnalysisRun.language_code)
+                .where(AnalysisRun.grimmory_book_id == str(book_id))
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
+                .limit(1)
+            ).one_or_none()
+            if run is None:
+                return unavailable
+            result = session.get(AnalysisResult, (run.id, "analysis"))
+            if result is None:
+                return unavailable
+            payload = result.payload if isinstance(result.payload, dict) else {}
+            lemma_rows = payload.get("lemma_frequencies") or []
+            word_rows = payload.get("frequencies") or []
+            use_lemma_labels = bool(lemma_rows)
+            rows = lemma_rows if use_lemma_labels else word_rows
+            labels = []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                label = (
+                    (item.get("lemma") or item.get("word"))
+                    if use_lemma_labels
+                    else (item.get("word") or item.get("lemma"))
+                )
+                if label:
+                    labels.append(str(label))
+            return get_dictionary_lemma_coverage(
+                session,
+                run.language_code,
+                labels,
+            )
 
     def list_comparison_books(self) -> list[dict]:
         """Return compact statistics from the latest saved run of each book."""
@@ -911,8 +959,18 @@ class AnalysisRepository:
                     })
 
             distinctive_rows.sort(key=lambda item: (-item["count"], item["lemma"]))
-            for rank, item in enumerate(distinctive_rows[:100], 1):
+            visible_rows = distinctive_rows[:100]
+            coverage = get_dictionary_lemma_coverage(
+                session,
+                run.language_code,
+                [item["lemma"] for item in visible_rows],
+            )
+            dictionary_lemmas = (
+                set(coverage["lemmas"]) if coverage["available"] else set()
+            )
+            for rank, item in enumerate(visible_rows, 1):
                 item["rank"] = rank
+                item["in_dictionary"] = item["lemma"] in dictionary_lemmas
 
             return {
                 "available": True,
@@ -920,7 +978,7 @@ class AnalysisRepository:
                 "minimum_occurrences": MIN_DISTINCTIVE_OCCURRENCES,
                 "minimum_lift": MIN_DISTINCTIVE_LIFT,
                 "lemmas": lemma_stats,
-                "distinctive_lemmas": distinctive_rows[:100],
+                "distinctive_lemmas": visible_rows,
             }
 
     def rebuild_distinctive_stats(

@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from storage.models import DictionaryEntry, DictionarySource
-from storage.normalization import normalize_term
+from storage.normalization import normalize_term, term_hash
 
 
 logger = logging.getLogger("storage.dictionary")
@@ -131,6 +131,76 @@ def list_dictionary_languages(session: Session) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def get_dictionary_lemma_coverage(
+    session: Session,
+    language: str,
+    lemmas: list[str] | tuple[str, ...],
+) -> dict:
+    """Return which normalized lemmas have entries in the bundled dictionary."""
+    seen = set()
+    normalized = []
+    for lemma in lemmas:
+        value = normalize_term(lemma).strip()
+        if value and value not in seen:
+            seen.add(value)
+            normalized.append(value)
+    normalized.sort()
+    unavailable = {
+        "available": False,
+        "reason": None,
+        "language": language,
+        "source": None,
+        "checked": len(normalized),
+        "matched": 0,
+        "lemmas": [],
+    }
+    try:
+        source = session.execute(
+            select(DictionarySource).where(
+                DictionarySource.language_code == language
+            )
+        ).scalar_one_or_none()
+        if source is None:
+            return {
+                **unavailable,
+                "reason": "No definition data is imported for this language.",
+            }
+        hash_by_lemma = {lemma: term_hash(lemma) for lemma in normalized}
+        matched_hashes = set()
+        if hash_by_lemma:
+            matched_hashes = set(
+                session.execute(
+                    select(DictionaryEntry.lemma_hash)
+                    .where(
+                        DictionaryEntry.language_code == language,
+                        DictionaryEntry.lemma_hash.in_(
+                            list(hash_by_lemma.values())
+                        ),
+                    )
+                    .distinct()
+                ).scalars()
+            )
+    except SQLAlchemyError:
+        logger.warning(
+            "Dictionary tables are unavailable; returning no lemma coverage."
+        )
+        return {**unavailable, "reason": "Dictionary data is unavailable."}
+
+    matched = [
+        lemma for lemma in normalized
+        if hash_by_lemma[lemma] in matched_hashes
+    ]
+    return {
+        "available": True,
+        "reason": None,
+        "language": language,
+        "source": _source_payload(source),
+        "checked": len(normalized),
+        "matched": len(matched),
+        "lemmas": matched,
+    }
 
 
 def search_dictionary_entries(

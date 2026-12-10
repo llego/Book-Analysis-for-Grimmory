@@ -61,7 +61,12 @@ or ambiguous author matches, and author-directory errors leave affected text
 unlinked without preventing the library from loading.
 
 The word cloud has an initially-off “Distinctive to this book” switch; the Top
-100 table marks qualifying lemmas with a star in the lemma column. Distinctive
+100 table marks qualifying lemmas with a star in the lemma column. An
+initially-off “In dictionary” switch limits the cloud to lemmas with an imported
+dictionary entry, and the Top 100 table marks words without one. Coverage is
+matched at request time by analysis language and normalized lemma hash against
+`dictionary_entry`, so dictionary seed updates need no reanalysis. Distinctive
+rows carry their own membership flag so the two filters compose. Distinctive
 terms are compared with the latest analysis of each other book using the same
 language and lemmatizer version. The peer baseline is the equal-weight mean of
 per-book rates per 10,000 words; a term needs at least five occurrences in the
@@ -683,7 +688,9 @@ Grimmory's library mount.
    frequency, Zipf, and chapter panels using the saved result for the selected
    run. Statistics include the lemma MATTR score, or a short-book/reanalysis
    note when it is unavailable. The Zipf panel can overlay the same-language
-   library curve and reports fitted α/R² readouts.
+   library curve and reports fitted α/R² readouts. The word cloud can be
+   limited to bundled-dictionary lemmas, and the Top 100 table marks words
+   without an entry.
 4. **Book rankings (implemented):** rank the latest saved statistics with inline
    comparison bars, filters, and links back to available books. MATTR is a
    selectable metric with its window and comparability caveats stated.

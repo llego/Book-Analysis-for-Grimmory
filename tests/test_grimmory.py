@@ -746,6 +746,35 @@ def test_latest_analysis_route_returns_saved_run(monkeypatch):
     assert result == {"analysis_run_id": "saved-run", "persisted": True}
 
 
+def test_dictionary_coverage_route_returns_saved_coverage(monkeypatch):
+    from web import server
+
+    class FakeRepository:
+        def get_dictionary_coverage(self, book_id):
+            assert book_id == 17
+            return {"available": True, "lemmas": ["alpha", "beta"]}
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    result = asyncio.run(server.get_book_dictionary_coverage(17))
+
+    assert result == {"available": True, "lemmas": ["alpha", "beta"]}
+
+
+def test_dictionary_coverage_route_maps_storage_errors(monkeypatch):
+    from web import server
+
+    class BrokenRepository:
+        def get_dictionary_coverage(self, book_id):
+            raise RuntimeError("storage unavailable")
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: BrokenRepository())
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(server.get_book_dictionary_coverage(17))
+
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.detail == "Dictionary coverage is unavailable."
+
+
 def test_book_comparison_route_returns_saved_summaries(monkeypatch):
     from web import server
 

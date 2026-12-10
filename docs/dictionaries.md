@@ -3,7 +3,8 @@
 The companion ships a compact dictionary seed that is imported into the
 `dictionary_source` and `dictionary_entry` tables in the companion-owned
 `grimmory_book_analysis` schema. The feature is offline: the app never sends
-library words to a third-party dictionary service.
+library words to a third-party dictionary service. The imported entries also
+power the word-cloud dictionary filter and the Top 100 coverage marker.
 
 ## Sources
 
