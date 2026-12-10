@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from storage.dictionary import (
     get_definitions,
+    get_dictionary_lemma_coverage,
     list_dictionary_languages,
     search_dictionary_entries,
 )
@@ -509,6 +510,46 @@ def test_dictionary_languages_lists_imported_sources(tmp_path):
 
     assert {item["language"] for item in languages} == {"en", "sv"}
     assert {item["name"] for item in languages} == {"wordnet", "sv.wiktionary"}
+
+
+def test_dictionary_lemma_coverage_matches_language_and_normalized_lemmas(tmp_path):
+    sessions = make_sessions(tmp_path)
+    with sessions() as session:
+        add_definition(session, "en", "Alpha", "first letter", name="wordnet")
+        add_definition(session, "en", "beta", "second letter", pos="VERB", name="wordnet")
+        add_definition(session, "sv", "gamma", "tredje bokstaven")
+
+    with sessions() as session:
+        coverage = get_dictionary_lemma_coverage(
+            session, "en", ["alpha", "BETA", "gamma", "alpha"]
+        )
+
+    assert coverage["available"] is True
+    assert coverage["source"]["label"] == "WordNet"
+    assert coverage["checked"] == 3
+    assert coverage["matched"] == 2
+    assert coverage["lemmas"] == ["alpha", "beta"]
+
+    with sessions() as session:
+        missing = get_dictionary_lemma_coverage(session, "fi", ["alpha"])
+
+    assert missing["available"] is False
+    assert missing["reason"] == "No definition data is imported for this language."
+    assert missing["lemmas"] == []
+
+
+def test_dictionary_coverage_degrades_when_the_dictionary_tables_are_missing(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old-coverage-schema.db'}")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, expire_on_commit=False)
+    DictionaryEntry.__table__.drop(engine)
+    DictionarySource.__table__.drop(engine)
+
+    with sessions() as session:
+        coverage = get_dictionary_lemma_coverage(session, "en", ["alpha"])
+
+    assert coverage["available"] is False
+    assert coverage["reason"] == "Dictionary data is unavailable."
 
 
 def test_definitions_degrade_when_the_dictionary_tables_are_missing(tmp_path):

@@ -4,11 +4,13 @@ import pytest
 from sqlalchemy import select
 
 from storage.models import (
+    DictionaryEntry,
+    DictionarySource,
     DistinctiveBaseline,
     DistinctiveBaselineWord,
     Word,
 )
-from storage.normalization import term_hash
+from storage.normalization import normalize_term, term_hash
 from tests.test_storage import make_repository
 
 
@@ -63,6 +65,45 @@ def save_book(
         },
         lexical_index=lexical_index,
     )
+
+
+def add_dictionary_entry(
+    sessions,
+    language,
+    lemma,
+    *,
+    pos="NOUN",
+    name="wordnet",
+    version="3.0",
+):
+    normalized = normalize_term(lemma)
+    with sessions.begin() as session:
+        source = session.scalar(
+            select(DictionarySource).where(
+                DictionarySource.language_code == language
+            )
+        )
+        if source is None:
+            source = DictionarySource(
+                language_code=language,
+                name=name,
+                version=version,
+                license="test",
+                entry_count=1,
+            )
+            session.add(source)
+            session.flush()
+        session.add(DictionaryEntry(
+            source_id=source.id,
+            language_code=language,
+            lemma=normalized,
+            lemma_hash=term_hash(normalized),
+            pos=pos,
+            sense_rank=0,
+            definition=f"definition of {normalized}",
+            examples=[],
+            synonyms=[],
+        ))
 
 
 def seed_peer_books(repository, lemma="lemon"):
@@ -316,3 +357,55 @@ def test_word_profile_handles_no_distinctive_baseline(tmp_path):
     profile = repository.get_word_profile("en", "lemon")
     assert profile["distinctiveness"]["status"] == "no_baseline"
     assert profile["books"][0]["comparison_status"] == "no_baseline"
+
+
+def test_dictionary_coverage_uses_saved_labels_and_analysis_language(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    save_book(repository, 1, [
+        ("alpha", "NOUN", {"alpha": 5}),
+        ("beta", "NOUN", {"beta": 3}),
+        ("gamma", "NOUN", {"gamma": 2}),
+    ], total_words=10)
+    add_dictionary_entry(sessions, "en", "alpha", name="wordnet", version="3.0")
+    add_dictionary_entry(sessions, "en", "beta", name="wordnet", version="3.0")
+    add_dictionary_entry(sessions, "sv", "gamma", name="sv.wiktionary")
+
+    coverage = repository.get_dictionary_coverage(1)
+
+    assert coverage["available"] is True
+    assert coverage["source"]["label"] == "WordNet"
+    assert coverage["checked"] == 3
+    assert coverage["matched"] == 2
+    assert coverage["lemmas"] == ["alpha", "beta"]
+
+
+def test_dictionary_coverage_reports_missing_analysis_and_dictionary(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    missing_analysis = repository.get_dictionary_coverage(1)
+    assert missing_analysis["available"] is False
+    assert missing_analysis["reason"] == "No saved analysis is available for this book."
+
+    save_book(repository, 1, [("talo", "NOUN", {"talo": 5})], language="fi")
+    add_dictionary_entry(sessions, "sv", "talo", name="sv.wiktionary")
+
+    missing_dictionary = repository.get_dictionary_coverage(1)
+    assert missing_dictionary["available"] is False
+    assert missing_dictionary["reason"] == (
+        "No definition data is imported for this language."
+    )
+
+
+def test_distinctive_rows_report_dictionary_membership(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    seed_peer_books(repository)
+    save_book(repository, 1, [
+        ("lemon", "NOUN", {"lemon": 50}),
+        ("kumquat", "NOUN", {"kumquat": 50}),
+    ], total_words=1000)
+    add_dictionary_entry(sessions, "en", "lemon", name="wordnet", version="3.0")
+
+    comparison = repository.get_distinctive_lemma_stats(1)
+    rows = {row["lemma"]: row for row in comparison["distinctive_lemmas"]}
+
+    assert rows["lemon"]["in_dictionary"] is True
+    assert rows["kumquat"]["in_dictionary"] is False

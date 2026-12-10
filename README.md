@@ -32,8 +32,8 @@ Understand and compare the vocabulary and structure of books in your library. Th
 - **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
 - **Identifying those words that are _distinctive_ to the book:** i.e words that are used in that book not so much in other books.
-- **Exploring the top 100 words:** see lemmas and the forms used in the book.
-- **Rendering a pretty word cloud:** you can filter for _distinctive_ words only.
+- **Exploring the top 100 words:** see lemmas and the forms used in the book; words missing from the bundled dictionary are marked.
+- **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
 - **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is distinctive.
 - **Looking up definitions:** showing WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.

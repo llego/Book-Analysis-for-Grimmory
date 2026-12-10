@@ -639,6 +639,24 @@ async def get_distinctive_lemmas(book_id: int):
         ) from exc
 
 
+@app.get("/api/books/{book_id}/dictionary-coverage")
+async def get_book_dictionary_coverage(book_id: int):
+    try:
+        repository = get_analysis_repository()
+        return await asyncio.to_thread(repository.get_dictionary_coverage, book_id)
+    except AnalysisDatabaseConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis storage is not configured for the separate companion database.",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Could not read dictionary coverage for book %s", book_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Dictionary coverage is unavailable.",
+        ) from exc
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("web.server:app", host="0.0.0.0", port=8455, reload=True)
