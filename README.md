@@ -1,6 +1,6 @@
 # Grimmory Book Analysis Companion
 
-Do you have a Grimmory library? Do you like analysing and visualizing big data sets? Do you find enjoyment in comparing the linguistics between books and authors and time periods? Do you know what Zipf's law is? If you answer yes to all of the above, then you are at the right place. If you have books in multiple different languages, you will find this project even more enticing.
+Do you have a Grimmory library? Do you like analysing and visualizing big data sets? Do you enjoy comparing the linguistics between books and authors and time periods? Do you know what Zipf's law is? If yes, then you are at the right place. Furthermore, if you read books in different languages, you will find this project even more relevant.
 
 This app is fork of the [Gutenberg corpus analysis app](https://github.com/nichsedge/gutenberg), adapted to explore EPUBs from a [Grimmory](https://grimmory.org) library. It reads books through Grimmory's REST API, stores results in its own MariaDB schema, and displays statistics from a nice web UI. It never changes Grimmory metadata, library files, or Grimmory's database.
 
@@ -29,13 +29,13 @@ Yes.
 Understand and compare the vocabulary and structure of books in your library. The app analyzes EPUBs by:
 
 - **Measuring structure:** counting words, unique words, sentences, and chapters; charting sentence and chapter lengths; and estimating reading time.
-- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses Open English WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Common stopwords are hidden from frequency. Only tested on English, Finnish and Swedish.
+- **Analyzing vocabulary:** grouping inflected words by their base form (lemma). English uses Open English WordNet; Finnish and Swedish use Simplemma, selected from Grimmory's language metadata. Only tested on English, Finnish and Swedish.
 - **Measuring vocabulary diversity:** scoring each book with lemma-based MATTR over a fixed 500-token moving window.
-- **Identifying those words that are _distinctive_ to the book:** i.e words that are used in that book not so much in other books.
-- **Exploring the top 100 words:** see lemmas and the forms used in the book; words missing from the bundled dictionary are marked.
+- **Identifying those words that are _distinctive_ to the book:** i.e words that are used frequently in a given book not so frequently in other books.
+- **Exploring the top 100 words:** see words used frequently in the book.
 - **Rendering a pretty word cloud:** you can filter for _distinctive_ words only or limit it to words in the bundled dictionary.
 - **Plotting lemma distributions:** charting Zipf's-law rank-frequency curves for a selected book and for the whole library.
-- **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is distinctive.
+- **Looking up saved words:** searching words and bundled dictionary entries across books, viewing a word's library Zipf rank and the books where it is _distinctive_.
 - **Looking up definitions:** showing Open English WordNet definitions for English and bundled Wiktionary definitions for Swedish and Finnish on the Words tab, including words that do not occur in any analyzed book. The dictionaries are imported into the companion database at startup and never send library words to an external service.
 
 Analysis results and word/form counts are stored in the companion's own MariaDB database, which can share Grimmory's MariaDB server or use a separate MariaDB server. EPUBs and full text are not retained after analysis. See [DESIGN.md](DESIGN.md) for scope and architecture and [DATA_MODEL.md](DATA_MODEL.md) for the database model.
@@ -50,9 +50,7 @@ On a library of roughly 300 analyzed books:
 - **Memory:** about 100 MB idle, rising to 400 MB while analyzing.
 - **Database size:** about 1.9 GB for the analysis database.
 
-Actual timings and sizes depend on book length, language, and hardware. The
-bundled dictionary seed is about 25 MB compressed and is imported into MariaDB
-once per data version; its database footprint depends on MariaDB overhead.
+Actual timings and sizes depend on book length, language, and hardware. The bundled dictionary seed is about 25 MB compressed and is imported into MariaDB once per data version; its database footprint depends on MariaDB overhead.
 
 ## Planned
 
@@ -67,18 +65,11 @@ See [DESIGN.md](DESIGN.md) for the full backlog.
 ## Requirements
 
 - An existing Grimmory installation running in Docker Compose, with a MariaDB server the analysis container can reach. The companion creates its own database on that server; it can be the same MariaDB server as Grimmory's or a separate one. This release is verified against Grimmory 3.5.1.
-- A Grimmory account that can sign in with a username and password, can see the libraries you want to analyze, and can download books. The companion does not create this account. A dedicated read-only account is recommended.
+- A Grimmory account that can sign in with a username and password, can see the libraries you want to analyze, and can download books. The companion does not create this account. A dedicated read-only account is recommended. OIDC-only accounts cannot authenticate through the companion's API integration yet
 - MariaDB administrator credentials that can create the `grimmory_book_analysis` database and its user.
-- A Docker host with `linux/amd64` support. The published container image targets that platform only.
 - No need to mount your book library into the analysis container.
 
 If you do not have Grimmory yet, the [complete reference stack](#optional-run-the-complete-reference-stack) runs it alongside the companion.
-
-### Create a Grimmory reader account
-
-In Grimmory's user management (**Settings → User Management** in 3.5.1), create a user, assign the libraries to analyze, and enable **Download books**. Leave upload, metadata-editing, deletion, and admin permissions off. The companion only lists metadata and downloads EPUB files.
-
-The account must use local username/password login. OIDC-only accounts cannot authenticate through the companion's API integration yet. The `analysis-reader` name used in the examples is only a placeholder; it is not created automatically.
 
 ## Deploy with Docker Compose
 
