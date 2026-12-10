@@ -140,7 +140,7 @@ class TestCalculateWordFrequencies:
         assert rarity["reason"] == "unsupported_language"
         assert rarity["language"] == "de"
 
-    def test_top_lemma_frequencies_include_reference_zipf(self):
+    def test_top_lemma_frequencies_include_wordfreq_zipf(self):
         text = "zipf zipf"
         result = calculate_word_frequencies({
             "clean_text": text,

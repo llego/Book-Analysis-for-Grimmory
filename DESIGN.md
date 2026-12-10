@@ -69,9 +69,9 @@ The word cloud has an initially-on “Distinctive to this book” switch; the To
 initially-off “In dictionary” switch limits the cloud to lemmas with an imported
 dictionary entry, and the Top 100 table marks words without one. An
 initially-off “Rare words only” switch limits the cloud to lemmas whose
-`wordfreq` reference Zipf score is at or below 4.0; the three word-cloud filters
+Wordfreq Zipf score is at or below 4.0; the three word-cloud filters
 compose. The Top 100
-table also reports each lemma's `wordfreq` reference Zipf score; scores at or
+table also reports each lemma's Wordfreq Zipf score; scores at or
 below 4.0 are highlighted as rare. Coverage is
 matched at request time by analysis language and normalized lemma hash against
 `dictionary_entry`, so dictionary seed updates need no reanalysis. Distinctive
@@ -144,15 +144,18 @@ not recomputed for every chart request.
 
 The Words tab (`/words`) searches saved canonical lemmas and observed forms;
 the search query, selected lemma, and analysis language are encoded in query
-parameters. A selected word shows its library Zipf frequency and rank in
-occurrences per million tokens, a marker on the same-language library curve,
-the median per-book Zipf frequency, coverage across books, the books containing
-it with counts, top forms, and per-book Zipf frequencies, a distinctive badge
-and lift where comparable, summary cards whose tooltips explain each metric,
-including the Distinctive in qualification threshold and strongest book, and
-form and part-of-speech breakdowns. Zipf
-frequency here means observed occurrences per million tokens, not the
-logarithmic `wordfreq` Zipf score described below. Counts shown in the UI
+parameters. A selected word shows its Library Zipf frequency (observed
+occurrences per million tokens) and rank, a Library Zipf score computed as
+`log10(occurrences per billion)` so it uses the same scale as Wordfreq Zipf
+scores, the median per-book Zipf frequency, the lemma's Wordfreq Zipf score
+from local general-language reference data, coverage across books, the books
+containing it with counts, top forms, and per-book Zipf frequencies, a
+distinctive badge and lift where comparable, summary cards whose tooltips
+explain each metric, including the Distinctive in qualification threshold and
+strongest book, and form and part-of-speech breakdowns. Wordfreq Zipf scores
+are loaded lazily by the web process for the selected lemma and its cached
+language dictionary is released afterward; definitions still come only from
+MariaDB. Counts shown in the UI
 include every stored form, including stopwords. Distinctiveness uses only forms
 of at least two characters that are not stopwords, with the same thresholds and
 peer baseline as the book view; the UI keeps that eligibility detail internal.
@@ -160,9 +163,8 @@ Books are compared within their own language/lemmatizer cohort, and per-book
 status labels and the unavailable-state note explain when a word is filtered,
 lacks a baseline, or has too few peers. Book word-cloud terms and lemma-table
 rows link to the matching `/words` profile using the saved analysis language,
-and their hover text reports per-million Zipf frequencies. The tab reads only
-`word`, `book_word`, `book_word_form`, the analysis runs, and the distinctive
-baseline tables; it adds no schema and does not reanalyze books.
+and their hover text reports per-million frequencies. The tab reads its saved
+statistics from MariaDB and adds no schema; it does not reanalyze books.
 
 The web UI uses explicit paths for book views (`/books/{id}`), comparison
 (`/rankings`), words (`/words`), the Library tab (`/library-analysis`), and the
@@ -319,7 +321,7 @@ score with these caveats, and the per-book value can later feed author
 comparisons as an equal-weight mean across eligible books.
 
 **Word rarity: rare-word share (implemented).** Each analysis calculates the
-token-weighted percentage of content-word tokens whose lemma has a `wordfreq`
+token-weighted percentage of content-word tokens whose lemma has a Wordfreq
 Zipf score at or below 4.0 (about 10 occurrences per million in
 general-language reference corpora). `wordfreq` runs locally against pinned
 reference data for English, Swedish, and Finnish; no text or lemmas are sent to
@@ -327,7 +329,7 @@ an external service. Stopwords are excluded using the existing language-specific
 lists. Unknown or unlisted lemmas count as rare and are also recorded as a
 separate unknown share, so archaic forms, proper nouns, OCR noise, and
 lemmatizer misses are visible. The result also stores the token-weighted mean
-Zipf score over known lemmas and the reference name/version, wordlist,
+Wordfreq Zipf score over known lemmas and the reference name/version, wordlist,
 threshold, metric version, language, and token counts.
 
 The result is stored in the run's statistics JSON as `word_rarity`, with
@@ -384,8 +386,10 @@ no schema coupling or foreign key is needed.
 
 The Words tab shows a Definitions card for the selected lemma with part-of-speech
 chips, definitions, Open English WordNet examples and synonyms, and the license
-link. Missing definitions are shown explicitly. The service reads MariaDB only,
-so the web process does not load NLTK for dictionary lookups.
+link. Missing definitions are shown explicitly. The definitions service reads
+MariaDB only, so the web process does not load NLTK for dictionary lookups. The
+Words profile separately performs one lazy local Wordfreq lookup for the
+selected lemma and releases the cached language list afterward.
 The Words search merges analyzed lemmas/forms with exact and prefix dictionary
 lemma matches. Dictionary-only results carry a preview and are marked as
 definitions; selecting one loads a definition-only profile with the word,
@@ -575,7 +579,8 @@ uncertain worker failure that may have occurred after commit. On Linux the child
 is also terminated if its parent dies, so queue recovery cannot race an
 orphaned writer.
 Normal Grimmory browsing does not load NLTK or the analysis modules in the web
-process.
+process; the Words profile's lazy Wordfreq lookup is the exception and releases
+its cached language list after the request.
 Do not run multiple replicas or Uvicorn worker processes with this queue. No
 Redis/Celery is needed. Batch and item history is retained; there is no
 automatic history cleanup.

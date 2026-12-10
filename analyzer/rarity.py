@@ -42,7 +42,7 @@ def lemma_zipf_scores(
     lemmas: Iterable[str],
     language: str | None = None,
 ) -> dict[str, float]:
-    """Return reference Zipf scores for a batch of lemmas.
+    """Return Wordfreq Zipf scores for a batch of lemmas.
 
     Missing scores are omitted from the result, so callers can distinguish an
     annotated lemma from one that predates this reference lookup. The whole
@@ -67,6 +67,18 @@ def lemma_zipf_scores(
         )
         return {}
     return scores
+
+
+def release_reference_data() -> None:
+    """Drop cached wordfreq language dictionaries to bound web-process memory."""
+    try:
+        import wordfreq
+    except Exception:
+        return
+    get_frequency_dict = getattr(wordfreq, "get_frequency_dict", None)
+    cache_clear = getattr(get_frequency_dict, "cache_clear", None)
+    if cache_clear is not None:
+        cache_clear()
 
 
 def calculate_word_rarity(

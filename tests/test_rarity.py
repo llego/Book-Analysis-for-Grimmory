@@ -8,6 +8,7 @@ from analyzer.rarity import (
     WORD_RARITY_THRESHOLD,
     calculate_word_rarity,
     lemma_zipf_scores,
+    release_reference_data,
 )
 
 
@@ -108,3 +109,14 @@ def test_lemma_zipf_scores_include_known_and_unlisted_lemmas():
 
 def test_lemma_zipf_scores_skip_unsupported_languages():
     assert lemma_zipf_scores(["buch"], "de") == {}
+
+
+def test_release_reference_data_drops_cached_language_dictionaries():
+    import wordfreq
+
+    release_reference_data()
+    lemma_zipf_scores(["wordfreq-cache-probe"], "en")
+    assert wordfreq.get_frequency_dict.cache_info().currsize >= 1
+
+    release_reference_data()
+    assert wordfreq.get_frequency_dict.cache_info().currsize == 0

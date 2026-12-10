@@ -52,9 +52,39 @@ def test_word_profile_returns_saved_statistics(monkeypatch):
             return {"lemma": "lemon", "language": "en", "books": []}
 
     monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    monkeypatch.setattr(
+        server,
+        "_wordfreq_zipf_for_profile",
+        lambda language, lemma: {
+            "wordfreq_zipf": 3.6,
+            "wordfreq_zipf_version": "3.1.1",
+        },
+    )
     result = asyncio.run(server.get_saved_word_profile(language="English", lemma="Lemon"))
 
     assert result["lemma"] == "lemon"
+    assert result["wordfreq_zipf"] == 3.6
+    assert result["wordfreq_zipf_version"] == "3.1.1"
+
+
+def test_word_profile_marks_unavailable_wordfreq_zipf(monkeypatch):
+    class FakeRepository:
+        def get_word_profile(self, _language, _lemma):
+            return {"lemma": "lemon", "language": "en", "books": []}
+
+    monkeypatch.setattr(server, "get_analysis_repository", lambda: FakeRepository())
+    monkeypatch.setattr(
+        server,
+        "_wordfreq_zipf_for_profile",
+        lambda language, lemma: {
+            "wordfreq_zipf": None,
+            "wordfreq_zipf_version": None,
+        },
+    )
+    result = asyncio.run(server.get_saved_word_profile(language="en", lemma="lemon"))
+
+    assert result["wordfreq_zipf"] is None
+    assert result["wordfreq_zipf_version"] is None
 
 
 def test_dictionary_languages_returns_imported_sources(monkeypatch):

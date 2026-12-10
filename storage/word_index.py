@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from math import log10
 from statistics import median
 
 from sqlalchemy import and_, case, func, or_, select
@@ -38,6 +39,13 @@ def _latest_runs_subquery():
             order_by=(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()),
         ).label("position"),
     ).subquery("word_index_latest_runs")
+
+
+def _library_zipf_score(frequency_per_million: float) -> float | None:
+    """Convert a per-million library rate to the per-billion Zipf scale."""
+    if frequency_per_million <= 0:
+        return None
+    return round(log10(frequency_per_million) + 3, 2)
 
 
 def _candidate_rank(lemma: str, query: str) -> int:
@@ -751,6 +759,11 @@ def _analyzed_word_profile(
         )
     ]
     preferred_pos = [item["pos"] for item in parts_of_speech]
+    frequency_per_million = (
+        round(selected_occurrences / total_tokens * 1_000_000, 4)
+        if total_tokens
+        else 0.0
+    )
     profile = {
         "lemma": display_lemma,
         "language": language,
@@ -789,11 +802,8 @@ def _analyzed_word_profile(
                 if unique_lemmas
                 else 0.0
             ),
-            "frequency_per_million": (
-                round(selected_occurrences / total_tokens * 1_000_000, 4)
-                if total_tokens
-                else 0.0
-            ),
+            "frequency_per_million": frequency_per_million,
+            "library_zipf_score": _library_zipf_score(frequency_per_million),
             "library_total_tokens": int(total_tokens),
             "unique_lemmas": unique_lemmas,
         },

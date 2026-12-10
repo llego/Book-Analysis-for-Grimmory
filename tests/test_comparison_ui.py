@@ -182,9 +182,11 @@ WORD_PROFILE = {
         "content_frequency_per_million": 13000.0,
         "median_book_frequency_per_million": 10000.0, "top_three_share_percentage": 100.0,
         "library_rank": 4, "library_percentile": 95.0,
-        "frequency_per_million": 15000.0, "library_total_tokens": 5000,
-        "unique_lemmas": 80,
+        "frequency_per_million": 15000.0, "library_zipf_score": 7.18,
+        "library_total_tokens": 5000, "unique_lemmas": 80,
     },
+    "wordfreq_zipf": 3.6,
+    "wordfreq_zipf_version": "3.1.1",
     "distinctiveness": {
         "status": "available", "reason": None,
         "comparable_books": 2, "distinctive_books": 1, "filtered_books": 1,
@@ -227,6 +229,8 @@ DEFINITION_ONLY_PROFILE = {
     "language": "en",
     "in_library": False,
     "definition_only": True,
+    "wordfreq_zipf": 2.3,
+    "wordfreq_zipf_version": "3.1.1",
     "definitions": {
         "available": True,
         "reason": None,
@@ -638,11 +642,14 @@ def dictionary_lemma_rows():
     ]
 
 
-def test_top_words_show_reference_zipf_scores(browser_page):
+def test_top_words_show_wordfreq_zipf_scores(browser_page):
     page = browser_page
     mock_app(page, path="/books/1", lemma_frequencies=dictionary_lemma_rows())
 
-    expect(page.locator("#frequencies")).to_contain_text("Reference Zipf")
+    expect(page.locator("#frequencies")).to_contain_text("Wordfreq Zipf score")
+    expect(page.locator("#frequency-section .footnote a")).to_have_attribute(
+        "href", "https://github.com/rspeer/wordfreq"
+    )
     alpha_row = page.locator("#frequencies tr", has_text="alpha")
     beta_row = page.locator("#frequencies tr", has_text="beta")
     gamma_row = page.locator("#frequencies tr", has_text="gamma")
@@ -670,7 +677,7 @@ def test_rare_words_toggle_filters_the_word_cloud(browser_page):
     expect(page.locator("#word-cloud")).to_contain_text("beta")
     expect(page.locator("#word-cloud")).to_contain_text("gamma")
     expect(page.locator("#word-cloud-rarity-note")).to_have_text(
-        "Showing 2 words from the top 100 with a reference Zipf score at or below 4."
+        "Showing 2 words from the top 100 with a Wordfreq Zipf score at or below 4."
     )
 
     toggle.click()

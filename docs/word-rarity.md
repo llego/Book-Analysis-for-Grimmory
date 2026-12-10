@@ -28,13 +28,33 @@ The saved result also records the metric version, reference name and version,
 wordlist, threshold, language, and token counts. The Book rankings tab exposes
 `rare_share` as **Word rarity (rare share)**. The book analysis view shows the
 score and notes the unknown share when it is non-zero. The Top 100 words table
-shows each lemma's reference Zipf score and highlights scores at or below 4.0
+shows each lemma's Wordfreq Zipf score and highlights scores at or below 4.0
 as rare. The word cloud has an initially-off **Rare words only** switch that
 uses those scores and composes with the distinctive and dictionary filters.
 Because the word cloud is built from the top 100 rows, a distinctive lemma
 outside the top 100 has no attached score and is omitted while the rare filter
 is active. Analyses saved before per-word scores were added need reanalysis to
 enable the switch.
+
+## Words tab
+
+The selected word profile distinguishes three frequency values:
+
+- **Library Zipf frequency** is the observed occurrences per million tokens
+  across all analyzed books in the language.
+- **Library Zipf score** converts that rate to the same logarithmic scale as
+  the reference data: `log10(occurrences per billion)`, or equivalently
+  `log10(frequency_per_million) + 3`. For example, 10 occurrences per million
+  is 4.00 and 15,000 per million is 7.18. It is still a descriptive score for
+  the analyzed library, not a general-language norm.
+- **Wordfreq Zipf score** is the general-language reference score for the
+  lemma. It is not computed from the Grimmory library.
+
+The Wordfreq score covers analyzed words and definition-only dictionary
+entries. The web process loads the selected language's reference list lazily
+on first use, then releases the cached language dictionary after the request;
+a small per-lemma score cache remains. The lookup is local and never sends
+lemma text to another service.
 
 ## Supported languages
 

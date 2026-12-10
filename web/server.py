@@ -590,6 +590,34 @@ async def get_dictionary_languages():
     return {"languages": languages}
 
 
+def _wordfreq_zipf_for_profile(language: str, lemma: str) -> dict:
+    """Attach a lazy local wordfreq score without retaining the language data."""
+    try:
+        from analyzer.rarity import (
+            WORD_RARITY_REFERENCE_VERSION,
+            lemma_zipf_scores,
+            release_reference_data,
+        )
+    except Exception:
+        logger.warning("Could not load the wordfreq reference helpers")
+        return {"wordfreq_zipf": None, "wordfreq_zipf_version": None}
+
+    try:
+        scores = lemma_zipf_scores([lemma], language)
+    except Exception:
+        logger.warning("Could not look up a wordfreq Zipf score")
+        scores = {}
+    finally:
+        release_reference_data()
+    score = scores.get(lemma)
+    return {
+        "wordfreq_zipf": score,
+        "wordfreq_zipf_version": (
+            WORD_RARITY_REFERENCE_VERSION if score is not None else None
+        ),
+    }
+
+
 @app.get("/api/words/profile")
 async def get_saved_word_profile(
     language: str = Query(..., min_length=1, max_length=32),
@@ -618,6 +646,11 @@ async def get_saved_word_profile(
             status_code=404,
             detail="No saved analysis or dictionary definition was found for this lemma.",
         )
+    result.update(await asyncio.to_thread(
+        _wordfreq_zipf_for_profile,
+        result.get("language") or normalize_language_code(language),
+        result.get("lemma") or lemma,
+    ))
     return result
 
 
