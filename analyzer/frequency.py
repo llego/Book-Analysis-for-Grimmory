@@ -10,6 +10,7 @@ from analyzer.nltk_helper import (
     tag_pos_tokens,
     tokenize_words,
 )
+from analyzer.rarity import calculate_word_rarity, lemma_zipf_scores
 
 def calculate_word_frequencies(
     book_data: Dict[str, Any],
@@ -40,6 +41,7 @@ def calculate_word_frequencies(
             "lemma_frequencies": [],
             "lexical_index": [],
             "vocabulary_diversity": calculate_mattr([]),
+            "word_rarity": calculate_word_rarity({}, language_code),
             "lemmatizer": lemmatizer,
         }
 
@@ -76,6 +78,13 @@ def calculate_word_frequencies(
         )
         group["count"] += count
         group["forms"][word] += count
+
+    content_lemma_counts = Counter()
+    for word, count in raw_counts.items():
+        if word in stopwords:
+            continue
+        content_lemma_counts[word_lexemes[word][0]] += count
+    word_rarity = calculate_word_rarity(content_lemma_counts, language_code)
 
     # MATTR is length-adjusted by using a fixed-size moving window. It uses the
     # same lemma assignment as the saved index and intentionally collapses parts
@@ -206,6 +215,13 @@ def calculate_word_frequencies(
         item["cumulative_pct"] = round((running_lemma_total / total_tokens) * 100, 2)
         ranked_lemmas.append(item)
 
+    zipf_scores = lemma_zipf_scores(
+        [item["lemma"] for item in ranked_lemmas],
+        language_code,
+    )
+    for item in ranked_lemmas:
+        item["zipf"] = zipf_scores.get(item["lemma"])
+
     # Calculate Top 20 POS distribution
     pos_distribution = Counter([item["pos"] for item in filtered_items])
 
@@ -218,5 +234,6 @@ def calculate_word_frequencies(
         "lemma_frequencies": ranked_lemmas,
         "lexical_index": lexical_index,
         "vocabulary_diversity": vocabulary_diversity,
+        "word_rarity": word_rarity,
         "lemmatizer": lemmatizer,
     }

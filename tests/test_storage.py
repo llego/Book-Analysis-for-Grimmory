@@ -408,6 +408,7 @@ def test_comparison_lists_latest_run_per_book_with_compact_statistics(tmp_path):
             "median_sentence_length": 12.5,
             "estimated_reading_minutes": 1,
             "vocabulary_diversity": None,
+            "word_rarity": None,
         },
     }
     assert books[1]["language"] == "fi"
@@ -488,6 +489,7 @@ def test_comparison_handles_missing_or_invalid_saved_statistics(tmp_path, payloa
         "median_sentence_length": None,
         "estimated_reading_minutes": None,
         "vocabulary_diversity": None,
+        "word_rarity": None,
     }
 
 
@@ -553,6 +555,94 @@ def test_comparison_preserves_unavailable_vocabulary_diversity(tmp_path):
         "tokens": 312,
         "windows": None,
         "reason": "book_shorter_than_window",
+    }
+
+
+def test_comparison_passes_saved_word_rarity_through(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=500)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {
+            "statistics": {
+                "word_rarity": {
+                    "metric": "wordfreq_rare_share",
+                    "version": 1,
+                    "reference": "wordfreq",
+                    "reference_version": "3.1.1",
+                    "wordlist": "large",
+                    "threshold": 4.0,
+                    "language": "en",
+                    "available": True,
+                    "tokens": 300,
+                    "known_tokens": 280,
+                    "unknown_tokens": 20,
+                    "rare_tokens": 60,
+                    "rare_share": 20.0,
+                    "unknown_share": 6.67,
+                    "mean_zipf": 4.82,
+                    "private": "not exposed",
+                },
+            },
+        }
+
+    rarity = repository.list_comparison_books()[0]["statistics"]["word_rarity"]
+    assert rarity == {
+        "metric": "wordfreq_rare_share",
+        "version": 1,
+        "reference": "wordfreq",
+        "reference_version": "3.1.1",
+        "wordlist": "large",
+        "threshold": 4.0,
+        "available": True,
+        "rare_share": 20.0,
+        "unknown_share": 6.67,
+        "mean_zipf": 4.82,
+        "tokens": 300,
+        "known_tokens": 280,
+        "unknown_tokens": 20,
+        "reason": None,
+    }
+
+
+def test_comparison_preserves_unavailable_word_rarity(tmp_path):
+    repository, sessions = make_repository(tmp_path)
+    run_id = persist_comparison_book(repository, 1, {"word": 2}, total_words=100)
+    with sessions.begin() as session:
+        result = session.get(AnalysisResult, (run_id, "analysis"))
+        result.payload = {
+            "statistics": {
+                "word_rarity": {
+                    "metric": "wordfreq_rare_share",
+                    "version": 1,
+                    "reference": "wordfreq",
+                    "reference_version": "3.1.1",
+                    "wordlist": "large",
+                    "threshold": 4.0,
+                    "language": "de",
+                    "available": False,
+                    "reason": "unsupported_language",
+                    "tokens": 100,
+                },
+            },
+        }
+
+    rarity = repository.list_comparison_books()[0]["statistics"]["word_rarity"]
+    assert rarity == {
+        "metric": "wordfreq_rare_share",
+        "version": 1,
+        "reference": "wordfreq",
+        "reference_version": "3.1.1",
+        "wordlist": "large",
+        "threshold": 4.0,
+        "available": False,
+        "rare_share": None,
+        "unknown_share": None,
+        "mean_zipf": None,
+        "tokens": 100,
+        "known_tokens": None,
+        "unknown_tokens": None,
+        "reason": "unsupported_language",
     }
 
 

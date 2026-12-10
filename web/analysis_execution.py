@@ -77,6 +77,8 @@ async def perform_grimmory_book_analysis(
 
     if "vocabulary_diversity" in frequency:
         stats["vocabulary_diversity"] = frequency["vocabulary_diversity"]
+    if "word_rarity" in frequency:
+        stats["word_rarity"] = frequency["word_rarity"]
 
     analysis_payload = {
         "statistics": stats,

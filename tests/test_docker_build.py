@@ -16,6 +16,7 @@ TOP_LEVEL_FILES = (
 BUILD_FILES = (
     "scripts/build_dictionaries.py",
     "docs/dictionaries.md",
+    "docs/word-rarity.md",
 )
 # Files inside the copied directories that the image does not need. Everything
 # else must be shipped: an asset added without an allowlist entry fails the test.
@@ -98,6 +99,15 @@ def test_dockerfile_pins_open_english_wordnet_archive():
     assert "d5441a8972de29d18559068eb2c1004af864b1921adb5cb0958f7b9e4dacc802" in dockerfile
     assert "averaged_perceptron_tagger_eng punkt_tab" in dockerfile
     assert "averaged_perceptron_tagger_eng wordnet punkt_tab" not in dockerfile
+
+
+def test_dockerfile_prunes_unused_wordfreq_reference_data():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "large_en.msgpack.gz" in dockerfile
+    assert "large_sv.msgpack.gz" in dockerfile
+    assert "large_fi.msgpack.gz" in dockerfile
+    assert "docs/word-rarity.md" in dockerfile
 
 
 def test_git_ignores_local_data_and_secrets_but_keeps_examples(tmp_path):

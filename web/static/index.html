@@ -260,15 +260,19 @@
     .table-wrap { overflow-x: auto; }
     .frequency-list-box { max-height: 28rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #141518; }
     .frequency-list-box table { min-width: 30rem; }
-    .frequency-list-box .lemma-table { min-width: 46rem; }
+    .frequency-list-box .lemma-table { min-width: 56rem; }
     .frequency-list-box th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
     .variant-list { display: flex; flex-wrap: wrap; gap: .2rem .6rem; color: var(--muted); font-family: Georgia, "Times New Roman", serif; font-size: .82rem; font-style: italic; line-height: 1.5; }
     .variant-form { white-space: nowrap; }
     .lemma-table th:nth-child(1) { width: 11rem; }
     .lemma-table th:nth-child(2) { width: 25rem; }
     .lemma-table th:nth-child(3) { width: 10rem; }
+    .lemma-table th:nth-child(4) { width: 10rem; }
     .lemma-table td:first-child { color: #f3f0e9; font-weight: 650; }
     .lemma-table td:last-child, .lemma-table th:last-child { text-align: left; }
+    .lemma-zipf { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .lemma-zipf.lemma-zipf-rare { color: var(--accent); }
+    .stat.stat-rare .stat-value { color: var(--accent); }
     .lemma-label { display: flex; align-items: center; gap: .45rem; min-width: 0; }
     .lemma-word-link { color: inherit; text-decoration: none; }
     .lemma-word-link:hover, .lemma-word-link:focus-visible { color: var(--accent); }
@@ -391,6 +395,7 @@
       <h2 id="results-heading">Analysis</h2>
       <div id="stats" class="stats"></div>
       <p id="diversity-note" class="footnote" hidden></p>
+      <p id="rarity-note" class="footnote" hidden></p>
       <p id="result-note" class="footnote"></p>
     </section>
 
@@ -406,10 +411,15 @@
             <span>In dictionary</span>
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
+          <button id="word-cloud-rarity-toggle" class="distinctive-toggle" type="button" role="switch" aria-checked="false" disabled>
+            <span>Rare words only</span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
         </div>
       </div>
       <p id="word-cloud-filter-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <p id="word-cloud-dictionary-note" class="filter-note" role="status" aria-live="polite" hidden></p>
+      <p id="word-cloud-rarity-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <div id="distinctive-progress" class="analysis-progress distinctive-progress" role="progressbar" aria-label="Finding distinctive words" hidden><span></span></div>
       <div id="word-cloud" class="word-cloud" role="list" aria-label="Frequent terms sized by occurrence"></div>
     </section>
@@ -430,6 +440,7 @@
       </div>
       <p id="frequency-comparison-note" class="filter-note" role="status" aria-live="polite" hidden></p>
       <div id="frequencies" class="table-wrap frequency-list-box"></div>
+      <p class="footnote">Wordfreq Zipf scores come from <a href="https://github.com/rspeer/wordfreq" target="_blank" rel="noopener noreferrer">wordfreq</a>; 4.0 or lower is rare.</p>
     </section>
 
     <section id="sentence-section" aria-labelledby="sentence-heading" hidden>
@@ -594,6 +605,7 @@
         <p id="word-profile-status" class="database-status" role="status" aria-live="polite"></p>
         <p id="word-count-note" class="footnote word-count-note"></p>
         <div id="word-profile-summary" class="stats"></div>
+        <p class="footnote">Wordfreq Zipf scores come from <a href="https://github.com/rspeer/wordfreq" target="_blank" rel="noopener noreferrer">wordfreq</a>; 4.0 or lower is rare.</p>
         <p id="word-distinctive-note" class="filter-note" role="status" aria-live="polite"></p>
         <div id="word-definitions" class="word-definitions" hidden>
           <h3>Definitions</h3>
@@ -622,7 +634,7 @@
             </label>
             <label class="zipf-select" for="word-books-sort">Sort
               <select id="word-books-sort">
-                <option value="frequency">Zipf frequency</option>
+                <option value="frequency">Book Zipf frequency</option>
                 <option value="count">Occurrences</option>
                 <option value="lift">Distinctiveness lift</option>
                 <option value="title">Title</option>
@@ -644,6 +656,7 @@
   </main>
   <script>
     const MATTR_WINDOW_TOKENS = 500;
+    const WORD_RARITY_THRESHOLD = 4.0;
     const bookPicker = document.getElementById("book-picker");
     const bookPickerTrigger = document.getElementById("book-picker-trigger");
     const bookPickerMenu = document.getElementById("book-picker-menu");
@@ -680,7 +693,9 @@
     const frequencyDictionaryLegend = document.getElementById("frequency-dictionary-legend");
     const wordCloudDistinctiveToggle = document.getElementById("word-cloud-distinctive-toggle");
     const wordCloudDictionaryToggle = document.getElementById("word-cloud-dictionary-toggle");
+    const wordCloudRarityToggle = document.getElementById("word-cloud-rarity-toggle");
     const wordCloudDictionaryNote = document.getElementById("word-cloud-dictionary-note");
+    const wordCloudRarityNote = document.getElementById("word-cloud-rarity-note");
     const distinctiveProgress = document.getElementById("distinctive-progress");
     const zipfSection = document.getElementById("zipf-section");
     const zipfChart = document.getElementById("zipf-chart");
@@ -819,6 +834,15 @@
         value: (statistics) => (
           statistics.vocabulary_diversity?.available === true
             ? statistics.vocabulary_diversity.mattr
+            : undefined
+        ),
+      },
+      rarity: {
+        label: "Word rarity (rare share)", shortLabel: "Rare words", unit: "%",
+        description: `Share of content-word tokens whose lemma has a Wordfreq Zipf score at or below ${WORD_RARITY_THRESHOLD} (about 10 occurrences per million). Stopwords are excluded. Lemmas missing from the reference count as rare and are reported separately. Higher shares mean more of the book's content vocabulary is rare. Compare only books in the same language and Wordfreq reference version. Analyses saved before word rarity was added need reanalysis.`,
+        value: (statistics) => (
+          statistics.word_rarity?.available === true
+            ? statistics.word_rarity.rare_share
             : undefined
         ),
       },
@@ -1394,8 +1418,10 @@
     function renderStats(stats) {
       const target = document.getElementById("stats");
       const diversityNote = document.getElementById("diversity-note");
+      const rarityNote = document.getElementById("rarity-note");
       target.replaceChildren();
       if (diversityNote) diversityNote.hidden = true;
+      if (rarityNote) rarityNote.hidden = true;
       if (stats.error) {
         const empty = document.createElement("p");
         empty.className = "empty";
@@ -1410,6 +1436,12 @@
           ? `${diversity.mattr}%`
           : `Needs ${MATTR_WINDOW_TOKENS}+ words`)
         : null;
+      const rarity = stats.word_rarity;
+      const rarityValue = rarity
+        ? (rarity.available === true && typeof rarity.rare_share === "number"
+          ? `${rarity.rare_share}%`
+          : "Not scored")
+        : null;
       const entries = [
         ["Words", stats.total_words],
         ["Unique words", stats.unique_words],
@@ -1417,6 +1449,7 @@
         ["Chapters", stats.total_chapters],
         ["Surface TTR", stats.type_token_ratio == null ? null : `${stats.type_token_ratio}%`],
         ["Lemma MATTR", mattrValue],
+        ["Rare words", rarityValue],
         ["Median sentence", stats.median_sentence_length == null ? null : `${stats.median_sentence_length} words`],
         ["90th percentile", stats.p90_sentence_length == null ? null : `${stats.p90_sentence_length} words`],
         ["Reading time", stats.estimated_reading_minutes == null ? null : formatReadingHours(stats.estimated_reading_minutes)],
@@ -1434,6 +1467,11 @@
         } else if (label === "Lemma MATTR") {
           name.title = `Mean type–token ratio across ${MATTR_WINDOW_TOKENS}-lemma moving windows, including stopwords. Higher means more varied vocabulary. Compare within the same language and lemmatizer version.`;
           name.setAttribute("aria-label", `Lemma MATTR. ${name.title}`);
+        } else if (label === "Rare words") {
+          name.title = rarity?.available === true
+            ? `Share of content-word tokens whose lemma has a Wordfreq Zipf score at or below ${WORD_RARITY_THRESHOLD} (about 10 occurrences per million). ${rarity.unknown_share}% of content words were absent from the reference and count as rare.${typeof rarity.mean_zipf === "number" ? ` Mean Wordfreq Zipf: ${rarity.mean_zipf}.` : ""}`
+            : "Word rarity is not scored for this analysis.";
+          name.setAttribute("aria-label", `Rare words. ${name.title}`);
         } else if (label === "Median sentence") {
           name.title = "The middle sentence length after sorting sentences by word count.";
           name.setAttribute("aria-label", `Median sentence length. ${name.title}`);
@@ -1459,6 +1497,23 @@
         } else if (diversity.available !== true) {
           diversityNote.textContent = `Vocabulary diversity needs at least ${MATTR_WINDOW_TOKENS} words.`;
           diversityNote.hidden = false;
+        }
+      }
+
+      if (rarityNote) {
+        if (!rarity) {
+          rarityNote.textContent = "Reanalyze this book to calculate word rarity.";
+          rarityNote.hidden = false;
+        } else if (rarity.available !== true) {
+          rarityNote.textContent = rarity.reason === "unsupported_language"
+            ? "Word rarity is scored only for English, Swedish, and Finnish analyses."
+            : rarity.reason === "no_content_words"
+              ? "This analysis has no content words to score."
+              : "Word rarity reference data is unavailable for this analysis.";
+          rarityNote.hidden = false;
+        } else if (typeof rarity.unknown_share === "number" && rarity.unknown_share > 0) {
+          rarityNote.textContent = `${rarity.unknown_share}% of content words are not in the reference list and count as rare.`;
+          rarityNote.hidden = false;
         }
       }
     }
@@ -1528,7 +1583,7 @@
     function comparisonValue(value, metric) {
       if (metric === "estimated_reading_minutes") return formatReadingHours(value);
       const number = value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-      if (metric === "mattr") return `${number}%`;
+      if (metric === "mattr" || metric === "rarity") return `${number}%`;
       return `${number} ${comparisonMetrics[metric].unit}`;
     }
 
@@ -1953,6 +2008,7 @@
       wordProfileStatus.classList.remove("error");
       wordProfileTitle.textContent = "";
       wordProfileMeta.textContent = "";
+      wordProfileMeta.title = "";
     }
 
     function wordNumber(value, maximumFractionDigits = 2) {
@@ -1985,29 +2041,51 @@
     function renderWordSummary(profile) {
       const summary = profile.summary;
       const distinctivenessDetail = wordDistinctivenessDetail(profile.distinctiveness);
+      const libraryZipfScore = summary.library_zipf_score;
+      const libraryRate = summary.frequency_per_million;
+      const libraryValue = typeof libraryZipfScore === "number"
+        ? `${Number(libraryZipfScore).toFixed(2)} (${wordNumber(libraryRate)} / 1M words)`
+        : "—";
+      const wordfreqZipf = profile.wordfreq_zipf;
+      const hasWordfreqZipf = typeof wordfreqZipf === "number";
+      const wordfreqRate = hasWordfreqZipf && wordfreqZipf > 0
+        ? 10 ** (wordfreqZipf - 3)
+        : null;
+      const wordfreqValue = hasWordfreqZipf
+        ? `${Number(wordfreqZipf).toFixed(2)}`
+          + (wordfreqRate === null ? " (unlisted)" : ` (${wordNumber(wordfreqRate)} / 1M words)`)
+        : "—";
+      const wordfreqVersion = profile.wordfreq_zipf_version;
+      const wordfreqTitle = hasWordfreqZipf
+        ? `Wordfreq Zipf score${wordfreqVersion ? ` from wordfreq ${wordfreqVersion}` : ""} is log10 of occurrences per billion in general-language reference corpora. The parenthetical is the equivalent reference frequency per million words (10^(score − 3)). 4.0 or lower is rare; 0 means the lemma is not listed. This is not computed from your library.`
+        : "Wordfreq Zipf score is available for English, Swedish, and Finnish words with the local reference data.";
       wordProfileSummary.replaceChildren();
       const entries = [
         ["Books", `${wordNumber(summary.book_count, 0)} of ${wordNumber(summary.language_books, 0)}`
           + ` (${wordNumber(summary.coverage_percentage)}%)`,
           "Books containing this word out of all analyzed books in the same language. The percentage is coverage."],
-        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)} all forms`,
+        ["Occurrences", `${wordNumber(summary.total_occurrences, 0)}`,
           "All stored occurrences of this lemma, including stopwords and short forms."],
         ["Library rank", `#${wordNumber(summary.library_rank, 0)} of ${wordNumber(summary.unique_lemmas, 0)}`,
           "Frequency rank among all lemmas in the same-language library; #1 is the most frequent."],
-        ["Zipf frequency", `${wordNumber(summary.frequency_per_million)} / million`,
-          "Occurrences per million tokens across all analyzed books in this language."],
+        ["Library Zipf score", libraryValue,
+          "Library Zipf score is log10 of occurrences per billion tokens in your analyzed library (frequency per million + 3). The parenthetical is the observed library frequency per million words. It uses the same scale as Wordfreq Zipf score, but describes this library."],
+        ["Wordfreq Zipf score", wordfreqValue, wordfreqTitle],
         ["Distinctive in", `${wordNumber(profile.distinctiveness.distinctive_books, 0)}`
           + (profile.distinctiveness.comparable_books
             ? ` of ${wordNumber(profile.distinctiveness.comparable_books, 0)} comparable`
             : ""), distinctivenessDetail],
-        ["Median book Zipf frequency", `${wordNumber(summary.median_book_frequency_per_million)} / million`,
-          "Median Zipf frequency across the books containing this word; each book counts equally regardless of length."],
-        ["Top 3 share", `${wordNumber(summary.top_three_share_percentage)}%`,
-          "Share of occurrences coming from the three books where the word occurs most."],
       ];
       for (const [label, value, title] of entries) {
         const card = databaseCard(label, value);
         if (title) card.title = title;
+        if (
+          label === "Wordfreq Zipf score"
+          && hasWordfreqZipf
+          && wordfreqZipf <= WORD_RARITY_THRESHOLD
+        ) {
+          card.classList.add("stat-rare");
+        }
         wordProfileSummary.append(card);
       }
     }
@@ -2078,7 +2156,7 @@
         const badge = document.createElement("span");
         badge.className = "word-distinctive-badge";
         badge.textContent = `✦ ${wordNumber(book.lift)}×`;
-        badge.title = `Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
+        badge.title = `Book Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
           + `${wordNumber(book.frequency_per_million)} here`;
         cell.append(badge);
         return cell;
@@ -2100,7 +2178,7 @@
       } else {
         muted.textContent = "Not distinctive";
         muted.title = book.peer_frequency_per_million !== null
-          ? `Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
+          ? `Book Zipf frequency ${wordNumber(book.peer_frequency_per_million)} per million in other books; `
             + `${wordNumber(book.frequency_per_million)} here`
           : "";
       }
@@ -2143,7 +2221,7 @@
       const table = document.createElement("table");
       table.className = "word-table";
       const head = table.createTHead().insertRow();
-      for (const label of ["Book", "Occurrences", "Zipf frequency", "Distinctive", "Forms"]) {
+      for (const label of ["Book", "Occurrences", "Book Zipf frequency", "Distinctive", "Forms"]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -2299,7 +2377,16 @@
     }
 
     function renderWordDefinitionOnly(profile) {
-      wordProfileMeta.textContent = `${languageLabel(profile.language)} · definition only`;
+      const wordfreqZipf = profile.wordfreq_zipf;
+      const hasWordfreqZipf = typeof wordfreqZipf === "number";
+      const version = profile.wordfreq_zipf_version;
+      wordProfileMeta.textContent = `${languageLabel(profile.language)} · definition only`
+        + (hasWordfreqZipf
+          ? ` · Wordfreq Zipf score ${Number(wordfreqZipf).toFixed(2)}`
+          : "");
+      wordProfileMeta.title = hasWordfreqZipf
+        ? `Wordfreq Zipf score${version ? ` from wordfreq ${version}` : ""} in general-language reference data. 4.0 or lower is rare; 0 means the lemma is not listed.`
+        : "";
       wordCountNote.textContent = "";
       wordCountNote.hidden = true;
       wordProfileSummary.hidden = true;
@@ -2334,6 +2421,7 @@
       const parts = (profile.parts_of_speech || []).map((part) => part.pos);
       wordProfileMeta.textContent = `${languageLabel(profile.language)}`
         + (parts.length ? ` · ${parts.join(", ")}` : "");
+      wordProfileMeta.title = "";
       wordCountNote.hidden = false;
       wordCountNote.textContent = "Counts include every form, including stopwords.";
       renderWordSummary(profile);
@@ -2351,6 +2439,7 @@
       wordProfileSection.hidden = false;
       wordProfileTitle.textContent = target.lemma;
       wordProfileMeta.textContent = languageLabel(target.language);
+      wordProfileMeta.title = "";
       wordProfileStatus.classList.remove("error");
       wordProfileStatus.textContent = "Loading word details…";
       const params = new URLSearchParams({
@@ -3207,10 +3296,20 @@
       return source?.label || source?.name || "the bundled dictionary";
     }
 
-    function wordCloudRows(view, distinctive = false, dictionaryFilter = false) {
+    function wordCloudRows(view, distinctive = false, dictionaryFilter = false, rarityFilter = false) {
       const useLemmas = (view.lemmaFrequencies || []).length > 0;
       const allRows = (useLemmas ? view.lemmaFrequencies : view.frequencies || [])
         .filter((item) => item.count > 0 && (item.lemma || item.word));
+      const zipfByLemma = new Map();
+      for (const item of view.lemmaFrequencies || []) {
+        if (item && typeof item.zipf === "number") {
+          zipfByLemma.set(normalizeFilterTerm(item.lemma || item.word), item.zipf);
+        }
+      }
+      const zipfFor = (item) => {
+        if (typeof item.zipf === "number") return item.zipf;
+        return zipfByLemma.get(normalizeFilterTerm(item.lemma || item.word));
+      };
       const distinctiveActive = distinctive && view.comparison?.available === true;
       let candidates = distinctiveActive
         ? view.comparison?.distinctive_lemmas || []
@@ -3227,20 +3326,34 @@
           }
         }
       }
+      if (rarityFilter) {
+        candidates = candidates.filter((item) => {
+          const score = zipfFor(item);
+          return typeof score === "number" && score <= WORD_RARITY_THRESHOLD;
+        });
+      }
       return { allRows, rows: candidates.slice(0, 36) };
     }
 
-    function renderWordCloud(view, distinctive = false, dictionaryFilter = false) {
+    function renderWordCloud(view, distinctive = false, dictionaryFilter = false, rarityFilter = false) {
       const target = document.getElementById("word-cloud");
       target.replaceChildren();
       const useLemmas = (view.lemmaFrequencies || []).length > 0;
-      const { allRows, rows } = wordCloudRows(view, distinctive, dictionaryFilter);
+      const { allRows, rows } = wordCloudRows(view, distinctive, dictionaryFilter, rarityFilter);
       wordCloudSection.hidden = allRows.length === 0;
       if (!rows.length) {
         target.style.height = "";
         const empty = document.createElement("p");
         empty.className = "word-cloud-empty";
-        if (distinctive && dictionaryFilter) {
+        if (rarityFilter && distinctive && dictionaryFilter) {
+          empty.textContent = "No words match the rare, distinctive, and dictionary filters.";
+        } else if (rarityFilter && distinctive) {
+          empty.textContent = "No distinctive words have a Wordfreq Zipf score at or below 4.";
+        } else if (rarityFilter && dictionaryFilter) {
+          empty.textContent = "No dictionary words have a Wordfreq Zipf score at or below 4.";
+        } else if (rarityFilter) {
+          empty.textContent = "No words in the top 100 have a Wordfreq Zipf score at or below 4.";
+        } else if (distinctive && dictionaryFilter) {
           empty.textContent = "No words are both distinctive to this book and found in the dictionary.";
         } else if (distinctive) {
           empty.textContent = "No lemmas meet the distinctive filter for this book.";
@@ -3273,7 +3386,7 @@
         term.title = `${label}: ${item.count.toLocaleString()} occurrences`;
         const peerData = distinctiveDataFor(item, view.comparison);
         if (peerData) {
-          term.title += `; Zipf frequency ${(peerData.peer_rate_per_10000 * 100).toFixed(1)} per million in other books (${peerData.lift.toFixed(1)}× here)`;
+          term.title += `; Peer frequency ${(peerData.peer_rate_per_10000 * 100).toFixed(1)} per million in other books (${peerData.lift.toFixed(1)}× here)`;
         }
         term.setAttribute(
           "aria-label",
@@ -3400,11 +3513,21 @@
       table.className = "lemma-table";
       const head = table.createTHead().insertRow();
       const headers = useLemmas
-        ? ["Lemma", "Observed variants", "Histogram"]
-        : ["Word", "Lemma", "Histogram"];
-      for (const label of headers) {
+        ? [
+            ["Lemma", ""],
+            ["Observed variants", ""],
+            ["Wordfreq Zipf score", "Wordfreq Zipf score from general-language reference data; 4.0 or lower is rare."],
+            ["Histogram", "Observed occurrences per million, not the Wordfreq Zipf score."],
+          ]
+        : [
+            ["Word", ""],
+            ["Lemma", ""],
+            ["Histogram", ""],
+          ];
+      for (const [label, title] of headers) {
         const cell = document.createElement("th");
         cell.textContent = label;
+        if (title) cell.title = title;
         head.append(cell);
       }
       const body = table.createTBody();
@@ -3465,6 +3588,23 @@
         }
         variantsCell.append(variantList);
 
+        if (useLemmas) {
+          const zipfCell = row.insertCell();
+          zipfCell.className = "lemma-zipf";
+          if (typeof item.zipf === "number") {
+            zipfCell.textContent = item.zipf.toFixed(2);
+            if (item.zipf <= WORD_RARITY_THRESHOLD) {
+              zipfCell.classList.add("lemma-zipf-rare");
+            }
+            zipfCell.title = item.zipf <= 0
+              ? "Not listed in the wordfreq reference; counted as rare."
+              : `Wordfreq Zipf score. ${item.zipf <= WORD_RARITY_THRESHOLD ? "At or below 4.0: rare." : "Above 4.0: not rare."}`;
+          } else {
+            zipfCell.textContent = "—";
+            zipfCell.title = "Reanalyze this book to calculate Wordfreq Zipf scores.";
+          }
+        }
+
         const histogramCell = row.insertCell();
         const track = document.createElement("div");
         track.className = "lemma-bar-track";
@@ -3477,7 +3617,7 @@
           minimumFractionDigits: 0,
           maximumFractionDigits: 0,
         });
-        track.title = `Zipf frequency ${rateLabel} per million (inflected occurrences)`;
+        track.title = `Observed frequency ${rateLabel} per million (inflected occurrences); not the Wordfreq Zipf score`;
         track.setAttribute("role", "img");
         track.setAttribute("aria-label", `${label}: ${track.title}`);
         histogramCell.append(track);
@@ -3540,19 +3680,59 @@
         wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true"
         && view.comparison?.available === true
       );
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       const sourceLabel = dictionarySourceLabel(coverage);
-      const { rows } = wordCloudRows(view, distinctiveEnabled, true);
+      const { rows } = wordCloudRows(view, distinctiveEnabled, true, rarityEnabled);
       if (!rows.length) {
-        wordCloudDictionaryNote.textContent = distinctiveEnabled
-          ? `No words are both distinctive to this book and found in ${sourceLabel}.`
-          : `No words in the top 100 are found in ${sourceLabel}.`;
+        wordCloudDictionaryNote.textContent = rarityEnabled
+          ? "No words match the dictionary and rare-word filters."
+          : distinctiveEnabled
+            ? `No words are both distinctive to this book and found in ${sourceLabel}.`
+            : `No words in the top 100 are found in ${sourceLabel}.`;
       } else {
         const noun = rows.length === 1 ? "word" : "words";
-        wordCloudDictionaryNote.textContent = distinctiveEnabled
-          ? `Showing ${rows.length} ${noun} that ${rows.length === 1 ? "is" : "are"} both distinctive to this book and found in ${sourceLabel}.`
-          : `Showing ${rows.length} ${noun} found in ${sourceLabel}.`;
+        if (rarityEnabled && distinctiveEnabled) {
+          wordCloudDictionaryNote.textContent = `Showing ${rows.length} ${noun} that are distinctive to this book, found in ${sourceLabel}, and have a Wordfreq Zipf score at or below 4.`;
+        } else if (rarityEnabled) {
+          wordCloudDictionaryNote.textContent = `Showing ${rows.length} ${noun} found in ${sourceLabel} with a Wordfreq Zipf score at or below 4.`;
+        } else {
+          wordCloudDictionaryNote.textContent = distinctiveEnabled
+            ? `Showing ${rows.length} ${noun} that ${rows.length === 1 ? "is" : "are"} both distinctive to this book and found in ${sourceLabel}.`
+            : `Showing ${rows.length} ${noun} found in ${sourceLabel}.`;
+        }
       }
       wordCloudDictionaryNote.hidden = false;
+    }
+
+    function hasReferenceZipf(view) {
+      return (view.lemmaFrequencies || []).some(
+        (item) => item && typeof item.zipf === "number",
+      );
+    }
+
+    function setRarityCloudNote(view, enabled) {
+      if (!enabled) {
+        wordCloudRarityNote.textContent = "";
+        wordCloudRarityNote.hidden = true;
+        return;
+      }
+      const distinctiveEnabled = (
+        wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true"
+        && view.comparison?.available === true
+      );
+      const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      const { rows } = wordCloudRows(view, distinctiveEnabled, dictionaryEnabled, true);
+      const noun = rows.length === 1 ? "word" : "words";
+      if (!rows.length) {
+        wordCloudRarityNote.textContent = distinctiveEnabled
+          ? "No distinctive words have a Wordfreq Zipf score at or below 4."
+          : "No words in the top 100 have a Wordfreq Zipf score at or below 4.";
+      } else if (distinctiveEnabled) {
+        wordCloudRarityNote.textContent = `Showing ${rows.length} distinctive ${noun} with a Wordfreq Zipf score at or below 4.`;
+      } else {
+        wordCloudRarityNote.textContent = `Showing ${rows.length} ${noun} from the top 100 with a Wordfreq Zipf score at or below 4.`;
+      }
+      wordCloudRarityNote.hidden = false;
     }
 
     function setFrequencyDictionaryLegend(view) {
@@ -3580,11 +3760,20 @@
       frequencyDictionaryLegend.hidden = true;
     }
 
+    function resetRarityFilter() {
+      wordCloudRarityToggle.setAttribute("aria-checked", "false");
+      wordCloudRarityToggle.disabled = true;
+      wordCloudRarityToggle.title = "";
+      wordCloudRarityNote.textContent = "";
+      wordCloudRarityNote.hidden = true;
+    }
+
     function renderCurrentAnalysisPanels(view) {
       distinctiveProgress.hidden = view.comparison !== null;
       const wordCloudDistinctive = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
       const wordCloudDictionary = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
-      renderWordCloud(view, wordCloudDistinctive, wordCloudDictionary);
+      const wordCloudRarity = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
+      renderWordCloud(view, wordCloudDistinctive, wordCloudDictionary, wordCloudRarity);
       renderFrequencies(view);
       setDistinctiveNote(
         document.getElementById("word-cloud-filter-note"),
@@ -3592,6 +3781,7 @@
         wordCloudDistinctive,
       );
       setDictionaryCloudNote(view, wordCloudDictionary);
+      setRarityCloudNote(view, wordCloudRarity);
       setFrequencyComparisonNote(view.comparison);
       setFrequencyDictionaryLegend(view);
     }
@@ -3655,6 +3845,12 @@
       wordCloudDistinctiveToggle.setAttribute("aria-checked", "false");
       wordCloudDistinctiveToggle.disabled = true;
       resetDictionaryFilter();
+      resetRarityFilter();
+      const hasZipf = hasReferenceZipf(view);
+      wordCloudRarityToggle.disabled = !hasZipf;
+      wordCloudRarityToggle.title = hasZipf
+        ? "Only show words with a Wordfreq Zipf score at or below 4"
+        : "Reanalyze this book to calculate Wordfreq Zipf scores.";
       renderStats(statistics);
       renderChapterChart(statistics.chapter_stats || []);
       renderSentenceChart(statistics.sentence_length_distribution || []);
@@ -3672,23 +3868,38 @@
       if (toggle.disabled || !currentAnalysisView) return;
       const enabled = toggle.getAttribute("aria-checked") !== "true";
       const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       toggle.setAttribute("aria-checked", String(enabled));
-      renderWordCloud(currentAnalysisView, enabled, dictionaryEnabled);
+      renderWordCloud(currentAnalysisView, enabled, dictionaryEnabled, rarityEnabled);
       setDistinctiveNote(
         document.getElementById("word-cloud-filter-note"),
         currentAnalysisView.comparison,
         enabled,
       );
       setDictionaryCloudNote(currentAnalysisView, dictionaryEnabled);
+      setRarityCloudNote(currentAnalysisView, rarityEnabled);
     }
 
     function toggleDictionaryFilter(toggle) {
       if (toggle.disabled || !currentAnalysisView) return;
       const enabled = toggle.getAttribute("aria-checked") !== "true";
       const distinctiveEnabled = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const rarityEnabled = wordCloudRarityToggle.getAttribute("aria-checked") === "true";
       toggle.setAttribute("aria-checked", String(enabled));
-      renderWordCloud(currentAnalysisView, distinctiveEnabled, enabled);
+      renderWordCloud(currentAnalysisView, distinctiveEnabled, enabled, rarityEnabled);
       setDictionaryCloudNote(currentAnalysisView, enabled);
+      setRarityCloudNote(currentAnalysisView, rarityEnabled);
+    }
+
+    function toggleRarityFilter(toggle) {
+      if (toggle.disabled || !currentAnalysisView) return;
+      const enabled = toggle.getAttribute("aria-checked") !== "true";
+      const distinctiveEnabled = wordCloudDistinctiveToggle.getAttribute("aria-checked") === "true";
+      const dictionaryEnabled = wordCloudDictionaryToggle.getAttribute("aria-checked") === "true";
+      toggle.setAttribute("aria-checked", String(enabled));
+      renderWordCloud(currentAnalysisView, distinctiveEnabled, dictionaryEnabled, enabled);
+      setRarityCloudNote(currentAnalysisView, enabled);
+      setDictionaryCloudNote(currentAnalysisView, dictionaryEnabled);
     }
 
     wordCloudDistinctiveToggle.addEventListener("click", () => {
@@ -3697,6 +3908,10 @@
 
     wordCloudDictionaryToggle.addEventListener("click", () => {
       toggleDictionaryFilter(wordCloudDictionaryToggle);
+    });
+
+    wordCloudRarityToggle.addEventListener("click", () => {
+      toggleRarityFilter(wordCloudRarityToggle);
     });
 
     async function loadSavedAnalysis(book) {

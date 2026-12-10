@@ -26,6 +26,14 @@ COMPARISONS = [
              "metric": "lemma_mattr", "version": 1, "available": True,
              "mattr": 42.5, "window": 500, "tokens": 1000, "windows": 501,
          },
+         "word_rarity": {
+             "metric": "wordfreq_rare_share", "version": 1,
+             "reference": "wordfreq", "reference_version": "3.1.1",
+             "wordlist": "large", "threshold": 4.0, "available": True,
+             "tokens": 400, "known_tokens": 380, "unknown_tokens": 20,
+             "rare_share": 12.4, "unknown_share": 5.0, "mean_zipf": 5.2,
+             "reason": None,
+         },
      }},
     {"book_id": "2", "title": "Beta", "author": "Bea", "language": "fi",
      "statistics": {
@@ -35,6 +43,14 @@ COMPARISONS = [
          "vocabulary_diversity": {
              "metric": "lemma_mattr", "version": 1, "available": True,
              "mattr": 55.0, "window": 500, "tokens": 2000, "windows": 1501,
+         },
+         "word_rarity": {
+             "metric": "wordfreq_rare_share", "version": 1,
+             "reference": "wordfreq", "reference_version": "3.1.1",
+             "wordlist": "large", "threshold": 4.0, "available": True,
+             "tokens": 300, "known_tokens": 250, "unknown_tokens": 50,
+             "rare_share": 31.5, "unknown_share": 16.67, "mean_zipf": 4.4,
+             "reason": None,
          },
      }},
     {"book_id": "3", "title": "Former book", "author": "Cee", "language": "fi",
@@ -46,6 +62,13 @@ COMPARISONS = [
              "metric": "lemma_mattr", "version": 1, "available": False,
              "reason": "book_shorter_than_window", "window": 500,
              "tokens": 200, "windows": None, "mattr": None,
+         },
+         "word_rarity": {
+             "metric": "wordfreq_rare_share", "version": 1,
+             "reference": "wordfreq", "reference_version": "3.1.1",
+             "wordlist": "large", "threshold": 4.0, "available": False,
+             "reason": "no_content_words", "tokens": 0,
+             "rare_share": None, "unknown_share": None, "mean_zipf": None,
          },
      }},
 ]
@@ -159,9 +182,11 @@ WORD_PROFILE = {
         "content_frequency_per_million": 13000.0,
         "median_book_frequency_per_million": 10000.0, "top_three_share_percentage": 100.0,
         "library_rank": 4, "library_percentile": 95.0,
-        "frequency_per_million": 15000.0, "library_total_tokens": 5000,
-        "unique_lemmas": 80,
+        "frequency_per_million": 15000.0, "library_zipf_score": 7.18,
+        "library_total_tokens": 5000, "unique_lemmas": 80,
     },
+    "wordfreq_zipf": 3.6,
+    "wordfreq_zipf_version": "3.1.1",
     "distinctiveness": {
         "status": "available", "reason": None,
         "comparable_books": 2, "distinctive_books": 1, "filtered_books": 1,
@@ -204,6 +229,8 @@ DEFINITION_ONLY_PROFILE = {
     "language": "en",
     "in_library": False,
     "definition_only": True,
+    "wordfreq_zipf": 2.3,
+    "wordfreq_zipf_version": "3.1.1",
     "definitions": {
         "available": True,
         "reason": None,
@@ -333,7 +360,8 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
              origin="http://book-analysis.test", public_url=None, author_ids=None,
              distinctive=None, word_results=None, word_profile=None, languages=None,
              dictionary_languages=None, diversity=None, latest_total_words=None,
-             lemma_frequencies=None, dictionary_coverage=None, fail_dictionary=False):
+             lemma_frequencies=None, dictionary_coverage=None, fail_dictionary=False,
+             rarity=None):
     comparison_requests = 0
     requests = []
     library = LIBRARY if library is None else library
@@ -385,6 +413,8 @@ def mock_app(page, *, comparisons=None, fail_first=False, path="/", library=None
             }
             if diversity is not None:
                 statistics["vocabulary_diversity"] = diversity
+            if rarity is not None:
+                statistics["word_rarity"] = rarity
             payload = {
                 "persisted": True,
                 "book": {"title": book["title"], "language": book["language"]},
@@ -603,13 +633,74 @@ WORDNET_COVERAGE = {
 
 def dictionary_lemma_rows():
     return [
-        {"lemma": "alpha", "word": "alpha", "count": 10,
+        {"lemma": "alpha", "word": "alpha", "count": 10, "zipf": 5.2,
          "forms": [{"word": "alpha", "count": 10}]},
-        {"lemma": "beta", "word": "beta", "count": 8,
+        {"lemma": "beta", "word": "beta", "count": 8, "zipf": 2.0,
          "forms": [{"word": "beta", "count": 8}]},
-        {"lemma": "gamma", "word": "gamma", "count": 6,
+        {"lemma": "gamma", "word": "gamma", "count": 6, "zipf": 0.0,
          "forms": [{"word": "gamma", "count": 6}]},
     ]
+
+
+def test_top_words_show_wordfreq_zipf_scores(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", lemma_frequencies=dictionary_lemma_rows())
+
+    expect(page.locator("#frequencies")).to_contain_text("Wordfreq Zipf score")
+    expect(page.locator("#frequency-section .footnote a")).to_have_attribute(
+        "href", "https://github.com/rspeer/wordfreq"
+    )
+    alpha_row = page.locator("#frequencies tr", has_text="alpha")
+    beta_row = page.locator("#frequencies tr", has_text="beta")
+    gamma_row = page.locator("#frequencies tr", has_text="gamma")
+    expect(alpha_row.locator(".lemma-zipf")).to_have_text("5.20")
+    expect(beta_row.locator(".lemma-zipf")).to_have_text("2.00")
+    expect(gamma_row.locator(".lemma-zipf")).to_have_text("0.00")
+    expect(alpha_row.locator(".lemma-zipf-rare")).to_have_count(0)
+    expect(beta_row.locator(".lemma-zipf-rare")).to_have_count(1)
+    expect(gamma_row.locator(".lemma-zipf-rare")).to_have_count(1)
+
+
+def test_rare_words_toggle_filters_the_word_cloud(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", lemma_frequencies=dictionary_lemma_rows())
+    toggle = page.get_by_role("switch", name="Rare words only")
+
+    expect(toggle).to_be_enabled()
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "true")
+    expect(page.locator("#word-cloud")).not_to_contain_text("alpha")
+    expect(page.locator("#word-cloud")).to_contain_text("beta")
+    expect(page.locator("#word-cloud")).to_contain_text("gamma")
+    expect(page.locator("#word-cloud-rarity-note")).to_have_text(
+        "Showing 2 words from the top 100 with a Wordfreq Zipf score at or below 4."
+    )
+
+    toggle.click()
+
+    expect(toggle).to_have_attribute("aria-checked", "false")
+    expect(page.locator("#word-cloud")).to_contain_text("alpha")
+    expect(page.locator("#word-cloud-rarity-note")).to_be_hidden()
+
+
+def test_rare_words_toggle_is_disabled_without_reference_scores(browser_page):
+    page = browser_page
+    mock_app(
+        page,
+        path="/books/1",
+        lemma_frequencies=[{
+            "lemma": "alpha", "word": "alpha", "count": 10,
+            "forms": [{"word": "alpha", "count": 10}],
+        }],
+    )
+    toggle = page.get_by_role("switch", name="Rare words only")
+
+    expect(toggle).to_be_disabled()
+    assert "Reanalyze" in toggle.get_attribute("title")
 
 
 def test_dictionary_toggle_filters_word_cloud_and_marks_table(browser_page):
@@ -867,6 +958,72 @@ def test_comparison_mattr_metric_ranks_saved_scores_and_explains_them(browser_pa
     mattr_option = page.locator('label[for="comparison-metric-mattr"]')
     assert "Vocabulary diversity (MATTR)" in mattr_option.get_attribute("title")
     assert "Moving-Average Type–Token Ratio" in mattr_option.get_attribute("title")
+
+
+def test_comparison_rarity_metric_ranks_saved_shares_and_explains_them(browser_page):
+    page = browser_page
+    mock_app(page)
+    page.get_by_role("tab", name="Book rankings").click()
+    rarity_radio = page.get_by_role("radio", name="Word rarity (rare share)")
+    expect(rarity_radio).to_be_enabled()
+    page.locator('label[for="comparison-metric-rarity"]').click()
+    expect(rarity_radio).to_be_checked()
+
+    rows = page.locator("#ranking-table tbody tr")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#comparison-status")).to_contain_text("1 book has no saved value")
+    assert "Beta" in rows.nth(0).inner_text()
+    assert "Alpha" in rows.nth(1).inner_text()
+    assert rows.locator(".ranking-value").all_text_contents() == ["31.5%", "12.4%"]
+    note = page.locator("#ranking-note")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text("Zipf score at or below 4")
+    expect(note).to_contain_text("Stopwords are excluded")
+    assert page.evaluate("new URLSearchParams(location.search).get('metric')") == "rarity"
+    assert page.evaluate("location.pathname") == "/rankings"
+
+
+def test_book_stats_show_word_rarity_and_unknown_share(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", rarity={
+        "metric": "wordfreq_rare_share", "version": 1,
+        "reference": "wordfreq", "reference_version": "3.1.1",
+        "wordlist": "large", "threshold": 4.0, "available": True,
+        "tokens": 400, "known_tokens": 380, "unknown_tokens": 20,
+        "rare_tokens": 50, "rare_share": 12.4, "unknown_share": 5.0,
+        "mean_zipf": 5.2,
+    })
+
+    expect(page.locator("#stats")).to_contain_text("Rare words")
+    expect(page.locator("#stats")).to_contain_text("12.4%")
+    expect(page.locator("#rarity-note")).to_have_text(
+        "5% of content words are not in the reference list and count as rare."
+    )
+
+
+def test_old_analysis_asks_for_reanalysis_to_add_word_rarity(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", latest_total_words=1000)
+
+    expect(page.locator("#stats")).not_to_contain_text("Rare words")
+    expect(page.locator("#rarity-note")).to_have_text(
+        "Reanalyze this book to calculate word rarity."
+    )
+
+
+def test_unsupported_language_stats_explain_missing_word_rarity(browser_page):
+    page = browser_page
+    mock_app(page, path="/books/1", rarity={
+        "metric": "wordfreq_rare_share", "version": 1,
+        "reference": "wordfreq", "reference_version": "3.1.1",
+        "wordlist": "large", "threshold": 4.0, "available": False,
+        "reason": "unsupported_language", "tokens": 300,
+    })
+
+    expect(page.locator("#stats")).to_contain_text("Not scored")
+    expect(page.locator("#rarity-note")).to_have_text(
+        "Word rarity is scored only for English, Swedish, and Finnish analyses."
+    )
 
 
 def test_book_stats_show_lemma_mattr_score(browser_page):

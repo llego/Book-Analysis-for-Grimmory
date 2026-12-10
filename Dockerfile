@@ -13,6 +13,11 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/bin/uv \
     UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
     uv sync --frozen --no-dev --no-install-project
 
+# wordfreq ships reference lists for more than 40 languages. The word-rarity
+# metric supports English, Swedish, and Finnish, whose large lists are the only
+# data files needed at runtime. Removing the others keeps this layer small.
+RUN python -c "from pathlib import Path; import wordfreq; data = Path(wordfreq.__file__).parent / 'data'; keep = {'large_en.msgpack.gz', 'large_sv.msgpack.gz', 'large_fi.msgpack.gz'}; [path.unlink() for path in data.iterdir() if path.is_file() and path.name not in keep]"
+
 # Download linguistic resources before copying the source so code-only changes
 # reuse this layer instead of fetching the corpora again.
 RUN python -m nltk.downloader -d "$NLTK_DATA" \
@@ -39,6 +44,7 @@ RUN --mount=type=bind,source=scripts/build_dictionaries.py,target=/tmp/build_dic
       --download-dir /tmp/dictionary-download \
     && rm -rf /tmp/dictionary-download
 COPY docs/dictionaries.md /usr/local/share/dictionary/NOTICE
+COPY docs/word-rarity.md /usr/local/share/wordfreq/NOTICE
 
 COPY analyzer/ ./analyzer/
 COPY integrations/ ./integrations/

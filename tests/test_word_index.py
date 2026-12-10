@@ -11,6 +11,7 @@ from storage.models import (
     Word,
 )
 from storage.normalization import normalize_term, term_hash
+from storage.word_index import _library_zipf_score
 from tests.test_storage import make_repository
 
 
@@ -217,6 +218,12 @@ def test_search_escapes_wildcards_and_requires_two_characters(tmp_path):
         repository.search_words("ab", limit=0)
 
 
+def test_library_zipf_score_uses_the_per_billion_scale():
+    assert _library_zipf_score(10) == 4.0
+    assert _library_zipf_score(15_000) == 7.18
+    assert _library_zipf_score(0) is None
+
+
 def test_word_profile_aggregates_pos_forms_and_zipf_rank(tmp_path):
     repository, _sessions = make_repository(tmp_path)
     save_book(repository, 1, [
@@ -241,6 +248,7 @@ def test_word_profile_aggregates_pos_forms_and_zipf_rank(tmp_path):
     assert profile["summary"]["library_rank"] == 4
     assert profile["summary"]["unique_lemmas"] == 5
     assert profile["summary"]["frequency_per_million"] == pytest.approx(22307.6923)
+    assert profile["summary"]["library_zipf_score"] == 7.35
     assert profile["summary"]["content_frequency_per_million"] == pytest.approx(22307.6923)
     assert profile["summary"]["median_book_frequency_per_million"] == pytest.approx(50000.0)
     assert profile["parts_of_speech"] == [

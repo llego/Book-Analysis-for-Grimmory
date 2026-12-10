@@ -36,3 +36,4 @@ scripts/**
 !docs/
 docs/**
 !docs/dictionaries.md
+!docs/word-rarity.md
